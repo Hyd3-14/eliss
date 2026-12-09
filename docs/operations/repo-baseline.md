@@ -176,7 +176,7 @@ task名は全repositoryで次の意味に揃えます。中身はrepositoryご�
 | `validate` | mergeの前提になるhard gateをすべて実行する。Baseline CIはこのtaskだけを呼ぶ | 定義済み |
 | `lint` | 変更しない静的検査 | 定義済み（jactionlint、ShellCheck） |
 | `fmt` | formatterなどでfileを書き換える | 定義済み（文書の目次を再生成） |
-| `test` | 自動テストを実行する | 定義済み（`scripts/tests`のunit test） |
+| `test` | 自動テストを実行する | 定義済み（`scripts/tests`と`tests/`のunit test） |
 | `<対象>:check`、`<対象>:scan` | 特定の対象の検査 | `baseline:check`、`docs:check`、`secrets:scan`を定義済み |
 
 repository固有の検査を足すときは、taskを追加して`validate`の`depends`へ加えます。CIへ直接stepを足さず、ローカルとCIで同じ検査を実行できる状態を保ちます。
