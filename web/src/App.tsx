@@ -1,4 +1,4 @@
-import { createDeferred, createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createDeferred, createEffect, createSignal, onSettled, Show } from "solid-js";
 import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
 import sampleSource from "./sample.typ?raw";
 import { compileToPdf, type CompileOutcome } from "./typst";
@@ -16,15 +16,19 @@ export function App() {
   const editorJump = useEditorJump();
 
   // 入力を debounce して localStorage 保存と再コンパイルへ流す
-  createEffect(() => {
-    const value = source();
-    const timer = setTimeout(() => {
-      localStorage.setItem(STORAGE_KEY, value);
-      setCompiling(true);
-      setDebouncedSource(value);
-    }, DEBOUNCE_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
+  // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
+  // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
+  createEffect(
+    () => source(),
+    (value) => {
+      const timer = setTimeout(() => {
+        localStorage.setItem(STORAGE_KEY, value);
+        setCompiling(true);
+        setDebouncedSource(value);
+      }, DEBOUNCE_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   // Solid 2.0 の async な deferred memo。再計算中は直前の結果を保持する
   const outcome = createDeferred(async (): Promise<CompileOutcome> =>
@@ -32,19 +36,21 @@ export function App() {
   );
 
   let currentUrl: string | undefined;
-  createEffect(() => {
-    const result = outcome();
-    if (!result) return;
-    setCompiling(false);
-    if (result.pdf) {
-      const url = URL.createObjectURL(
-        new Blob([result.pdf as BlobPart], { type: "application/pdf" }),
-      );
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
-      currentUrl = url;
-      setPdfUrl(url);
-    }
-  });
+  createEffect(
+    () => outcome(),
+    (result) => {
+      if (!result) return;
+      setCompiling(false);
+      if (result.pdf) {
+        const url = URL.createObjectURL(
+          new Blob([result.pdf as BlobPart], { type: "application/pdf" }),
+        );
+        if (currentUrl) URL.revokeObjectURL(currentUrl);
+        currentUrl = url;
+        setPdfUrl(url);
+      }
+    },
+  );
   onSettled(() => () => {
     if (currentUrl) URL.revokeObjectURL(currentUrl);
   });
