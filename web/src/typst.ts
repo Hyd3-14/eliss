@@ -1,0 +1,116 @@
+import {
+  CompileFormatEnum,
+  createTypstCompiler,
+  type TypstCompiler,
+} from "@myriaddreamin/typst.ts/compiler";
+import { loadFonts } from "@myriaddreamin/typst.ts/options.init";
+
+/**
+ * ブラウザ内で Typst をコンパイルする層。
+ *
+ * コンパイラの WASM は Workers の静的アセット容量に収まらないため、
+ * 版を固定して jsDelivr CDN から読み込む。フォントも同様に CDN から取る。
+ * - 標準フォント（Libertinus Serif、New Computer Modern、DejaVu Sans Mono）は
+ *   typst 本家の typst-assets（v0.13.1）から loadFonts の assets: ["text"] で取得する
+ * - 日本語フォントは Noto Fonts 公式の noto-cjk（SubsetOTF/JP、SIL OFL 1.1）から
+ *   Noto Serif JP / Noto Sans JP の Regular と Bold を取得する
+ */
+
+export const MAIN_FILE_PATH = "/main.typ";
+
+const COMPILER_WASM_URL =
+  "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm";
+
+const JAPANESE_FONT_URLS = [
+  "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Serif/SubsetOTF/JP/NotoSerifJP-Regular.otf",
+  "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Serif/SubsetOTF/JP/NotoSerifJP-Bold.otf",
+  "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf",
+  "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/JP/NotoSansJP-Bold.otf",
+];
+
+export interface Diagnostic {
+  severity: string;
+  path: string;
+  /** 1 始まりの行番号。位置が無い診断では undefined */
+  line?: number;
+  /** 1 始まりの列番号 */
+  column?: number;
+  endLine?: number;
+  endColumn?: number;
+  message: string;
+}
+
+export interface CompileOutcome {
+  pdf?: Uint8Array;
+  diagnostics: Diagnostic[];
+  hasError: boolean;
+}
+
+/** "0:4-0:9"（0 始まりの行、1 始まりの列）形式の range を 1 始まりに直す */
+function parseRange(range: string): Pick<Diagnostic, "line" | "column" | "endLine" | "endColumn"> {
+  const match = /^(\d+):(\d+)(?:-(\d+):(\d+))?$/.exec(range.trim());
+  if (!match) return {};
+  const [, line, column, endLine, endColumn] = match;
+  return {
+    line: Number(line) + 1,
+    column: Number(column),
+    endLine: endLine !== undefined ? Number(endLine) + 1 : undefined,
+    endColumn: endColumn !== undefined ? Number(endColumn) : undefined,
+  };
+}
+
+let compilerPromise: Promise<TypstCompiler> | undefined;
+
+function getCompiler(): Promise<TypstCompiler> {
+  if (!compilerPromise) {
+    compilerPromise = (async () => {
+      const compiler = createTypstCompiler();
+      await compiler.init({
+        getModule: () => COMPILER_WASM_URL,
+        beforeBuild: [loadFonts(JAPANESE_FONT_URLS, { assets: ["text"] })],
+      });
+      return compiler;
+    })();
+  }
+  return compilerPromise;
+}
+
+/** 失敗しても throw せず、診断として返す（呼び出し側の async memo を壊さないため） */
+export async function compileToPdf(source: string): Promise<CompileOutcome> {
+  let compiler: TypstCompiler;
+  try {
+    compiler = await getCompiler();
+  } catch (error) {
+    return {
+      diagnostics: [
+        {
+          severity: "error",
+          path: "",
+          message: `コンパイラの初期化に失敗しました: ${error instanceof Error ? error.message : String(error)}`,
+        },
+      ],
+      hasError: true,
+    };
+  }
+
+  compiler.resetShadow();
+  compiler.addSource(MAIN_FILE_PATH, source);
+  const result = await compiler.compile({
+    mainFilePath: MAIN_FILE_PATH,
+    format: CompileFormatEnum.pdf,
+    diagnostics: "full",
+  });
+  await compiler.evictCache(10);
+
+  const diagnostics: Diagnostic[] = (result.diagnostics ?? []).map((d) => ({
+    severity: d.severity,
+    path: d.path,
+    message: d.message,
+    ...parseRange(d.range),
+  }));
+  return {
+    pdf: result.result,
+    diagnostics,
+    hasError: diagnostics.some((d) => d.severity === "error"),
+  };
+}
