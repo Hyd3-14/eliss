@@ -47,6 +47,10 @@
           {
             "context": "GitHub Actions Static Checks",
             "integration_id": 15368
+          },
+          {
+            "context": "Web e2e (Playwright)",
+            "integration_id": 15368
           }
         ]
       }
