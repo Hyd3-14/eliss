@@ -1,30 +1,74 @@
 import { render } from "@solidjs/web";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import type { CompileOutcome } from "../src/typst";
 
-// Typst コンパイラは CDN 取得が要るため、テストでは即座に解決するモックへ差し替える。
+// Typst コンパイラは CDN 取得が要るため、テストではモックへ差し替える。
 // ここで確かめるのは「アプリがマウントし、外枠が描画されること」で、
 // コンパイル結果そのものは test:smoke（Node 経路）が担う。
+// compileToPdf の解決タイミングはテストごとに差し替えられるようにする（#6）。
+const compileMock = vi.hoisted(() => ({
+  impl: null as null | ((source: string) => Promise<CompileOutcome>),
+}));
 vi.mock("../src/typst", () => ({
-  compileToPdf: async () => ({ pdf: undefined, diagnostics: [], hasError: false }),
+  compileToPdf: (source: string) =>
+    compileMock.impl
+      ? compileMock.impl(source)
+      : Promise.resolve({ pdf: undefined, diagnostics: [], hasError: false }),
 }));
 
+const SUCCESS: CompileOutcome = { pdf: undefined, diagnostics: [], hasError: false };
+
 describe("App のマウント", () => {
+  beforeEach(() => {
+    compileMock.impl = null;
+    localStorage.clear();
+  });
+
   it("例外なくマウントし、ヘッダーと各ペインが描画される", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const dispose = render(() => <App />, host);
     try {
-      // Solid 2.0 は async な値が settle するまでルートのマウントを遅らせるため、描画を待つ
       await vi.waitFor(() => {
         expect(host.querySelector(".app-title")?.textContent).toContain("Eliss");
+        expect(host.querySelector(".status")?.textContent).toContain("コンパイル成功");
       });
       const title = host.querySelector(".app-title");
       expect(title?.textContent).toContain("Typst エディタ");
-      expect(host.querySelector(".status")?.textContent).toContain("コンパイル成功");
       expect(host.querySelector(".editor-pane")).not.toBeNull();
       expect(host.querySelector(".preview-pane")).not.toBeNull();
       expect(host.querySelector("a.button")?.textContent).toContain("PDFを保存");
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
+  // #6 の再発防止：非同期なコンパイル結果を Loading 境界の外で読むと、
+  // 初回マウントが settle まで遅れて外枠ごと出なくなる。
+  // コンパイルが終わらない間も、外枠と「読み込み中」表示が先に出ることを確かめる。
+  it("初回コンパイルの完了前に、外枠と読み込み中表示が描画される", async () => {
+    let release: ((outcome: CompileOutcome) => void) | undefined;
+    compileMock.impl = () =>
+      new Promise<CompileOutcome>((resolve) => {
+        release = resolve;
+      });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(() => <App />, host);
+    try {
+      await vi.waitFor(() => {
+        expect(host.querySelector(".app-title")?.textContent).toContain("Eliss");
+      });
+      expect(host.querySelector(".editor-pane")).not.toBeNull();
+      expect(host.querySelector(".preview-pane")).not.toBeNull();
+      expect(host.querySelector(".status")?.textContent).toContain("コンパイラを読み込み中");
+      expect(host.querySelector(".preview-empty")?.textContent).toContain("コンパイラを読み込み中");
+      release?.(SUCCESS);
+      await vi.waitFor(() => {
+        expect(host.querySelector(".status")?.textContent).toContain("コンパイル成功");
+      });
     } finally {
       dispose();
       host.remove();
