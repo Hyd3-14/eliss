@@ -83,7 +83,12 @@ export function App() {
         </div>
       </header>
       <main class="panes">
-        <Editor initialValue={initialSource} onChange={setSource} onReady={editorJump.setView} />
+        <Editor
+          initialValue={initialSource}
+          diagnostics={outcome()?.diagnostics ?? []}
+          onChange={setSource}
+          onReady={editorJump.setView}
+        />
         <div class="preview-pane">
           <Show
             when={pdfUrl()}
