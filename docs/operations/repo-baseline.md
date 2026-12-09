@@ -208,7 +208,7 @@ python3 scripts/apply-repo-settings --repo OWNER/REPO --apply
 
 生成先repoでは、リポジトリを作った直後と、宣言を変更したときに実行します。値の変更はtemplate側の`repository_settings`を正として還流します。
 
-default branchのrulesetも宣言と適用に寄せます。宣言は`rulesets/default-branch.json`（PR必須・承認0件、必須チェックは`Baseline static checks`と`GitHub Actions Static Checks`、force pushと削除の禁止、required_linear_history）で、適用は`scripts/apply-rulesets`で行います。rulesetは個人アカウントのprivateリポジトリでも使えます。ただし必須チェックは、そのリポジトリで実際に走るcheckでなければマージを止めてしまうため、適用前にdry-runと合わせてcheckの有無を確認します。
+default branchのrulesetも宣言と適用に寄せます。宣言は`rulesets/default-branch.json`（PR必須・承認0件、必須チェックは`Baseline static checks`と`GitHub Actions Static Checks`、force pushと削除の禁止、required_linear_history）で、適用は`scripts/apply-rulesets`で行います。このrepoでは固有の必須チェックとして`Web e2e (Playwright)`を宣言側に追加しています（共通のtemplateには入れません）。rulesetは個人アカウントのprivateリポジトリでも使えます。ただし必須チェックは、そのリポジトリで実際に走るcheckでなければマージを止めてしまうため、適用前にdry-runと合わせてcheckの有無を確認します。
 
 ```bash
 python3 scripts/apply-rulesets --repo OWNER/REPO --dry-run
