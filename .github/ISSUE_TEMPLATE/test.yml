@@ -34,6 +34,22 @@ body:
     validations:
       required: true
   - type: textarea
+    id: blocked_by
+    attributes:
+      label: Blocked by
+      description: 着手を妨げる Issue を `#番号` で書いてください。無ければ「なし（すぐ着手可）」と書いてください。
+      placeholder: |
+        - #...
+    validations:
+      required: false
+  - type: textarea
+    id: position
+    attributes:
+      label: 位置づけ
+      description: ロードマップ（docs/roadmap.md）のどの段階に当たり、全体の実施順で何番目にやる想定かを1文で書いてください。
+    validations:
+      required: false
+  - type: textarea
     id: notes
     attributes:
       label: 補足

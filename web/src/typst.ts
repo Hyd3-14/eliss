@@ -75,42 +75,51 @@ function getCompiler(): Promise<TypstCompiler> {
   return compilerPromise;
 }
 
+function errorOutcome(message: string): CompileOutcome {
+  return {
+    diagnostics: [{ severity: "error", path: "", message }],
+    hasError: true,
+  };
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** 失敗しても throw せず、診断として返す（呼び出し側の async memo を壊さないため） */
 export async function compileToPdf(source: string): Promise<CompileOutcome> {
   let compiler: TypstCompiler;
   try {
     compiler = await getCompiler();
   } catch (error) {
-    return {
-      diagnostics: [
-        {
-          severity: "error",
-          path: "",
-          message: `コンパイラの初期化に失敗しました: ${error instanceof Error ? error.message : String(error)}`,
-        },
-      ],
-      hasError: true,
-    };
+    // 失敗した初期化を保持すると以後の編集でも直らないため、次回はやり直せるようにする
+    compilerPromise = undefined;
+    return errorOutcome(`コンパイラの初期化に失敗しました: ${errorText(error)}`);
   }
 
-  compiler.resetShadow();
-  compiler.addSource(MAIN_FILE_PATH, source);
-  const result = await compiler.compile({
-    mainFilePath: MAIN_FILE_PATH,
-    format: CompileFormatEnum.pdf,
-    diagnostics: "full",
-  });
-  await compiler.evictCache(10);
+  try {
+    compiler.resetShadow();
+    compiler.addSource(MAIN_FILE_PATH, source);
+    const result = await compiler.compile({
+      mainFilePath: MAIN_FILE_PATH,
+      format: CompileFormatEnum.pdf,
+      diagnostics: "full",
+    });
+    // typst.ts 0.7 のコンパイラにはキャッシュ排出の API が無い（evictCache は
+    // レンダラ側の取り違えで、呼ぶと実行時例外になった）。排出はしない。
 
-  const diagnostics: Diagnostic[] = (result.diagnostics ?? []).map((d) => ({
-    severity: d.severity,
-    path: d.path,
-    message: d.message,
-    ...parseRange(d.range),
-  }));
-  return {
-    pdf: result.result,
-    diagnostics,
-    hasError: diagnostics.some((d) => d.severity === "error"),
-  };
+    const diagnostics: Diagnostic[] = (result.diagnostics ?? []).map((d) => ({
+      severity: d.severity,
+      path: d.path,
+      message: d.message,
+      ...parseRange(d.range),
+    }));
+    return {
+      pdf: result.result,
+      diagnostics,
+      hasError: diagnostics.some((d) => d.severity === "error"),
+    };
+  } catch (error) {
+    return errorOutcome(`コンパイルの実行に失敗しました: ${errorText(error)}`);
+  }
 }
