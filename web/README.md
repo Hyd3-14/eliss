@@ -1,0 +1,58 @@
+# Eliss Web エディタ（v0 試作）
+
+ブラウザだけで動く Typst エディタの試作です。左で原稿を編集すると、ブラウザ内でコンパイルして右に PDF プレビューを出します。原稿をサーバーへ送ることはありません。原稿は localStorage に自動保存されます。
+
+v0 の範囲はここまでです。Git 連携、`.review/` のコメント表示、複数ファイル対応、認証、サーバー側コンパイルは入っていません（後続の PR で扱います）。
+
+## 構成
+
+| 部品           | 版                                    | 役割                                                        |
+| -------------- | ------------------------------------- | ----------------------------------------------------------- |
+| Solid          | solid-js / @solidjs/web 2.0.5         | UI（Signal、async な deferred memo でコンパイル結果を持つ） |
+| Vite+          | vite-plus 1.9.0（vp）                 | ビルド、lint（Oxlint）、format（Oxfmt）の統合ツールチェーン |
+| CodeMirror     | 6.0.2                                 | コードエディタ（Solid から命令的にマウント）                |
+| typst.ts       | @myriaddreamin/typst.ts 0.7.0         | ブラウザ内 Typst コンパイラ（WASM）                         |
+| Cloudflare CLI | cf 1.0.0                              | Workers への配信（cloudflare.config.ts、Build Output v1）   |
+| パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
+
+状態は App.tsx の Signal が持ちます。原稿テキスト、debounce 後のテキスト、コンパイル中かどうか、PDF の URL です。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。
+
+## CDN から読み込むもの
+
+コンパイラの WASM は約 7.6MB あり、Workers の静的アセットには載せません。実行時に jsDelivr から版固定で読み込みます。
+
+- コンパイラ WASM: `@myriaddreamin/typst-ts-web-compiler@0.7.0`（jsDelivr npm）
+- 標準フォント: typst 本家の `typst/typst-assets@v0.13.1`（Libertinus Serif、New Computer Modern、DejaVu Sans Mono）
+- 日本語フォント: Noto Fonts 公式 `notofonts/noto-cjk` の SubsetOTF/JP から Noto Serif JP と Noto Sans JP の Regular / Bold（SIL Open Font License 1.1）
+
+初回表示時はこれらの取得とコンパイラ初期化が終わるまでプレビューが出ません。
+
+## 開発
+
+前提は Node.js 22.12 以上と pnpm です。
+
+```sh
+pnpm install
+pnpm dev        # 開発サーバー（vp dev）
+pnpm build      # ビルド（vp build）。Cloudflare の Build Output が .cloudflare/output/v1 に出る
+pnpm check      # lint と format の検査（vp check）
+pnpm test:smoke # Node 向け typst.ts コンパイラでサンプル原稿を PDF 化するスモークテスト
+pnpm test:mount # vitest＋happy-dom で App のマウント、コンパイラ初期化経路、診断マーカーを確かめるテスト
+pnpm test:bundle # build の後に実行。成果物を走査し、未解決 import のスタブが混ざっていないことを確かめる
+```
+
+コンパイルエラーと警告は、診断パネルに加えてエディタ内にも出ます（該当範囲への波線と、行番号の横のマーカー。エラーは赤、警告は黄）。診断が更新されるたびにマーカーも追従し、解消されると消えます。
+
+`test:bundle` が要る理由: typst.ts の web コンパイラ（`@myriaddreamin/typst-ts-web-compiler`）は optional な peer dependency で、依存の宣言が漏れると vp build は成功扱いのまま動的 import を実行時エラーのスタブに置き換え、本番でだけ初期化に失敗します。ビルドの終了コードや警告では検出できないため、成果物の文字列で検査します。このパッケージは typst.ts と同じ版で dependencies に明示します。
+
+## デプロイ（Cloudflare Workers）
+
+配信は静的アセットのみで、Worker のエントリポイントはありません（assets-only）。設定は `cloudflare.config.ts` です。
+
+```sh
+pnpm exec cf build    # cf が vp build へ委譲し、Build Output を作る
+pnpm exec cf auth login   # 初回のみ。本人の Cloudflare アカウントでログインする
+pnpm exec cf deploy   # ビルド済みの出力をデプロイする
+```
+
+`cf deploy` はアカウントへの実書き込みなので、この repo の試作では手順だけを残し、実行は所有者が行います。

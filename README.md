@@ -48,6 +48,10 @@ Git を正本にした LaTeX 論文の執筆とレビューのためのプラッ
 
 設計段階。着手は卒論後を想定する。
 
+## Web エディタ試作
+
+ブラウザで動く Typst エディタの試作が `web/` にある。開発とデプロイの手順は `web/README.md` を参照する。
+
 ## Baseline
 
 このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は `docs/operations/repo-baseline.md` が正本で、リポジトリ固有の手順はこの README と `docs/` へ追記する。

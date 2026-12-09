@@ -1,0 +1,41 @@
+{
+  "name": "eliss-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "cf:build": "cf build",
+    "cf:deploy": "cf deploy",
+    "check": "vp check",
+    "dev": "vp dev",
+    "preview": "vp preview",
+    "test:smoke": "node scripts/smoke.mjs",
+    "test:mount": "vitest run",
+    "test:bundle": "node scripts/check-bundle.mjs"
+  },
+  "dependencies": {
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.6",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
+    "@myriaddreamin/typst.ts": "0.7.0",
+    "@solidjs/web": "2.0.5",
+    "codemirror": "6.0.2",
+    "solid-js": "2.0.5"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@solidjs/vite-plugin": "3.0.1",
+    "cf": "1.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.3",
+    "vite-plus": "1.9.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@12.17.0"
+}
