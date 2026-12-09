@@ -11,11 +11,14 @@
     "dev": "vp dev",
     "preview": "vp preview",
     "test:smoke": "node scripts/smoke.mjs",
-    "test:mount": "vitest run"
+    "test:mount": "vitest run",
+    "test:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
+    "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.6",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@myriaddreamin/typst.ts": "0.7.0",
     "@solidjs/web": "2.0.5",
     "codemirror": "6.0.2",
