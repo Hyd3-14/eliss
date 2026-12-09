@@ -39,7 +39,14 @@ pnpm check      # lint と format の検査（vp check）
 pnpm test:smoke # Node 向け typst.ts コンパイラでサンプル原稿を PDF 化するスモークテスト
 pnpm test:mount # vitest＋happy-dom で App のマウント、コンパイラ初期化経路、診断マーカーを確かめるテスト
 pnpm test:bundle # build の後に実行。成果物を走査し、未解決 import のスタブが混ざっていないことを確かめる
+pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザで開く e2e（下記）
 ```
+
+### 実ブラウザ e2e（Playwright）
+
+`e2e/` の3本です。コンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
+
+この VM のように egress プロキシの都合で Chromium から jsDelivr へ直接出られない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストを curl のキャッシュ（既定は `~/workspace/eliss-diag/cache`、`ELISS_E2E_CACHE_DIR` で変更可）から返すローカル専用の逃がしが効きます。CI では不要です。
 
 コンパイルエラーと警告は、診断パネルに加えてエディタ内にも出ます（該当範囲への波線と、行番号の横のマーカー。エラーは赤、警告は黄）。診断が更新されるたびにマーカーも追従し、解消されると消えます。
 
