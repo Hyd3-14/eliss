@@ -12,7 +12,8 @@
     "preview": "vp preview",
     "test:smoke": "node scripts/smoke.mjs",
     "test:mount": "vitest run",
-    "test:bundle": "node scripts/check-bundle.mjs"
+    "test:bundle": "node scripts/check-bundle.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@codemirror/lint": "^6.9.8",
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
     "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@playwright/test": "1.65.2",
     "@solidjs/vite-plugin": "3.0.1",
     "cf": "1.0.0",
     "happy-dom": "^21.0.4",
