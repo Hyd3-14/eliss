@@ -35,6 +35,8 @@ Git を正本にした LaTeX 論文の執筆とレビューのためのプラッ
 
 詳しくは [設計メモ（2026-12-07）](docs/2026-12-07-design.md) を参照する。段階ごとの完了判定と次の一手は [ロードマップ](docs/roadmap.md) に置く。
 
+レビュー形式の試作 v0 は [レビュー形式の仕様](docs/review-format.md) に置き、実装は `tools/`、サンプルは `examples/`、テストは `tests/` にある。
+
 ## 段階
 
 - v0: 運用だけ。GitHub PR と CI（コンパイル、latexdiff、PDF 添付）でレビュー基盤を先に手に入れる。
