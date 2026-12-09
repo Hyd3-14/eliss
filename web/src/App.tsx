@@ -1,11 +1,36 @@
-import { createDeferred, createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createDeferred, createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
 import sampleSource from "./sample.typ?raw";
-import { compileToPdf, type CompileOutcome } from "./typst";
+import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
 const STORAGE_KEY = "eliss-web:main.typ";
 const DEBOUNCE_MS = 400;
+
+/**
+ * コンパイル状態の表示。非同期な outcome を読むのはこの部品だけで、
+ * 呼び出し側で <Loading> 境界の中に置く。境界の外で読むと初回マウントが
+ * コンパイルの settle まで遅れ、外枠ごと表示が遅くなる（#6）。
+ */
+function CompileStatus(props: {
+  outcome: () => CompileOutcome | undefined;
+  compiling: () => boolean;
+}) {
+  // Solid 2.0 では非同期な値は追跡スコープ（JSX や memo）の中で読む。
+  // 部品の本体で直接読むと PENDING_ASYNC_UNTRACKED_READ になるため、
+  // 読み取りは JSX の式の中に置く
+  const statusText = () => {
+    const result = props.outcome();
+    if (!result) return "コンパイラを読み込み中…";
+    if (props.compiling()) return "コンパイル中…";
+    return result.hasError ? "エラーがあります" : "コンパイル成功";
+  };
+  return (
+    <div class={`status${props.outcome()?.hasError ? " status-error" : ""}`} role="status">
+      {statusText()}
+    </div>
+  );
+}
 
 export function App() {
   const initialSource = localStorage.getItem(STORAGE_KEY) ?? sampleSource;
@@ -13,6 +38,9 @@ export function App() {
   const [debouncedSource, setDebouncedSource] = createSignal(initialSource);
   const [compiling, setCompiling] = createSignal(true);
   const [pdfUrl, setPdfUrl] = createSignal<string>();
+  // 診断は outcome（非同期）を消費する effect が通常の signal へ写し、
+  // Editor と診断パネルは非同期値を読まない。これで初回描画を止めない
+  const [diagnostics, setDiagnostics] = createSignal<Diagnostic[]>([]);
   const editorJump = useEditorJump();
 
   // 入力を debounce して localStorage 保存と再コンパイルへ流す
@@ -41,6 +69,7 @@ export function App() {
     (result) => {
       if (!result) return;
       setCompiling(false);
+      setDiagnostics(result.diagnostics);
       if (result.pdf) {
         const url = URL.createObjectURL(
           new Blob([result.pdf as BlobPart], { type: "application/pdf" }),
@@ -55,22 +84,21 @@ export function App() {
     if (currentUrl) URL.revokeObjectURL(currentUrl);
   });
 
-  const statusText = () => {
-    const result = outcome();
-    if (!result) return "コンパイラを読み込み中…";
-    if (compiling()) return "コンパイル中…";
-    return result.hasError ? "エラーがあります" : "コンパイル成功";
-  };
-
   return (
     <div class="app">
       <header class="app-header">
         <div class="app-title">
           Eliss <span>Typst エディタ</span>
         </div>
-        <div class={`status${outcome()?.hasError ? " status-error" : ""}`} role="status">
-          {statusText()}
-        </div>
+        <Loading
+          fallback={
+            <div class="status" role="status">
+              コンパイラを読み込み中…
+            </div>
+          }
+        >
+          <CompileStatus outcome={outcome} compiling={compiling} />
+        </Loading>
         <div class="header-actions">
           <a
             class="button"
@@ -85,20 +113,24 @@ export function App() {
       <main class="panes">
         <Editor
           initialValue={initialSource}
-          diagnostics={outcome()?.diagnostics ?? []}
+          diagnostics={diagnostics()}
           onChange={setSource}
           onReady={editorJump.setView}
         />
         <div class="preview-pane">
           <Show
             when={pdfUrl()}
-            fallback={<div class="preview-empty">コンパイル結果がここに表示されます</div>}
+            fallback={
+              <div class="preview-empty">
+                {compiling() ? "コンパイラを読み込み中…" : "コンパイル結果がここに表示されます"}
+              </div>
+            }
           >
             {(url) => <iframe src={url()} title="PDFプレビュー" />}
           </Show>
         </div>
       </main>
-      <DiagnosticsPanel diagnostics={outcome()?.diagnostics ?? []} onSelect={editorJump.jump} />
+      <DiagnosticsPanel diagnostics={diagnostics()} onSelect={editorJump.jump} />
     </div>
   );
 }
