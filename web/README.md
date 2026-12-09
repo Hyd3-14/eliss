@@ -6,14 +6,14 @@ v0 の範囲はここまでです。Git 連携、`.review/` のコメント表�
 
 ## 構成
 
-| 部品 | 版 | 役割 |
-| --- | --- | --- |
-| Solid | solid-js / @solidjs/web 2.0.5 | UI（Signal、async な deferred memo でコンパイル結果を持つ） |
-| Vite+ | vite-plus 1.9.0（vp） | ビルド、lint（Oxlint）、format（Oxfmt）の統合ツールチェーン |
-| CodeMirror | 6.0.2 | コードエディタ（Solid から命令的にマウント） |
-| typst.ts | @myriaddreamin/typst.ts 0.7.0 | ブラウザ内 Typst コンパイラ（WASM） |
-| Cloudflare CLI | cf 1.0.0 | Workers への配信（cloudflare.config.ts、Build Output v1） |
-| パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行 |
+| 部品           | 版                                    | 役割                                                        |
+| -------------- | ------------------------------------- | ----------------------------------------------------------- |
+| Solid          | solid-js / @solidjs/web 2.0.5         | UI（Signal、async な deferred memo でコンパイル結果を持つ） |
+| Vite+          | vite-plus 1.9.0（vp）                 | ビルド、lint（Oxlint）、format（Oxfmt）の統合ツールチェーン |
+| CodeMirror     | 6.0.2                                 | コードエディタ（Solid から命令的にマウント）                |
+| typst.ts       | @myriaddreamin/typst.ts 0.7.0         | ブラウザ内 Typst コンパイラ（WASM）                         |
+| Cloudflare CLI | cf 1.0.0                              | Workers への配信（cloudflare.config.ts、Build Output v1）   |
+| パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
 
 状態は App.tsx の Signal が持ちます。原稿テキスト、debounce 後のテキスト、コンパイル中かどうか、PDF の URL です。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。
 
@@ -37,6 +37,7 @@ pnpm dev        # 開発サーバー（vp dev）
 pnpm build      # ビルド（vp build）。Cloudflare の Build Output が .cloudflare/output/v1 に出る
 pnpm check      # lint と format の検査（vp check）
 pnpm test:smoke # Node 向け typst.ts コンパイラでサンプル原稿を PDF 化するスモークテスト
+pnpm test:mount # vitest＋happy-dom で App がマウントし外枠が描画されることを確かめるスモークテスト
 ```
 
 ## デプロイ（Cloudflare Workers）
