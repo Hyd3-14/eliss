@@ -12,20 +12,36 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: 提案
-      description: 最小の有効な解決策を書いてください。
+      label: やること
+      description: この Issue が完成させると、利用者から見て何が end-to-end で動くようになるかを書いてください。範囲は縦切りにし（層ごとの実装一覧にしない）、1回の作業で検証できる大きさに収めてください。
     validations:
       required: true
   - type: textarea
     id: acceptance
     attributes:
       label: 完了条件
-      description: 観測可能な完了条件を書いてください。
+      description: 観測可能で検証できる完了条件を、チェックリストで書いてください。
       placeholder: |
         - [ ] ...
         - [ ] ...
     validations:
       required: true
+  - type: textarea
+    id: blocked_by
+    attributes:
+      label: Blocked by
+      description: 着手を妨げる Issue を `#番号` で書いてください。無ければ「なし（すぐ着手可）」と書いてください。
+      placeholder: |
+        - #...
+    validations:
+      required: false
+  - type: textarea
+    id: position
+    attributes:
+      label: 位置づけ
+      description: ロードマップ（docs/roadmap.md）のどの段階に当たり、全体の実施順で何番目にやる想定かを1文で書いてください。
+    validations:
+      required: false
   - type: textarea
     id: notes
     attributes:
