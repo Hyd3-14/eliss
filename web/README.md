@@ -37,8 +37,13 @@ pnpm dev        # 開発サーバー（vp dev）
 pnpm build      # ビルド（vp build）。Cloudflare の Build Output が .cloudflare/output/v1 に出る
 pnpm check      # lint と format の検査（vp check）
 pnpm test:smoke # Node 向け typst.ts コンパイラでサンプル原稿を PDF 化するスモークテスト
-pnpm test:mount # vitest＋happy-dom で App がマウントし外枠が描画されることを確かめるスモークテスト
+pnpm test:mount # vitest＋happy-dom で App のマウント、コンパイラ初期化経路、診断マーカーを確かめるテスト
+pnpm test:bundle # build の後に実行。成果物を走査し、未解決 import のスタブが混ざっていないことを確かめる
 ```
+
+コンパイルエラーと警告は、診断パネルに加えてエディタ内にも出ます（該当範囲への波線と、行番号の横のマーカー。エラーは赤、警告は黄）。診断が更新されるたびにマーカーも追従し、解消されると消えます。
+
+`test:bundle` が要る理由: typst.ts の web コンパイラ（`@myriaddreamin/typst-ts-web-compiler`）は optional な peer dependency で、依存の宣言が漏れると vp build は成功扱いのまま動的 import を実行時エラーのスタブに置き換え、本番でだけ初期化に失敗します。ビルドの終了コードや警告では検出できないため、成果物の文字列で検査します。このパッケージは typst.ts と同じ版で dependencies に明示します。
 
 ## デプロイ（Cloudflare Workers）
 
