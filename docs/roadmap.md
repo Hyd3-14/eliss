@@ -7,7 +7,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 ## 現在地
 
 - Web エディタ v0 が完成し、公開済みである（https://eliss-web.hyd3-14.workers.dev/）。左にエディタ、右に PDF プレビューを持ち、Typst のコンパイルはブラウザ内で閉じる。原稿はサーバーへ送らない。
-- レビュー形式 v0 の試作が main にマージ済みである（[#19](https://github.com/Hyd3-14/eliss/pull/19)）。仕様（`docs/review-format.md`）、JSON Schema、Python 製の CLI（add／list／reply／resolve／reanchor／stats／dashboard、全て `--json` 対応）、サンプル原稿とテストまで揃っている。ブラウザへの接続は未実装である。
+- レビュー形式 v0 の試作が main にマージ済みである（[#19](https://github.com/Hyd3-14/eliss/pull/19)）。仕様（`docs/review-format.md`）、JSON Schema、Python 製の CLI（add／list／reply／resolve／reanchor／migrate／stats／dashboard、全て `--json` 対応）、サンプル原稿とテストまで揃っている。ブラウザへの接続は未実装である。
 - 白画面の修正、ブラウザ内コンパイラの初期化失敗の修正と診断マーカーの追加（[#17](https://github.com/Hyd3-14/eliss/pull/17)）、初回描画の遅れの修正（[#21](https://github.com/Hyd3-14/eliss/pull/21)）は完了している。
 - Web の実ブラウザ e2e（Playwright、[#24](https://github.com/Hyd3-14/eliss/pull/24)）を追加し、必須チェックに加えた（[#25](https://github.com/Hyd3-14/eliss/pull/25)）。CI の静的チェックは `Hyd3-14/ci` の reusable workflow へ移した（[#29](https://github.com/Hyd3-14/eliss/pull/29)）。
 - open の PR は、依存更新の [#30](https://github.com/Hyd3-14/eliss/pull/30)（`jdx/mise-action`）だけである（2026-12-10 時点）。

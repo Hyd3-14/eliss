@@ -22,7 +22,7 @@ STATUSES = ("open", "resolved", "orphaned")
 # 版を上げたときに、旧版 N のスレッドを版 N+1 へ書き換える関数を置く（今は v1 だけなので空）
 MIGRATIONS = {}
 # Typst のラベル名（山括弧を除いた部分）。空白と山括弧は使えない
-LABEL_RE = re.compile(r"^[^\s<>]+$")
+LABEL_RE = re.compile(r"[^\s<>]+")
 
 
 def now_iso():
@@ -176,13 +176,18 @@ def resolve_author(project, explicit):
     path = authors_path(project)
     email = git_email(project)
     if email and path.is_file():
-        with path.open(encoding="utf-8") as fh:
-            table = json.load(fh)
-        ids = [
-            author_id
-            for author_id, entry in table.items()
-            if email.lower() in [e.lower() for e in entry.get("emails", [])]
-        ]
+        try:
+            with path.open(encoding="utf-8") as fh:
+                table = json.load(fh)
+            ids = [
+                author_id
+                for author_id, entry in table.items()
+                if email.lower() in [e.lower() for e in entry.get("emails", [])]
+            ]
+        except (ValueError, AttributeError, TypeError):
+            raise SystemExit(
+                "{} の形が不正: ID をキーにした辞書で、値に emails の配列を持たせる".format(path)
+            )
         if len(ids) == 1:
             return ids[0]
         if len(ids) > 1:
@@ -205,7 +210,7 @@ def cmd_add(args):
     target_path = project / args.file
     text = target_path.read_text(encoding="utf-8")
     label = args.label
-    if label and not LABEL_RE.match(label):
+    if label and not LABEL_RE.fullmatch(label):
         raise SystemExit("ラベル名に空白と山括弧は使えない: {}".format(label))
     if not (args.quote or label):
         raise SystemExit("--quote か --label のどちらかが要る")
@@ -316,23 +321,32 @@ def cmd_reanchor(args):
 
 
 def cmd_migrate(args):
-    """旧版のスレッドを現行の版へ一括で書き換える。1 commit にする運用は仕様に従う。"""
+    """旧版のスレッドを現行の版へ一括で書き換える。1 commit にする運用は仕様に従う。
+
+    混在期間を作らないため、全件を移行できると確かめてから書く。
+    """
     project = Path(args.project)
-    migrated = []
+    updated = []
     for thread in load_threads(project, check_version=False):
         version = thread.get("version")
         if type(version) is not int or version > FORMAT_VERSION:
             raise SystemExit("知らない version のスレッドがある: {} (version={!r})".format(thread.get("id"), version))
         if version == FORMAT_VERSION:
             continue
-        while thread["version"] < FORMAT_VERSION:
-            step = MIGRATIONS.get(thread["version"])
+        migrated = thread
+        while migrated["version"] < FORMAT_VERSION:
+            step = MIGRATIONS.get(migrated["version"])
             if step is None:
-                raise SystemExit("version {} からの移行手順が無い: {}".format(thread["version"], thread.get("id")))
-            thread = step(thread)
+                raise SystemExit("version {} からの移行手順が無い: {}".format(migrated["version"], thread.get("id")))
+            before = migrated["version"]
+            migrated = step(migrated)
+            if migrated["version"] <= before:
+                raise SystemExit("移行手順が version を上げない: version {} ({})".format(before, thread.get("id")))
+        updated.append(migrated)
+    for thread in updated:
         save_thread(project, thread)
-        migrated.append(thread["id"])
-    emit(args, {"version": FORMAT_VERSION, "migrated": migrated}, "移行した: {} 件".format(len(migrated)))
+    ids = [t["id"] for t in updated]
+    emit(args, {"version": FORMAT_VERSION, "migrated": ids}, "移行した: {} 件".format(len(ids)))
     return 0
 
 

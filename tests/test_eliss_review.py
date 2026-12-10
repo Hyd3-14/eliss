@@ -254,6 +254,34 @@ class TestVersion(ProjectCase):
         self.assertEqual(eliss.load_threads(self.project)[0]["version"], 1)
 
 
+    def test_migrate_writes_nothing_when_one_thread_cannot_migrate(self):
+        old = self.add_thread()
+        newer = self.add_thread(quote="まとめの文章。")
+        old["version"] = 0
+        self.write_raw(old)
+        newer["version"] = 2
+        self.write_raw(newer)
+        eliss.MIGRATIONS[0] = lambda t: dict(t, version=1)
+        try:
+            with self.assertRaises(SystemExit):
+                eliss.cmd_migrate(Args(project=str(self.project), json=True))
+        finally:
+            del eliss.MIGRATIONS[0]
+        saved = json.loads((eliss.review_dir(self.project) / (old["id"] + ".json")).read_text(encoding="utf-8"))
+        self.assertEqual(saved["version"], 0)
+
+    def test_migrate_rejects_step_that_does_not_raise_version(self):
+        old = self.add_thread()
+        old["version"] = 0
+        self.write_raw(old)
+        eliss.MIGRATIONS[0] = lambda t: t
+        try:
+            with self.assertRaises(SystemExit):
+                eliss.cmd_migrate(Args(project=str(self.project), json=True))
+        finally:
+            del eliss.MIGRATIONS[0]
+
+
 class TestAnchorResolution(ProjectCase):
     def reanchor(self):
         eliss.cmd_reanchor(Args(project=str(self.project), json=True))
@@ -337,6 +365,10 @@ class TestLabelAnchor(ProjectCase):
         (self.project / "main.typ").write_text("何も無い。\n", encoding="utf-8")
         self.assertEqual(self.reanchor()["status"], "orphaned")
 
+    def test_add_rejects_label_with_trailing_newline(self):
+        with self.assertRaises(SystemExit):
+            self.add_thread(quote="結果の文。", label="tab:results\n")
+
     def test_add_rejects_unknown_label(self):
         with self.assertRaises(SystemExit):
             self.add_thread(quote="結果の文。", label="tab:missing")
@@ -378,6 +410,15 @@ class TestAuthor(ProjectCase):
         self.with_email("alice@example.com")
         with self.assertRaises(SystemExit):
             eliss.resolve_author(self.project, None)
+
+    def test_malformed_authors_file_is_an_error(self):
+        for raw in ("{壊れた", "[]", '{"a": "x"}'):
+            path = eliss.authors_path(self.project)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(raw, encoding="utf-8")
+            self.with_email("alice@example.com")
+            with self.assertRaises(SystemExit):
+                eliss.resolve_author(self.project, None)
 
     def test_email_shared_by_two_ids_is_an_error(self):
         self.write_authors({"a": {"emails": ["x@example.com"]}, "b": {"emails": ["x@example.com"]}})
