@@ -365,6 +365,47 @@ class TestLabelAnchor(ProjectCase):
         (self.project / "main.typ").write_text("何も無い。\n", encoding="utf-8")
         self.assertEqual(self.reanchor()["status"], "orphaned")
 
+    def test_add_with_label_accepts_duplicate_quote(self):
+        text = "[a]\n[a]\n#figure(table([a]), caption: [結果]) <tab:results>\n[a]\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.add_thread(quote="[a]")
+        thread = self.add_thread(quote="[a]", label="tab:results")
+        self.assertEqual(thread["anchor"]["exact"], "[a]")
+        self.assertEqual(thread["anchor"]["label"], "tab:results")
+        self.assertTrue(text[thread["position"]["start"]:].startswith("<tab:results>"))
+        self.assertEqual(validate_against_schema(thread), [])
+
+    def test_duplicate_quote_takes_candidate_before_label(self):
+        # ラベルの後ろの [a] のほうが近いが、ラベルは直前の要素に付くので、前の [a] を取る
+        text = "[a]\n[x] 前の文脈 [a]<tab:results>[a] 後の文脈\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        thread = self.add_thread(quote="[a]", label="tab:results")
+        self.assertTrue(thread["anchor"]["prefix"].endswith("前の文脈 "))
+        self.assertTrue(thread["anchor"]["suffix"].startswith("<tab:results>[a] 後の文脈"))
+
+    def test_duplicate_quote_falls_back_to_after_label_when_none_before(self):
+        text = "#figure(x) <tab:results>\n[a]\n[a]\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        thread = self.add_thread(quote="[a]", label="tab:results")
+        self.assertTrue(thread["anchor"]["prefix"].endswith("<tab:results>\n"))
+
+    def test_reanchor_keeps_label_thread_with_duplicate_quote(self):
+        text = "[a]\n[a]\n#figure(table([a]), caption: [結果]) <tab:results>\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        self.add_thread(quote="[a]", label="tab:results")
+        (self.project / "main.typ").write_text("先頭に挿入。\n" + text, encoding="utf-8")
+        updated = self.reanchor()
+        self.assertEqual(updated["status"], "open")
+        moved = "先頭に挿入。\n" + text
+        self.assertTrue(moved[updated["position"]["start"]:].startswith("<tab:results>"))
+
+    def test_missing_label_and_ambiguous_quote_is_not_resolved(self):
+        text = "[a]\n[a]\n"
+        anchor = {"exact": "[a]", "prefix": "", "suffix": "", "label": "tab:missing"}
+        self.assertIsNone(eliss.locate(text, anchor))
+        self.assertIsNone(eliss.locate(text, anchor, {"start": 2, "end": 5, "line": 1}))
+
     def test_add_rejects_label_with_trailing_newline(self):
         with self.assertRaises(SystemExit):
             self.add_thread(quote="結果の文。", label="tab:results\n")
