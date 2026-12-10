@@ -1,6 +1,6 @@
 # AGENTS
 
-Eliss（Git を正本にした LaTeX 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。現在は設計段階で、実装の着手は卒業論文の後を想定する。設計の正本は `docs/2026-12-07-design.md`、段階と完了判定は `docs/roadmap.md`。
+Eliss（Git を正本にした Typst 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。当面の対応対象は Typst のみで、Web エディタ v0（`web/`）は公開済み、レビュー形式 v0 と CLI の試作（`tools/`）もある。現行の前提、段階、完了判定、次の一手は `docs/roadmap.md` を正とする。設計の背景は `docs/2026-12-07-design.md` にあるが、2026-12-07 時点の記録で、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
 
 - このリポジトリは Hyd3-14/repo-template から Copier で生成した baseline を使う。baseline file の更新は `copier update` で取り込み、`.copier-answers.yml` は手で書き換えない。
 
