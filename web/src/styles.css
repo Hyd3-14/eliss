@@ -85,9 +85,129 @@ body {
 
 .panes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 180px 1fr 1fr;
   flex: 1;
   min-height: 0;
+}
+
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+
+.file-tree ul {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.file-tree li {
+  display: flex;
+  align-items: center;
+  border-left: 3px solid transparent;
+}
+
+.file-tree li.active {
+  border-left-color: var(--accent);
+  background: var(--surface);
+}
+
+.file-tree button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.file-tree .file-name {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-family: "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
+}
+
+.file-tree li.active .file-name {
+  font-weight: 700;
+}
+
+.file-tree .file-delete {
+  padding: 4px 8px;
+  color: var(--muted);
+}
+
+.file-tree .file-delete:hover {
+  color: var(--accent);
+}
+
+.file-add {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.file-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  font: inherit;
+}
+
+.file-add button {
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  color: var(--accent);
+}
+
+.file-error {
+  margin: 0 8px 8px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+/* 狭い画面ではファイル一覧を上の横帯にし、エディタとプレビューを縦に積む */
+@media (max-width: 760px) {
+  .panes {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr 1fr;
+  }
+
+  .file-tree {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .file-tree ul {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+
+  .file-add {
+    border-top: 0;
+  }
+
+  .editor-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .editor-pane {

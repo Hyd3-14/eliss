@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import type { Files } from "../src/files";
 import type { CompileOutcome } from "../src/typst";
 
 // Typst コンパイラは CDN 取得が要るため、テストではモックへ差し替える。
@@ -8,12 +9,12 @@ import type { CompileOutcome } from "../src/typst";
 // コンパイル結果そのものは test:smoke（Node 経路）が担う。
 // compileToPdf の解決タイミングはテストごとに差し替えられるようにする（#6）。
 const compileMock = vi.hoisted(() => ({
-  impl: null as null | ((source: string) => Promise<CompileOutcome>),
+  impl: null as null | ((files: Files) => Promise<CompileOutcome>),
 }));
 vi.mock("../src/typst", () => ({
-  compileToPdf: (source: string) =>
+  compileToPdf: (files: Files) =>
     compileMock.impl
-      ? compileMock.impl(source)
+      ? compileMock.impl(files)
       : Promise.resolve({ pdf: undefined, diagnostics: [], hasError: false }),
 }));
 

@@ -2,7 +2,9 @@
 
 ブラウザだけで動く Typst エディタの試作です。左で原稿を編集すると、ブラウザ内でコンパイルして右に PDF プレビューを出します。原稿をサーバーへ送ることはありません。原稿は localStorage に自動保存されます。
 
-v0 の範囲はここまでです。Git 連携、`.review/` のコメント表示、複数ファイル対応、認証、サーバー側コンパイルは入っていません（後続の PR で扱います）。
+原稿は複数ファイルに分けられます。左端のファイル一覧で、ファイルの追加（`chapters/intro.typ` のようにディレクトリを含むパスも可）、切り替え、削除ができます。コンパイルのエントリは常に `main.typ` で、`#import "chapters/intro.typ": ...` や `#include "chapter.typ"` のような相対パスは原稿ルートを基準に解決されます。ファイル名の変更と、画像など文字列でないファイルの追加は未対応です。
+
+Git 連携、`.review/` のコメント表示、認証、サーバー側コンパイルは入っていません（後続の PR で扱います）。
 
 ## 構成
 
@@ -15,7 +17,11 @@ v0 の範囲はここまでです。Git 連携、`.review/` のコメント表�
 | Cloudflare CLI | cf 1.0.0                              | Workers への配信（cloudflare.config.ts、Build Output v1）   |
 | パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
 
-状態は App.tsx の Signal が持ちます。原稿テキスト、debounce 後のテキスト、コンパイル中かどうか、PDF の URL です。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。
+状態は App.tsx の Signal が持ちます。原稿のファイル群（パス → ソース文字列の1つの値）、開いているファイルのパス、debounce 後のファイル群、コンパイル中かどうか、PDF の URL です。コンパイル層（`src/typst.ts`）はファイル群だけを受け取り、毎回すべてを仮想ファイル空間へ登録し直してコンパイルします。ファイル群の型と保存は `src/files.ts` にあります。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。
+
+### 保存の形式
+
+localStorage のキー `eliss-web:project` に、`{ "files": { "main.typ": "...", "chapters/intro.typ": "..." }, "active": "main.typ" }` の JSON を保存します。このキーが無いときは、v0 の単一ファイルの保存（キー `eliss-web:main.typ`）を `main.typ` として読み込みます。v0 のキーは消さずに残します。
 
 ## CDN から読み込むもの
 
@@ -44,7 +50,7 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 ### 実ブラウザ e2e（Playwright）
 
-`e2e/` の3本です。コンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
+`e2e/` の6本です。`editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
 
 この VM のように egress プロキシの都合で Chromium から jsDelivr へ直接出られない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストを curl のキャッシュ（既定は `~/workspace/eliss-diag/cache`、`ELISS_E2E_CACHE_DIR` で変更可）から返すローカル専用の逃がしが効きます。CI では不要です。
 

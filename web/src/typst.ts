@@ -4,6 +4,7 @@ import {
   type TypstCompiler,
 } from "@myriaddreamin/typst.ts/compiler";
 import { loadFonts } from "@myriaddreamin/typst.ts/options.init";
+import { MAIN_FILE, normalizePath, type Files } from "./files";
 
 /**
  * ブラウザ内で Typst をコンパイルする層。
@@ -16,7 +17,7 @@ import { loadFonts } from "@myriaddreamin/typst.ts/options.init";
  *   Noto Serif JP / Noto Sans JP の Regular と Bold を取得する
  */
 
-export const MAIN_FILE_PATH = "/main.typ";
+const MAIN_FILE_PATH = `/${MAIN_FILE}`;
 
 const COMPILER_WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm";
@@ -87,7 +88,7 @@ function errorText(error: unknown): string {
 }
 
 /** 失敗しても throw せず、診断として返す（呼び出し側の async memo を壊さないため） */
-export async function compileToPdf(source: string): Promise<CompileOutcome> {
+export async function compileToPdf(files: Files): Promise<CompileOutcome> {
   let compiler: TypstCompiler;
   try {
     compiler = await getCompiler();
@@ -98,8 +99,11 @@ export async function compileToPdf(source: string): Promise<CompileOutcome> {
   }
 
   try {
+    // 毎回全ファイルを入れ直す。差分登録にすると、削除したファイルが残って import できてしまう
     compiler.resetShadow();
-    compiler.addSource(MAIN_FILE_PATH, source);
+    for (const [path, source] of Object.entries(files)) {
+      compiler.addSource(`/${path}`, source);
+    }
     const result = await compiler.compile({
       mainFilePath: MAIN_FILE_PATH,
       format: CompileFormatEnum.pdf,
@@ -110,7 +114,7 @@ export async function compileToPdf(source: string): Promise<CompileOutcome> {
 
     const diagnostics: Diagnostic[] = (result.diagnostics ?? []).map((d) => ({
       severity: d.severity,
-      path: d.path,
+      path: normalizePath(d.path),
       message: d.message,
       ...parseRange(d.range),
     }));
