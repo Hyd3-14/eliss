@@ -221,7 +221,9 @@ def cmd_add(args):
             raise SystemExit("ラベルが対象ファイル内で一意に見つからない: {}".format(label_token(label)))
     if args.quote:
         probe = {"exact": args.quote, "prefix": args.prefix or "", "suffix": args.suffix or ""}
-        quote_range = locate(text, probe)
+        # ラベルがあれば、引用文が重複していても、ラベルに一番近い候補を引用文の基準位置にする
+        near_label = {"start": label_range[0]} if label_range else None
+        quote_range = locate(text, probe, near_label)
         if quote_range is None:
             raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(args.quote))
     else:

@@ -365,6 +365,33 @@ class TestLabelAnchor(ProjectCase):
         (self.project / "main.typ").write_text("何も無い。\n", encoding="utf-8")
         self.assertEqual(self.reanchor()["status"], "orphaned")
 
+    def test_add_with_label_accepts_duplicate_quote(self):
+        text = "[a]\n[a]\n#figure(table([a]), caption: [結果]) <tab:results>\n[a]\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.add_thread(quote="[a]")
+        thread = self.add_thread(quote="[a]", label="tab:results")
+        self.assertEqual(thread["anchor"]["exact"], "[a]")
+        self.assertEqual(thread["anchor"]["label"], "tab:results")
+        self.assertTrue(text[thread["position"]["start"]:].startswith("<tab:results>"))
+        self.assertEqual(validate_against_schema(thread), [])
+
+    def test_reanchor_keeps_label_thread_with_duplicate_quote(self):
+        text = "[a]\n[a]\n#figure(table([a]), caption: [結果]) <tab:results>\n"
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        self.add_thread(quote="[a]", label="tab:results")
+        (self.project / "main.typ").write_text("先頭に挿入。\n" + text, encoding="utf-8")
+        updated = self.reanchor()
+        self.assertEqual(updated["status"], "open")
+        moved = "先頭に挿入。\n" + text
+        self.assertTrue(moved[updated["position"]["start"]:].startswith("<tab:results>"))
+
+    def test_missing_label_and_ambiguous_quote_is_not_resolved(self):
+        text = "[a]\n[a]\n"
+        anchor = {"exact": "[a]", "prefix": "", "suffix": "", "label": "tab:missing"}
+        self.assertIsNone(eliss.locate(text, anchor))
+        self.assertIsNone(eliss.locate(text, anchor, {"start": 2, "end": 5, "line": 1}))
+
     def test_add_rejects_label_with_trailing_newline(self):
         with self.assertRaises(SystemExit):
             self.add_thread(quote="結果の文。", label="tab:results\n")
