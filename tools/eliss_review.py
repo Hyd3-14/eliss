@@ -135,6 +135,27 @@ def locate(text, anchor, position=None):
     return best, best + len(exact)
 
 
+def nearest_to_label(text, quote, label_start):
+    """引用文が重複するときの候補を、ラベルから選ぶ。
+
+    Typst のラベルは直前の要素に付くので、ラベルより前で一番近い候補を採る。
+    前に候補が無ければ、後ろで一番近い候補を採る。
+    """
+    starts = []
+    pos = text.find(quote)
+    while pos != -1:
+        starts.append(pos)
+        pos = text.find(quote, pos + 1)
+    before = [s for s in starts if s + len(quote) <= label_start]
+    if before:
+        best = max(before)
+    elif starts:
+        best = min(starts, key=lambda s: abs(s - label_start))
+    else:
+        return None
+    return best, best + len(quote)
+
+
 def make_position(text, start, end):
     return {
         "start": start,
@@ -221,9 +242,9 @@ def cmd_add(args):
             raise SystemExit("ラベルが対象ファイル内で一意に見つからない: {}".format(label_token(label)))
     if args.quote:
         probe = {"exact": args.quote, "prefix": args.prefix or "", "suffix": args.suffix or ""}
-        # ラベルがあれば、引用文が重複していても、ラベルに一番近い候補を引用文の基準位置にする
-        near_label = {"start": label_range[0]} if label_range else None
-        quote_range = locate(text, probe, near_label)
+        quote_range = locate(text, probe)
+        if quote_range is None and label_range:
+            quote_range = nearest_to_label(text, args.quote, label_range[0])
         if quote_range is None:
             raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(args.quote))
     else:
