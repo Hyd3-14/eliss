@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   LEGACY_STORAGE_KEY,
   loadProject,
+  normalizePath,
   saveProject,
   STORAGE_KEY,
   validateNewPath,
@@ -58,5 +59,13 @@ describe("validateNewPath", () => {
     expect(validateNewPath("../x.typ", [])).toBeDefined();
     expect(validateNewPath("a//b.typ", [])).toBeDefined();
     expect(validateNewPath("a\\b.typ", [])).toBeDefined();
+  });
+});
+
+describe("normalizePath", () => {
+  it("診断の絶対パスや ./ 付きのパスを、Files のキーの形にそろえる", () => {
+    expect(normalizePath("/main.typ")).toBe("main.typ");
+    expect(normalizePath("./chapters/intro.typ")).toBe("chapters/intro.typ");
+    expect(normalizePath("chapters/intro.typ")).toBe("chapters/intro.typ");
   });
 });

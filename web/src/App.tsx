@@ -62,7 +62,11 @@ export function App() {
     () => ({ files: files(), active: active() }),
     (project) => {
       const timer = setTimeout(() => {
-        saveProject(localStorage, project);
+        try {
+          saveProject(localStorage, project);
+        } catch {
+          // 容量超過などで保存できなくても、プレビューの更新は止めない
+        }
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
         if (project.files === compiledFiles()) return;
         setCompiling(true);
@@ -101,7 +105,9 @@ export function App() {
     if (active() === path) setActive(MAIN_FILE);
   };
   const selectDiagnostic = (d: Diagnostic) => {
-    if (d.path !== active() && Object.hasOwn(files(), d.path)) {
+    if (d.path !== active()) {
+      // 削除済みなど、開けないファイルの診断では、開いているファイルの上へ移動しない
+      if (!Object.hasOwn(files(), d.path)) return;
       setActive(d.path);
       // エディタが対象ファイルを開き直してから移動する
       flush();
