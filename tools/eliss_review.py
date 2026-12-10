@@ -9,6 +9,8 @@ repo 内の `.review/threads/<id>.json`（1スレッド1ファイル）を読み
 import argparse
 import html
 import json
+import re
+import subprocess
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -17,6 +19,10 @@ from pathlib import Path
 FORMAT_VERSION = 1
 CONTEXT_LEN = 32
 STATUSES = ("open", "resolved", "orphaned")
+# 版を上げたときに、旧版 N のスレッドを版 N+1 へ書き換える関数を置く（今は v1 だけなので空）
+MIGRATIONS = {}
+# Typst のラベル名（山括弧を除いた部分）。空白と山括弧は使えない
+LABEL_RE = re.compile(r"^[^\s<>]+$")
 
 
 def now_iso():
@@ -35,14 +41,29 @@ def new_id(prefix):
     return "{}-{}".format(prefix, uuid.uuid4().hex[:12])
 
 
-def load_threads(project):
+def authors_path(project):
+    return Path(project) / ".review" / "authors.json"
+
+
+def load_threads(project, check_version=True):
+    """スレッドを読む。知らない version は拒否する（check_version=False は migrate 専用）。
+
+    未知のフィールドは辞書にそのまま残るので、書き戻しでも消えない。
+    """
     threads = []
     directory = review_dir(project)
     if not directory.is_dir():
         return threads
     for path in sorted(directory.glob("*.json")):
         with path.open(encoding="utf-8") as fh:
-            threads.append(json.load(fh))
+            thread = json.load(fh)
+        version = thread.get("version")
+        if check_version and (type(version) is not int or version != FORMAT_VERSION):
+            raise SystemExit(
+                "知らない version のスレッドは扱わない: {} (version={!r}。対応は {}。"
+                "旧版なら migrate を使う)".format(path, version, FORMAT_VERSION)
+            )
+        threads.append(thread)
     return threads
 
 
@@ -63,31 +84,55 @@ def find_thread(project, thread_id):
     raise SystemExit("スレッドが見つからない: {}".format(thread_id))
 
 
-def locate(text, anchor):
-    """アンカーの引用文を text から探し、(start, end) を返す。
+def label_token(label):
+    return "<{}>".format(label)
+
+
+def locate(text, anchor, position=None):
+    """アンカーを text から探し、(start, end) を返す。
 
     手順は仕様の再アンカー手順どおり。
+    0. label があり、`<label>` が1件だけあれば、その位置を採用する。
     1. 引用文の完全一致が1件だけならそれを採用する。
-    2. 複数件あれば prefix + exact + suffix の文脈つき一致で絞る。
-    3. 見つからなければ None（孤児）。
+    2. 複数件あれば prefix + exact + suffix の文脈つき一致が1件に絞れればそれを採用する。
+    3. なお複数なら、position（前回の位置）に一番近い候補を採る。同じ距離で並ぶ場合、
+       position が無い場合は決めずに None とする。
+    4. 見つからなければ None（孤児）。
     """
+    label = anchor.get("label")
+    if label:
+        token = label_token(label)
+        if text.count(token) == 1:
+            start = text.find(token)
+            return start, start + len(token)
     exact = anchor["exact"]
     starts = []
     pos = text.find(exact)
     while pos != -1:
         starts.append(pos)
         pos = text.find(exact, pos + 1)
+    if not starts:
+        return None
     if len(starts) == 1:
         return starts[0], starts[0] + len(exact)
-    if len(starts) > 1:
-        prefix = anchor.get("prefix", "")
-        suffix = anchor.get("suffix", "")
-        joined = prefix + exact + suffix
-        pos = text.find(joined) if joined != exact else -1
-        if pos != -1:
-            start = pos + len(prefix)
-            return start, start + len(exact)
-    return None
+    prefix = anchor.get("prefix", "")
+    suffix = anchor.get("suffix", "")
+    in_context = [
+        s
+        for s in starts
+        if text[max(0, s - len(prefix)):s] == prefix
+        and text[s + len(exact):s + len(exact) + len(suffix)] == suffix
+    ]
+    if len(in_context) == 1:
+        return in_context[0], in_context[0] + len(exact)
+    pool = in_context or starts
+    if position is None:
+        return None
+    ranked = sorted(abs(s - position["start"]) for s in pool)
+    if len(ranked) > 1 and ranked[0] == ranked[1]:
+        return None
+    best = min(pool, key=lambda s: abs(s - position["start"]))
+    return best, best + len(exact)
 
 
 def make_position(text, start, end):
@@ -98,13 +143,54 @@ def make_position(text, start, end):
     }
 
 
-def build_anchor(text, start, end):
-    return {
+def build_anchor(text, start, end, label=None):
+    anchor = {
         "type": "TextQuoteSelector",
         "exact": text[start:end],
         "prefix": text[max(0, start - CONTEXT_LEN):start],
         "suffix": text[end:end + CONTEXT_LEN],
     }
+    if label:
+        anchor["label"] = label
+    return anchor
+
+
+def git_email(project):
+    """git config user.email を返す。設定が無い、または git が無ければ None。"""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(project), "config", "user.email"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    return result.stdout.strip() or None
+
+
+def resolve_author(project, explicit):
+    """--author があればそれを、無ければ git のメールを authors.json で引いた ID を返す。"""
+    if explicit:
+        return explicit
+    path = authors_path(project)
+    email = git_email(project)
+    if email and path.is_file():
+        with path.open(encoding="utf-8") as fh:
+            table = json.load(fh)
+        ids = [
+            author_id
+            for author_id, entry in table.items()
+            if email.lower() in [e.lower() for e in entry.get("emails", [])]
+        ]
+        if len(ids) == 1:
+            return ids[0]
+        if len(ids) > 1:
+            raise SystemExit("メール {} が複数の ID に対応している: {}".format(email, ", ".join(ids)))
+    raise SystemExit(
+        "author を決められない。--author を指定するか、.review/authors.json に"
+        "git config user.email のメールを登録する"
+    )
 
 
 def emit(args, data, human):
@@ -118,16 +204,30 @@ def cmd_add(args):
     project = Path(args.project)
     target_path = project / args.file
     text = target_path.read_text(encoding="utf-8")
-    anchor_probe = {"exact": args.quote, "prefix": args.prefix or "", "suffix": args.suffix or ""}
-    found = locate(text, anchor_probe)
-    if found is None:
-        raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(args.quote))
-    start, end = found
+    label = args.label
+    if label and not LABEL_RE.match(label):
+        raise SystemExit("ラベル名に空白と山括弧は使えない: {}".format(label))
+    if not (args.quote or label):
+        raise SystemExit("--quote か --label のどちらかが要る")
+    label_range = None
+    if label:
+        label_range = locate(text, {"exact": label_token(label), "prefix": "", "suffix": ""})
+        if label_range is None:
+            raise SystemExit("ラベルが対象ファイル内で一意に見つからない: {}".format(label_token(label)))
+    if args.quote:
+        probe = {"exact": args.quote, "prefix": args.prefix or "", "suffix": args.suffix or ""}
+        quote_range = locate(text, probe)
+        if quote_range is None:
+            raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(args.quote))
+    else:
+        quote_range = label_range
+    start, end = label_range or quote_range
+    author = resolve_author(project, args.author)
     thread = {
         "version": FORMAT_VERSION,
         "id": new_id("thr"),
         "target": args.file,
-        "anchor": build_anchor(text, start, end),
+        "anchor": build_anchor(text, *quote_range, label=label),
         "position": make_position(text, start, end),
         "status": "open",
         "created_at": now_iso(),
@@ -135,7 +235,7 @@ def cmd_add(args):
         "comments": [
             {
                 "id": new_id("cmt"),
-                "author": args.author,
+                "author": author,
                 "created_at": now_iso(),
                 "body": args.body,
             }
@@ -163,7 +263,7 @@ def cmd_reply(args):
     thread["comments"].append(
         {
             "id": new_id("cmt"),
-            "author": args.author,
+            "author": resolve_author(args.project, args.author),
             "created_at": now_iso(),
             "body": args.body,
         }
@@ -194,7 +294,7 @@ def cmd_reanchor(args):
             found = None
         else:
             text = target_path.read_text(encoding="utf-8")
-            found = locate(text, thread["anchor"])
+            found = locate(text, thread["anchor"], thread.get("position"))
         if found is None:
             if thread["status"] != "resolved":
                 thread["status"] = "orphaned"
@@ -212,6 +312,27 @@ def cmd_reanchor(args):
         "{}: {} ({}行目)".format(r["id"], r["result"], r["position"]["line"]) for r in results
     ) or "スレッドは無い"
     emit(args, results, human)
+    return 0
+
+
+def cmd_migrate(args):
+    """旧版のスレッドを現行の版へ一括で書き換える。1 commit にする運用は仕様に従う。"""
+    project = Path(args.project)
+    migrated = []
+    for thread in load_threads(project, check_version=False):
+        version = thread.get("version")
+        if type(version) is not int or version > FORMAT_VERSION:
+            raise SystemExit("知らない version のスレッドがある: {} (version={!r})".format(thread.get("id"), version))
+        if version == FORMAT_VERSION:
+            continue
+        while thread["version"] < FORMAT_VERSION:
+            step = MIGRATIONS.get(thread["version"])
+            if step is None:
+                raise SystemExit("version {} からの移行手順が無い: {}".format(thread["version"], thread.get("id")))
+            thread = step(thread)
+        save_thread(project, thread)
+        migrated.append(thread["id"])
+    emit(args, {"version": FORMAT_VERSION, "migrated": migrated}, "移行した: {} 件".format(len(migrated)))
     return 0
 
 
@@ -303,8 +424,9 @@ def build_parser():
 
     p = sub.add_parser("add", help="スレッドを作成する")
     p.add_argument("--file", required=True, help="対象ファイル（プロジェクト相対）")
-    p.add_argument("--quote", required=True, help="アンカーにする引用文")
-    p.add_argument("--author", required=True)
+    p.add_argument("--quote", help="アンカーにする引用文（--label があれば省ける）")
+    p.add_argument("--label", help="アンカーにする Typst のラベル名（山括弧なし。例 tab:results）。引用文より優先する")
+    p.add_argument("--author", help="著者の ID（省くと git config user.email を .review/authors.json で引く）")
     p.add_argument("--body", required=True, help="最初のコメント本文")
     p.add_argument("--prefix", help="引用文の直前の文脈（同文が複数ある場合の絞り込み）")
     p.add_argument("--suffix", help="引用文の直後の文脈（同文が複数ある場合の絞り込み）")
@@ -316,7 +438,7 @@ def build_parser():
 
     p = sub.add_parser("reply", help="スレッドへ返信する")
     p.add_argument("--thread", required=True)
-    p.add_argument("--author", required=True)
+    p.add_argument("--author", help="著者の ID（省くと git config user.email を .review/authors.json で引く）")
     p.add_argument("--body", required=True)
     p.set_defaults(func=cmd_reply)
 
@@ -326,6 +448,9 @@ def build_parser():
 
     p = sub.add_parser("reanchor", help="原稿の編集後にアンカーを引き直す")
     p.set_defaults(func=cmd_reanchor)
+
+    p = sub.add_parser("migrate", help="旧版のスレッドを現行の版へ一括で書き換える")
+    p.set_defaults(func=cmd_migrate)
 
     p = sub.add_parser("stats", help="プロジェクトの集計を出す")
     p.set_defaults(func=cmd_stats)

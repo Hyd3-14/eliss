@@ -66,7 +66,7 @@ class ProjectCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def add_thread(self, quote="対象の文章はここにある。", author="reviewer", body="この文の根拠を示してください", prefix=None):
+    def add_thread(self, quote="対象の文章はここにある。", author="reviewer", body="この文の根拠を示してください", prefix=None, label=None):
         class Args:
             pass
 
@@ -78,6 +78,7 @@ class ProjectCase(unittest.TestCase):
         args.body = body
         args.prefix = prefix
         args.suffix = None
+        args.label = label
         args.json = True
         before = {t["id"] for t in eliss.load_threads(self.project)}
         eliss.cmd_add(args)
@@ -177,6 +178,212 @@ class TestDashboard(ProjectCase):
         page = out.read_text(encoding="utf-8")
         self.assertIn("<table", page)
         self.assertIn("未対応", page)
+
+
+class Args:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class TestVersion(ProjectCase):
+    def write_raw(self, thread):
+        directory = eliss.review_dir(self.project)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / (thread["id"] + ".json")).write_text(json.dumps(thread, ensure_ascii=False), encoding="utf-8")
+
+    def test_unknown_version_is_rejected(self):
+        thread = self.add_thread()
+        thread["version"] = 2
+        self.write_raw(thread)
+        with self.assertRaises(SystemExit):
+            eliss.load_threads(self.project)
+
+    def test_non_integer_version_is_rejected(self):
+        thread = self.add_thread()
+        thread["version"] = True
+        self.write_raw(thread)
+        with self.assertRaises(SystemExit):
+            eliss.load_threads(self.project)
+
+    def test_unknown_fields_survive_write_back(self):
+        thread = self.add_thread()
+        thread["x_tool"] = {"score": 0.9}
+        thread["anchor"]["x_hint"] = "keep"
+        thread["comments"][0]["x_note"] = "keep"
+        self.write_raw(thread)
+        eliss.cmd_resolve(Args(project=str(self.project), thread=thread["id"], json=True))
+        saved = eliss.load_threads(self.project)[0]
+        self.assertEqual(saved["x_tool"], {"score": 0.9})
+        self.assertEqual(saved["anchor"]["x_hint"], "keep")
+        self.assertEqual(saved["comments"][0]["x_note"], "keep")
+        self.assertEqual(saved["status"], "resolved")
+
+    def test_schema_allows_unknown_fields(self):
+        self.assertNotIn("additionalProperties", SCHEMA)
+        self.assertNotIn("additionalProperties", SCHEMA["properties"]["anchor"])
+        self.assertNotIn("additionalProperties", SCHEMA["properties"]["comments"]["items"])
+
+    def test_migrate_is_a_no_op_for_current_version(self):
+        thread = self.add_thread()
+        before = (eliss.review_dir(self.project) / (thread["id"] + ".json")).read_text(encoding="utf-8")
+        eliss.cmd_migrate(Args(project=str(self.project), json=True))
+        after = (eliss.review_dir(self.project) / (thread["id"] + ".json")).read_text(encoding="utf-8")
+        self.assertEqual(before, after)
+
+    def test_migrate_rejects_newer_version(self):
+        thread = self.add_thread()
+        thread["version"] = 2
+        self.write_raw(thread)
+        with self.assertRaises(SystemExit):
+            eliss.cmd_migrate(Args(project=str(self.project), json=True))
+
+    def test_migrate_rewrites_old_version_with_registered_step(self):
+        thread = self.add_thread()
+        thread["version"] = 0
+        self.write_raw(thread)
+
+        def step(t):
+            t["version"] = 1
+            return t
+
+        eliss.MIGRATIONS[0] = step
+        try:
+            eliss.cmd_migrate(Args(project=str(self.project), json=True))
+        finally:
+            del eliss.MIGRATIONS[0]
+        self.assertEqual(eliss.load_threads(self.project)[0]["version"], 1)
+
+
+class TestAnchorResolution(ProjectCase):
+    def reanchor(self):
+        eliss.cmd_reanchor(Args(project=str(self.project), json=True))
+        return eliss.load_threads(self.project)[0]
+
+    def test_locate_picks_closest_to_position(self):
+        text = "AAA x BBB x CCC x"
+        anchor = {"exact": "x", "prefix": "", "suffix": ""}
+        found = eliss.locate(text, anchor, {"start": 10, "end": 11, "line": 1})
+        self.assertEqual(found, (10, 11))
+
+    def test_locate_prefers_context_match_over_nearest(self):
+        text = "a x b x c"
+        anchor = {"exact": "x", "prefix": "b ", "suffix": " c"}
+        # position は左の x に近いが、文脈が一致するのは右の x
+        found = eliss.locate(text, anchor, {"start": 2, "end": 3, "line": 1})
+        self.assertEqual(found, (6, 7))
+
+    def test_locate_tie_is_ambiguous(self):
+        text = "x . x"
+        anchor = {"exact": "x", "prefix": "", "suffix": ""}
+        self.assertIsNone(eliss.locate(text, anchor, {"start": 2, "end": 3, "line": 1}))
+
+    def test_locate_without_position_stays_ambiguous(self):
+        text = "x . x"
+        anchor = {"exact": "x", "prefix": "", "suffix": ""}
+        self.assertIsNone(eliss.locate(text, anchor))
+
+    def test_reanchor_uses_position_for_repeated_quote(self):
+        (self.project / "main.typ").write_text("重複\n間\n重複\n", encoding="utf-8")
+        thread = self.add_thread(quote="重複", prefix="間\n")
+        self.assertEqual(thread["position"]["line"], 3)
+        text = (self.project / "main.typ").read_text(encoding="utf-8")
+        (self.project / "main.typ").write_text("挿入\n" + text, encoding="utf-8")
+        updated = self.reanchor()
+        self.assertEqual(updated["status"], "open")
+        self.assertEqual(updated["position"]["line"], 4)
+
+
+class TestLabelAnchor(ProjectCase):
+    TABLE = "表の説明。\n#figure(table([a]), caption: [結果]) <tab:results>\n\n結果の文。\n"
+
+    def setUp(self):
+        super().setUp()
+        (self.project / "main.typ").write_text(self.TABLE, encoding="utf-8")
+
+    def reanchor(self):
+        eliss.cmd_reanchor(Args(project=str(self.project), json=True))
+        return eliss.load_threads(self.project)[0]
+
+    def test_label_anchor_is_stored_and_schema_valid(self):
+        thread = self.add_thread(quote="結果の文。", label="tab:results")
+        self.assertEqual(thread["anchor"]["label"], "tab:results")
+        self.assertEqual(thread["anchor"]["exact"], "結果の文。")
+        self.assertEqual(validate_against_schema(thread), [])
+        start = thread["position"]["start"]
+        self.assertTrue(self.TABLE[start:].startswith("<tab:results>"))
+
+    def test_label_only_uses_label_token_as_quote(self):
+        thread = self.add_thread(quote=None, label="tab:results")
+        self.assertEqual(thread["anchor"]["exact"], "<tab:results>")
+
+    def test_label_takes_priority_when_quote_moves(self):
+        thread = self.add_thread(quote="結果の文。", label="tab:results")
+        text = self.TABLE.replace("結果の文。", "書き換えた文。")
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        updated = self.reanchor()
+        self.assertEqual(updated["status"], "open")
+        self.assertTrue(text[updated["position"]["start"]:].startswith("<tab:results>"))
+
+    def test_falls_back_to_quote_when_label_missing(self):
+        self.add_thread(quote="結果の文。", label="tab:results")
+        text = self.TABLE.replace(" <tab:results>", "")
+        (self.project / "main.typ").write_text(text, encoding="utf-8")
+        updated = self.reanchor()
+        self.assertEqual(updated["status"], "open")
+        self.assertTrue(text[updated["position"]["start"]:].startswith("結果の文。"))
+
+    def test_orphaned_when_label_and_quote_both_missing(self):
+        self.add_thread(quote="結果の文。", label="tab:results")
+        (self.project / "main.typ").write_text("何も無い。\n", encoding="utf-8")
+        self.assertEqual(self.reanchor()["status"], "orphaned")
+
+    def test_add_rejects_unknown_label(self):
+        with self.assertRaises(SystemExit):
+            self.add_thread(quote="結果の文。", label="tab:missing")
+
+
+class TestAuthor(ProjectCase):
+    def write_authors(self, table):
+        path = eliss.authors_path(self.project)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(table, ensure_ascii=False), encoding="utf-8")
+
+    def with_email(self, email):
+        original = eliss.git_email
+        eliss.git_email = lambda project: email
+        self.addCleanup(setattr, eliss, "git_email", original)
+
+    def test_explicit_author_wins(self):
+        self.with_email("a@example.com")
+        self.assertEqual(eliss.resolve_author(self.project, "alice"), "alice")
+
+    def test_default_author_from_git_email(self):
+        self.write_authors({"alice": {"name": "山田 太郎", "emails": ["Alice@Example.com"]}})
+        self.with_email("alice@example.com")
+        self.assertEqual(eliss.resolve_author(self.project, None), "alice")
+
+    def test_add_uses_default_author(self):
+        self.write_authors({"alice": {"name": "山田 太郎", "emails": ["alice@example.com"]}})
+        self.with_email("alice@example.com")
+        thread = self.add_thread(author=None)
+        self.assertEqual(thread["comments"][0]["author"], "alice")
+
+    def test_unregistered_email_is_an_error(self):
+        self.write_authors({"alice": {"emails": ["alice@example.com"]}})
+        self.with_email("other@example.com")
+        with self.assertRaises(SystemExit):
+            eliss.resolve_author(self.project, None)
+
+    def test_no_authors_file_is_an_error(self):
+        self.with_email("alice@example.com")
+        with self.assertRaises(SystemExit):
+            eliss.resolve_author(self.project, None)
+
+    def test_email_shared_by_two_ids_is_an_error(self):
+        self.write_authors({"a": {"emails": ["x@example.com"]}, "b": {"emails": ["x@example.com"]}})
+        self.with_email("x@example.com")
+        with self.assertRaises(SystemExit):
+            eliss.resolve_author(self.project, None)
 
 
 if __name__ == "__main__":

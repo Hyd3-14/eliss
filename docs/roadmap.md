@@ -102,16 +102,12 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 未決定事項
 
-- レビュー形式の author と Git identity の結び付け
-- レビュー形式のバージョン移行手順
-- 表や数式など、引用文で一意に拾いにくい対象のアンカーの扱い
 - 本実装の CLI 言語（試作は Python。単一バイナリで配るなら Go、Web と揃えるなら TypeScript）
 
 ## 次の一手
 
-実施順は各 Issue の「位置づけ」に従う（2026-12-10 時点）。実施順の番号を持つのは #14、#7、#8 の3件である。
+実施順は各 Issue の「位置づけ」に従う（2026-12-10 時点）。実施順の番号を持つのは #7、#8 の2件である（#14 はレビュー形式の決定を仕様と CLI に反映して完了）。
 
-- [#14](https://github.com/Hyd3-14/eliss/issues/14): レビュー形式の未決定3点を決める（実施順の目安は3番目。v1 と v4 の設計前提になり、#8 と #11 が影響を受ける）
 - [#7](https://github.com/Hyd3-14/eliss/issues/7): Web エディタの複数ファイル対応（4番目。v1 の前半で、#8 と #9 の前提）
 - [#8](https://github.com/Hyd3-14/eliss/issues/8): ブラウザで `.review/` のコメントを表示・追加する（5番目。v1 の後半。#7 に依存）
 - [#23](https://github.com/Hyd3-14/eliss/issues/23): e2e フレームワーク e2e の試行（#7 の後。試行であり、Playwright の置き換えではない）
@@ -119,5 +115,5 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 それ以外の open の Issue:
 
 - [#27](https://github.com/Hyd3-14/eliss/issues/27): CI の Web e2e を、web に影響する変更のときだけ実行する（優先度は低く、後で実装する）
-- [#9](https://github.com/Hyd3-14/eliss/issues/9)（v2。#7 に依存）、[#11](https://github.com/Hyd3-14/eliss/issues/11)（v4。#14 に依存。もう1つの依存の #15 は完了済み）、[#12](https://github.com/Hyd3-14/eliss/issues/12)（v3。#9・#11 に依存）
+- [#9](https://github.com/Hyd3-14/eliss/issues/9)（v2。#7 に依存）、[#11](https://github.com/Hyd3-14/eliss/issues/11)（v4。依存の #14・#15 は完了済み）、[#12](https://github.com/Hyd3-14/eliss/issues/12)（v3。#9・#11 に依存）
 - [#10](https://github.com/Hyd3-14/eliss/issues/10)（Cloudflare Access による認証）、[#13](https://github.com/Hyd3-14/eliss/issues/13)（Typst から LaTeX への書き出し）: 他の Issue に依存せず、いつでも着手できる
