@@ -1,10 +1,20 @@
-import { createDeferred, createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
+import {
+  createDeferred,
+  createEffect,
+  createMemo,
+  createSignal,
+  flush,
+  Loading,
+  onSettled,
+  Show,
+} from "solid-js";
 import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
+import { FileTree } from "./file-tree";
+import { loadProject, MAIN_FILE, saveProject, type Files } from "./files";
 import sampleSource from "./sample.typ?raw";
 import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
-const STORAGE_KEY = "eliss-web:main.typ";
 const DEBOUNCE_MS = 400;
 
 /**
@@ -33,9 +43,11 @@ function CompileStatus(props: {
 }
 
 export function App() {
-  const initialSource = localStorage.getItem(STORAGE_KEY) ?? sampleSource;
-  const [source, setSource] = createSignal(initialSource);
-  const [debouncedSource, setDebouncedSource] = createSignal(initialSource);
+  const initial = loadProject(localStorage, sampleSource);
+  // 原稿の状態はこの2つだけ。コンパイラ層は files を、エディタは active のファイルを見る
+  const [files, setFiles] = createSignal<Files>(initial.files);
+  const [active, setActive] = createSignal(initial.active);
+  const [compiledFiles, setCompiledFiles] = createSignal(initial.files);
   const [compiling, setCompiling] = createSignal(true);
   const [pdfUrl, setPdfUrl] = createSignal<string>();
   // 診断は outcome（非同期）を消費する effect が通常の signal へ写し、
@@ -47,12 +59,18 @@ export function App() {
   // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
   // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
   createEffect(
-    () => source(),
-    (value) => {
+    () => ({ files: files(), active: active() }),
+    (project) => {
       const timer = setTimeout(() => {
-        localStorage.setItem(STORAGE_KEY, value);
+        try {
+          saveProject(localStorage, project);
+        } catch {
+          // 容量超過などで保存できなくても、プレビューの更新は止めない
+        }
+        // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
+        if (project.files === compiledFiles()) return;
         setCompiling(true);
-        setDebouncedSource(value);
+        setCompiledFiles(project.files);
       }, DEBOUNCE_MS);
       return () => clearTimeout(timer);
     },
@@ -60,8 +78,42 @@ export function App() {
 
   // Solid 2.0 の async な deferred memo。再計算中は直前の結果を保持する
   const outcome = createDeferred(async (): Promise<CompileOutcome> =>
-    compileToPdf(debouncedSource()),
+    compileToPdf(compiledFiles()),
   );
+
+  const paths = createMemo(() =>
+    Object.keys(files()).sort((a, b) =>
+      a === MAIN_FILE ? -1 : b === MAIN_FILE ? 1 : a.localeCompare(b),
+    ),
+  );
+  const activeDiagnostics = createMemo(() => diagnostics().filter((d) => d.path === active()));
+
+  const updateActiveFile = (value: string) => {
+    const path = active();
+    setFiles((prev) => ({ ...prev, [path]: value }));
+  };
+  const addFile = (path: string) => {
+    setFiles((prev) => ({ ...prev, [path]: "" }));
+    setActive(path);
+  };
+  const deleteFile = (path: string) => {
+    if (path === MAIN_FILE || !confirm(`${path} を削除しますか？`)) return;
+    setFiles((prev) => {
+      const { [path]: _removed, ...rest } = prev;
+      return rest;
+    });
+    if (active() === path) setActive(MAIN_FILE);
+  };
+  const selectDiagnostic = (d: Diagnostic) => {
+    if (d.path !== active()) {
+      // 削除済みなど、開けないファイルの診断では、開いているファイルの上へ移動しない
+      if (!Object.hasOwn(files(), d.path)) return;
+      setActive(d.path);
+      // エディタが対象ファイルを開き直してから移動する
+      flush();
+    }
+    editorJump.jump(d);
+  };
 
   let currentUrl: string | undefined;
   createEffect(
@@ -111,10 +163,18 @@ export function App() {
         </div>
       </header>
       <main class="panes">
+        <FileTree
+          paths={paths()}
+          active={active()}
+          onSelect={setActive}
+          onAdd={addFile}
+          onDelete={deleteFile}
+        />
         <Editor
-          initialValue={initialSource}
-          diagnostics={diagnostics()}
-          onChange={setSource}
+          path={active()}
+          initialValue={files()[active()] ?? ""}
+          diagnostics={activeDiagnostics()}
+          onChange={updateActiveFile}
           onReady={editorJump.setView}
         />
         <div class="preview-pane">
@@ -130,7 +190,7 @@ export function App() {
           </Show>
         </div>
       </main>
-      <DiagnosticsPanel diagnostics={diagnostics()} onSelect={editorJump.jump} />
+      <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
     </div>
   );
 }

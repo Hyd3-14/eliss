@@ -4,7 +4,7 @@ import {
   setDiagnostics,
   type Diagnostic as CmDiagnostic,
 } from "@codemirror/lint";
-import type { Text } from "@codemirror/state";
+import { EditorState, type Text } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
 import type { Diagnostic } from "./typst";
@@ -44,6 +44,8 @@ export function toCmDiagnostics(doc: Text, diagnostics: Diagnostic[]): CmDiagnos
  * 診断は lint のマーカー（波線とガター）としてもエディタへ反映する。
  */
 export function Editor(props: {
+  /** 開いているファイル。変わると initialValue の内容で開き直す */
+  path?: string;
   initialValue: string;
   diagnostics: Diagnostic[];
   onChange: (value: string) => void;
@@ -51,6 +53,20 @@ export function Editor(props: {
 }) {
   let host: HTMLDivElement | undefined = undefined;
   let view: EditorView | undefined = undefined;
+
+  const extensions = [
+    basicSetup,
+    // source に null を渡すと lint の表示基盤だけが有効になり、
+    // 診断は setDiagnostics での手動投入（コンパイル結果）だけが正本になる
+    linter(null),
+    lintGutter(),
+    EditorView.lineWrapping,
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        props.onChange(update.state.doc.toString());
+      }
+    }),
+  ];
 
   const applyDiagnostics = (diagnostics: Diagnostic[]) => {
     if (!view) return;
@@ -63,26 +79,21 @@ export function Editor(props: {
     (diagnostics) => applyDiagnostics(diagnostics),
   );
 
+  // ファイルを切り替えたら状態ごと作り直す。同じ文書の中身だけ差し替えると、
+  // undo の履歴が別ファイルをまたいでしまうため
+  createEffect(
+    () => props.path,
+    () => {
+      if (!view) return;
+      view.setState(EditorState.create({ doc: props.initialValue, extensions }));
+      applyDiagnostics(props.diagnostics);
+    },
+  );
+
   // Solid 2.0 では onMount の後継として onSettled で初期化し、cleanup を返す
   onSettled(() => {
     if (!host) return;
-    view = new EditorView({
-      doc: props.initialValue,
-      extensions: [
-        basicSetup,
-        // source に null を渡すと lint の表示基盤だけが有効になり、
-        // 診断は setDiagnostics での手動投入（コンパイル結果）だけが正本になる
-        linter(null),
-        lintGutter(),
-        EditorView.lineWrapping,
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            props.onChange(update.state.doc.toString());
-          }
-        }),
-      ],
-      parent: host,
-    });
+    view = new EditorView({ doc: props.initialValue, extensions, parent: host });
     applyDiagnostics(props.diagnostics);
     props.onReady(view);
     return () => {
@@ -135,7 +146,7 @@ export function DiagnosticsPanel(props: {
                 <button type="button" onClick={() => props.onSelect(d)}>
                   <span class="diag-pos">
                     {d.line !== undefined
-                      ? `main.typ ${d.line}行 ${d.column ?? 1}列`
+                      ? `${d.path || "main.typ"} ${d.line}行 ${d.column ?? 1}列`
                       : d.path || "位置なし"}
                   </span>
                   {`: ${d.severity}: ${d.message}`}

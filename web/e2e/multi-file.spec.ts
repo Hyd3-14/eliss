@@ -1,0 +1,80 @@
+import { expect, test } from "./fixtures";
+
+const STATUS = '[role="status"]';
+
+test("サブディレクトリのファイルを相対 import して、コンパイルが通る", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  const editor = page.locator(".cm-content");
+
+  // まだ無いファイルを import すると失敗する
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type('#import "chapters/one.typ": title\n#title');
+  await expect(page.locator(STATUS)).toHaveText("エラーがあります");
+
+  // ファイルを足して定義を書くと、同じ main.typ のまま成功に変わる
+  await page.getByLabel("新しいファイルのパス").fill("chapters/one.typ");
+  await page.getByRole("button", { name: "追加" }).click();
+  await expect(page.getByRole("button", { name: "chapters/one.typ", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await editor.click();
+  await page.keyboard.type("#let title = [Chapter One]");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  await expect(page.locator('.preview-pane iframe[title="PDFプレビュー"]')).toHaveAttribute(
+    "src",
+    /^blob:/,
+  );
+  await expect(page.locator(".diagnostics li")).toHaveCount(0);
+});
+
+test("ファイルを切り替えても内容が保持され、再読み込み後も残る", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  const editor = page.locator(".cm-content");
+
+  await page.getByLabel("新しいファイルのパス").fill("chapter.typ");
+  await page.getByRole("button", { name: "追加" }).click();
+  await editor.click();
+  await page.keyboard.type("= Second file");
+
+  const mainButton = page.getByRole("button", { name: "main.typ", exact: true });
+  const chapterButton = page.getByRole("button", { name: "chapter.typ", exact: true });
+  await mainButton.click();
+  await expect(editor).toContainText("Eliss の Web エディタで編集するサンプル原稿");
+  await chapterButton.click();
+  await expect(editor).toHaveText("= Second file");
+
+  // 保存は debounce されるため、保存されたことを確かめてから読み込み直す
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("eliss-web:project")))
+    .toContain('"active":"chapter.typ"');
+  await page.reload();
+  await expect(chapterButton).toHaveAttribute("aria-current", "true");
+  await expect(editor).toHaveText("= Second file");
+});
+
+test("v0 の単一ファイルの保存を main.typ へ移し、元の保存を残す", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("eliss-web:project") === null) {
+      localStorage.setItem("eliss-web:main.typ", "= Migrated draft\n\nold body");
+    }
+  });
+  await page.goto("/");
+  const editor = page.locator(".cm-content");
+  await expect(editor).toContainText("Migrated draft");
+  await expect(page.getByRole("button", { name: "main.typ", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("eliss-web:project")))
+    .toContain("Migrated draft");
+  expect(await page.evaluate(() => localStorage.getItem("eliss-web:main.typ"))).toContain(
+    "Migrated draft",
+  );
+});
