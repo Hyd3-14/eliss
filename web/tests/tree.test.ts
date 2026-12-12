@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { buildTree } from "../src/files";
+
+describe("buildTree", () => {
+  it("ルートだけのファイルでは main.typ を先頭にし、残りを名前順にする", () => {
+    expect(buildTree(["b.typ", "main.typ", "a.typ"])).toEqual([
+      { kind: "file", name: "main.typ", path: "main.typ" },
+      { kind: "file", name: "a.typ", path: "a.typ" },
+      { kind: "file", name: "b.typ", path: "b.typ" },
+    ]);
+  });
+
+  it("chapters 配下のファイルとルートの main.typ で、フォルダを先・main.typ をルートのファイルの先頭にする", () => {
+    expect(buildTree(["chapters/methods.typ", "main.typ", "chapters/intro.typ"])).toEqual([
+      {
+        kind: "folder",
+        name: "chapters",
+        path: "chapters",
+        children: [
+          { kind: "file", name: "intro.typ", path: "chapters/intro.typ" },
+          { kind: "file", name: "methods.typ", path: "chapters/methods.typ" },
+        ],
+      },
+      { kind: "file", name: "main.typ", path: "main.typ" },
+    ]);
+  });
+
+  it("3階層のパスをネストさせる", () => {
+    expect(buildTree(["a/b/c.typ"])).toEqual([
+      {
+        kind: "folder",
+        name: "a",
+        path: "a",
+        children: [
+          {
+            kind: "folder",
+            name: "b",
+            path: "a/b",
+            children: [{ kind: "file", name: "c.typ", path: "a/b/c.typ" }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("空配列では空の木になる", () => {
+    expect(buildTree([])).toEqual([]);
+  });
+});
