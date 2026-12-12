@@ -84,7 +84,7 @@ Eliss のレビューコメントを、アプリのデータベースではな�
   ```
 
 - CLI は `--author` を省くと、`git config user.email` のメールを `authors.json` で引き、対応する ID を既定にする。対応が無い、`authors.json` が無い、または複数の ID に当たる場合は、推測せずエラーにする。
-- Web（ロードマップ v2）では、OAuth でログインした login をそのまま ID にする。
+- Web（ロードマップ Stage 2）では、OAuth でログインした login をそのまま ID にする。
 - 本人確認はしない。`author` は名乗りであり、誰が書いたかの証跡は Git の commit 履歴に任せる。
 
 ## 設計判断の理由
