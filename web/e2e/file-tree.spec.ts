@@ -89,6 +89,28 @@ test("選んだフォルダ配下へファイルを追加できる", async ({ pa
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 });
 
+test("選んだフォルダをもう一度選ぶと追加先がルートに戻る", async ({ page }) => {
+  await seedProject(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const folderButton = page.getByRole("button", { name: "chapters", exact: true });
+  await folderButton.click();
+  await expect(folderButton).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".file-add-target")).toHaveText("追加先: chapters/");
+
+  await folderButton.click();
+  await expect(folderButton).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".file-add-target")).toBeHidden();
+
+  await page.getByLabel("新しいファイルのパス").fill("root-note.typ");
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByRole("button", { name: "root-note.typ", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+});
+
 test("空になったフォルダは表示されない", async ({ page }) => {
   await seedProject(page);
   await page.goto("/");

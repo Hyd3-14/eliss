@@ -54,6 +54,11 @@ export function FileTree(props: {
   };
 
   const selectTarget = (path: string) => {
+    // 選択中のフォルダをもう一度選んだら解除し、追加先をルートへ戻す
+    if (target() === path) {
+      setTarget("");
+      return;
+    }
     setTarget(path);
     // 閉じていたら開く。開いていればそのまま閉じない
     setClosed((prev) => {
