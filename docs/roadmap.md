@@ -14,7 +14,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 ## ゴール
 
-自分の論文 repo を、正本は Git のまま、ブラウザのプレビューとアンカー付きコメントで先生と往復できて、CLI と AI エージェントからも同じ repo を触れる状態にする。
+自分の論文 repo を、正式な記録は Git に置いたまま、ブラウザのプレビューとアンカー付きコメントで先生と往復できて、CLI と AI エージェントからも同じ repo を触れる状態にする。
 
 ## 前提の転換: 当面は Typst のみ対応（2026-12-09 決定）
 
@@ -27,7 +27,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 段階の呼び方とリリース版の表記が混ざらないよう、段階は Stage で呼び、SemVer の版はリリース専用とする（2026-12-12 に決定。それまでの段階表記 `v0`〜`v4` は Stage 0〜4 と読み替える）。
 
-- リリース版は Semantic Versioning（`MAJOR.MINOR.PATCH`）で付け、正本は Git タグ（`v0.1.0` の形）とする。版の現在値は `.release-please-manifest.json` が持ち、root の `package.json` と `web/package.json` の `version` はタグと揃える
+- リリース版は Semantic Versioning（`MAJOR.MINOR.PATCH`）で付け、基準は Git タグ（`v0.1.0` の形）に置く。版の現在値は `.release-please-manifest.json` が持ち、root の `package.json` と `web/package.json` の `version` はタグと揃える
 - 現在の版は `0.1.0`（Web エディタ公開と複数ファイル対応まで）
 - 1.0.0 未満の間は、Stage の完了とレビュー形式の互換を壊す変更で MINOR を上げ、修正だけの変更で PATCH を上げる
 - 1.0.0 の判定は、Stage 2（Git 連携）が入り、自分の論文 repo でレビュー往復が実際に回ったときとする

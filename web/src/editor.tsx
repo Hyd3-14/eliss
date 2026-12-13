@@ -39,7 +39,7 @@ export function toCmDiagnostics(doc: Text, diagnostics: Diagnostic[]): CmDiagnos
 
 /**
  * CodeMirror 6 を Solid コンポーネントから命令的にマウントする部品。
- * 原稿の正本は CodeMirror 側に置き、変更を Signal へ流す。
+ * 原稿の元になるデータは CodeMirror 側に置き、変更を Signal へ流す。
  * 診断が変わったら、対象行へジャンプできるよう EditorView を外へ渡す。
  * 診断は lint のマーカー（波線とガター）としてもエディタへ反映する。
  */
@@ -57,7 +57,7 @@ export function Editor(props: {
   const extensions = [
     basicSetup,
     // source に null を渡すと lint の表示基盤だけが有効になり、
-    // 診断は setDiagnostics での手動投入（コンパイル結果）だけが正本になる
+    // 診断は setDiagnostics での手動投入（コンパイル結果）だけが基準になる
     linter(null),
     lintGutter(),
     EditorView.lineWrapping,
