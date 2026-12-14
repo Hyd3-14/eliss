@@ -46,6 +46,28 @@ describe("App のマウント", () => {
     }
   });
 
+  it("サンプルのコメントがアンカー位置にハイライトされ、パネルに表示される", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(() => <App />, host);
+    try {
+      await vi.waitFor(() => {
+        expect(host.querySelector(".cm-review-highlight")).not.toBeNull();
+        expect(host.querySelector(".review-panel")?.textContent).toContain(
+          "コンパイルエラーは位置つきで下のパネルに出ます",
+        );
+      });
+      expect(host.querySelector(".review-panel")?.textContent).toContain("未対応");
+      // 種付けされたサンプルは .review/threads/ のプロジェクトファイルとして保存される
+      await vi.waitFor(() => {
+        expect(localStorage.getItem("eliss-web:project")).toContain("thr-000000000001");
+      });
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
   // #6 の再発防止：非同期なコンパイル結果を Loading 境界の外で読むと、
   // 初回マウントが settle まで遅れて外枠ごと出なくなる。
   // コンパイルが終わらない間も、外枠と「読み込み中」表示が先に出ることを確かめる。
