@@ -9,7 +9,7 @@
       try {
         var stored = localStorage.getItem("eliss-web:theme");
         document.documentElement.dataset.theme =
-          stored === "dark" || stored === "light"
+          stored === "dark" || stored === "light" || stored === "navy"
             ? stored
             : window.matchMedia("(prefers-color-scheme: dark)").matches
               ? "dark"

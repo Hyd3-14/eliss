@@ -9,7 +9,19 @@ const STATUS_LABEL: Record<ReviewStatus, string> = {
 
 function shortQuote(exact: string): string {
   const flat = exact.replace(/\s+/g, " ").trim();
-  return flat.length > 48 ? `${flat.slice(0, 48)}…` : flat;
+  return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat;
+}
+
+/** ISO 8601 の日時を「12/16 19:05」の形にする。解釈できなければ元の文字列を返す */
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /**
@@ -67,8 +79,14 @@ export function ReviewPanel(props: {
                   <span class={`review-badge badge-${resolved.status}`}>
                     {STATUS_LABEL[resolved.status]}
                   </span>
-                  <span class="review-quote">「{shortQuote(resolved.thread.anchor.exact)}」</span>
+                  <span class="review-meta">
+                    {resolved.position.line}行目 · コメント{resolved.thread.comments.length}件 ·{" "}
+                    {formatDateTime(resolved.thread.created_at)}
+                  </span>
                 </button>
+                <blockquote class="review-quote-text">
+                  {shortQuote(resolved.thread.anchor.exact)}
+                </blockquote>
                 <Show when={resolved.status === "orphaned"}>
                   <p class="review-orphaned-note">
                     引用文が原稿から見つかりません（最後に解決できたのは {resolved.position.line}
@@ -79,8 +97,13 @@ export function ReviewPanel(props: {
                   <For each={resolved.thread.comments}>
                     {(comment) => (
                       <li>
-                        <span class="review-author">{comment.author}</span>{" "}
-                        <span class="review-body">{comment.body}</span>
+                        <div class="review-comment-meta">
+                          <span class="review-author">{comment.author}</span>
+                          <time datetime={comment.created_at}>
+                            {formatDateTime(comment.created_at)}
+                          </time>
+                        </div>
+                        <p class="review-body">{comment.body}</p>
                       </li>
                     )}
                   </For>
