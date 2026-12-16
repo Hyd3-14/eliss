@@ -9,7 +9,7 @@ import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
 import type { ReviewStatus } from "./review";
-import { type Theme } from "./theme";
+import { isDarkTheme, type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
 
 /**
@@ -39,7 +39,7 @@ const editorThemeSpec: Parameters<typeof EditorView.theme>[0] = {
 };
 
 function editorTheme(theme: Theme | undefined) {
-  return EditorView.theme(editorThemeSpec, theme === "dark" ? { dark: true } : undefined);
+  return EditorView.theme(editorThemeSpec, isDarkTheme(theme) ? { dark: true } : undefined);
 }
 
 const themeCompartment = new Compartment();

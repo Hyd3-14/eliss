@@ -31,7 +31,7 @@ import {
 } from "./review";
 import { ReviewPanel } from "./review-panel";
 import sampleSource from "./sample.typ?raw";
-import { applyTheme, loadTheme, saveTheme, type Theme } from "./theme";
+import { applyTheme, loadTheme, nextTheme, saveTheme, THEME_LABEL, type Theme } from "./theme";
 import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
@@ -68,7 +68,7 @@ export function App() {
   applyTheme(initialTheme);
   const [theme, setTheme] = createSignal<Theme>(initialTheme);
   const toggleTheme = () => {
-    const next: Theme = theme() === "dark" ? "light" : "dark";
+    const next = nextTheme(theme());
     setTheme(next);
     try {
       saveTheme(localStorage, next);
@@ -287,10 +287,9 @@ export function App() {
             class="button theme-toggle"
             type="button"
             onClick={toggleTheme}
-            aria-pressed={theme() === "dark" ? "true" : "false"}
-            aria-label={theme() === "dark" ? "ライトモードに切り替え" : "ダークモードに切り替え"}
+            aria-label={`${THEME_LABEL[nextTheme(theme())]}モードに切り替え`}
           >
-            {theme() === "dark" ? "ライト" : "ダーク"}
+            {THEME_LABEL[nextTheme(theme())]}
           </button>
           <a
             class="button"
