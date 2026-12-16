@@ -179,6 +179,52 @@ body {
   font-size: 12px;
 }
 
+/* 階層のインデントは li の padding-left で付けるため、ネストした ul は詰める */
+.file-tree ul ul {
+  padding: 0;
+}
+
+/* フォルダ行はボタンの段と子リストの段に分ける（li の flex 行に子リストを混ぜない） */
+.file-tree li.folder {
+  display: block;
+}
+
+.file-tree .folder-row {
+  display: flex;
+  align-items: center;
+}
+
+.file-tree .folder-toggle {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.file-tree .folder-name {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 600;
+}
+
+.file-tree .folder-name[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.file-add-target {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* 狭い画面ではファイル一覧を上の横帯にし、エディタとプレビューを縦に積む */
 @media (max-width: 760px) {
   .panes {
