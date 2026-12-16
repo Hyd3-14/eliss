@@ -4,10 +4,43 @@ import {
   setDiagnostics,
   type Diagnostic as CmDiagnostic,
 } from "@codemirror/lint";
-import { EditorState, type Text } from "@codemirror/state";
+import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
+import { type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
+
+/**
+ * エディタの色は CSS 変数（--surface など）で受ける。変数の値は
+ * html の data-theme 属性で切り替わるため、このテーマ拡張自体は
+ * ライト／ダークで差し替えなくてよい。dark フラグだけを切り替えて、
+ * CodeMirror 標準テーマの &dark / &light の出し分けを追随させる。
+ */
+const editorThemeSpec: Parameters<typeof EditorView.theme>[0] = {
+  "&": { backgroundColor: "var(--surface)", color: "var(--text)" },
+  ".cm-content": { caretColor: "var(--text)" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
+  ".cm-selectionBackground": { backgroundColor: "var(--selection-bg)" },
+  ".cm-selectionMatch": { backgroundColor: "var(--selection-bg)" },
+  ".cm-activeLine": { backgroundColor: "var(--active-line)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--active-line)", color: "var(--text)" },
+  ".cm-gutters": {
+    backgroundColor: "var(--bg)",
+    color: "var(--muted)",
+    borderColor: "var(--border)",
+  },
+  ".cm-tooltip": {
+    backgroundColor: "var(--surface)",
+    color: "var(--text)",
+    borderColor: "var(--border)",
+  },
+};
+
+function editorTheme(theme: Theme | undefined) {
+  return EditorView.theme(editorThemeSpec, theme === "dark" ? { dark: true } : undefined);
+}
+
+const themeCompartment = new Compartment();
 
 /**
  * Typst の診断（1 始まりの行・列）を CodeMirror の lint 診断へ変換する。
@@ -48,19 +81,24 @@ export function Editor(props: {
   path?: string;
   initialValue: string;
   diagnostics: Diagnostic[];
+  /** ライト／ダーク。変わるとエディタのテーマだけを差し替える */
+  theme?: Theme;
   onChange: (value: string) => void;
   onReady: (view: EditorView) => void;
 }) {
   let host: HTMLDivElement | undefined = undefined;
   let view: EditorView | undefined = undefined;
 
-  const extensions = [
+  // テーマは呼び出しのたびに現在の props から組み立てる。
+  // ファイル切り替えで状態を作り直しても、切り替え後のテーマを維持するため
+  const makeExtensions = () => [
     basicSetup,
     // source に null を渡すと lint の表示基盤だけが有効になり、
     // 診断は setDiagnostics での手動投入（コンパイル結果）だけが基準になる
     linter(null),
     lintGutter(),
     EditorView.lineWrapping,
+    themeCompartment.of(editorTheme(props.theme)),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         props.onChange(update.state.doc.toString());
@@ -85,15 +123,24 @@ export function Editor(props: {
     () => props.path,
     () => {
       if (!view) return;
-      view.setState(EditorState.create({ doc: props.initialValue, extensions }));
+      view.setState(EditorState.create({ doc: props.initialValue, extensions: makeExtensions() }));
       applyDiagnostics(props.diagnostics);
+    },
+  );
+
+  // テーマが変わったら文書を作り直さず、テーマ拡張だけを差し替える
+  createEffect(
+    () => props.theme,
+    (theme) => {
+      if (!view) return;
+      view.dispatch({ effects: themeCompartment.reconfigure(editorTheme(theme)) });
     },
   );
 
   // Solid 2.0 では onMount の後継として onSettled で初期化し、cleanup を返す
   onSettled(() => {
     if (!host) return;
-    view = new EditorView({ doc: props.initialValue, extensions, parent: host });
+    view = new EditorView({ doc: props.initialValue, extensions: makeExtensions(), parent: host });
     applyDiagnostics(props.diagnostics);
     props.onReady(view);
     return () => {
