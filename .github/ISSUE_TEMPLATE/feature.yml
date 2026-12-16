@@ -17,22 +17,42 @@ body:
     validations:
       required: true
   - type: textarea
+    id: behaviors
+    attributes:
+      label: 振る舞い（BDDシナリオ）
+      description: 利用者から観測できる振る舞いを、Given（前提）／When（操作）／Then（結果）で書いてください。書き方と粒度は docs/bdd-issue.md を正とします。全組み合わせの網羅は目指さず、規則として効く中核の正常系、失敗すると困る異常系、境界を優先してください。利用者から見える振る舞いが無い変更では、その理由と代わりに観測する対象（コマンドの出力、生成物など）を書いてください。
+      placeholder: |
+        シナリオ: <振る舞いの名前>
+        - Given: ...
+        - When: ...
+        - Then: ...
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Fixture・前提データ
+      description: シナリオの再現に要る入力データ（サンプル原稿、ファイル構成、初期状態など）を書いてください。無ければ「なし」と書いてください。
+      placeholder: |
+        main.typ
+        chapters/intro.typ（main.typ から import される）
+    validations:
+      required: false
+  - type: textarea
     id: acceptance
     attributes:
       label: 完了条件
-      description: 観測可能で検証できる完了条件を、チェックリストで書いてください。
+      description: 観測可能で検証できる完了条件を、チェックリストで書いてください。各項目は上のシナリオのいずれかに対応させ、検証方法（e2e、単体テスト、手動確認の別）も添えてください。
       placeholder: |
-        - [ ] ...
+        - [ ] シナリオ「...」が e2e で通る
         - [ ] ...
     validations:
       required: true
   - type: textarea
-    id: blocked_by
+    id: dependency_note
     attributes:
-      label: Blocked by
-      description: 着手を妨げる Issue を `#番号` で書いてください。無ければ「なし（すぐ着手可）」と書いてください。
-      placeholder: |
-        - #...
+      label: 依存メモ
+      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。
     validations:
       required: false
   - type: textarea

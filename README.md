@@ -1,6 +1,6 @@
 # Eliss
 
-Git を正本にした Typst 論文の執筆とレビューのためのプラットフォーム。当面の対応対象は Typst のみで、LaTeX のコンパイルとレビューは扱わない（[ロードマップ](docs/roadmap.md)の「前提の転換」を参照）。
+正式な記録を Git に置く Typst 論文の執筆とレビューのためのプラットフォーム。当面の対応対象は Typst のみで、LaTeX のコンパイルとレビューは扱わない（[ロードマップ](docs/roadmap.md)の「前提の転換」を参照）。
 
 論文（Thesis）を、エリート（Elite）のようにサクサク書いて回せるようにする、が名前の表向きの由来。本当の由来は「赤ペン → 赤髪のエリス」である。
 
@@ -12,7 +12,7 @@ Git を正本にした Typst 論文の執筆とレビューのためのプラッ
 
 ## ゴール
 
-自分の論文 repo を、正本は Git のまま、ブラウザのプレビューとアンカー付きコメントで先生と往復できて、CLI と AI エージェントからも同じ repo を触れる状態にする。
+自分の論文 repo を、正式な記録は Git に置いたまま、ブラウザのプレビューとアンカー付きコメントで先生と往復できて、CLI と AI エージェントからも同じ repo を触れる状態にする。
 
 成功の判定:
 
@@ -28,7 +28,7 @@ Git を正本にした Typst 論文の執筆とレビューのためのプラッ
 
 ## 設計の要点
 
-- コアは CLI、UI は薄い皮。正本は repo だけに置き、DB を持たない。
+- コアは CLI、UI は薄い皮。正式な記録は repo だけに置き、DB を持たない。
 - コメントは repo 内の sidecar（`.review/` に1スレッド1 JSON）で持ち、アンカーは対象ファイル、引用文、前後文脈とする。仕様として公開し、他のツールの対応を許すことを狙う。
 - コアの機能は全部 CLI サブコマンドと `--json` 出力で揃える。MCP はその薄い変換層として後から被せる。
 - 機能は3層に分ける。配布（プロジェクト作成、テンプレ配布、メンバー編成）、執筆とレビュー、ダッシュボード（レビュー状況が主役。文字数やコミット数は出さない）。
@@ -37,7 +37,7 @@ Git を正本にした Typst 論文の執筆とレビューのためのプラッ
 
 ## 段階
 
-段階（v0〜v4）ごとの内容と完了判定は [ロードマップ](docs/roadmap.md) にある。この README には複製しない。
+段階（Stage 0〜4）ごとの内容と完了判定は [ロードマップ](docs/roadmap.md) にある。この README には複製しない。
 
 ## 状態
 
@@ -56,4 +56,4 @@ Git を正本にした Typst 論文の執筆とレビューのためのプラッ
 
 ## Baseline
 
-このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は `docs/operations/repo-baseline.md` が正本で、リポジトリ固有の手順はこの README と `docs/` へ追記する。
+このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は `docs/operations/repo-baseline.md` を基準にし、リポジトリ固有の手順はこの README と `docs/` へ追記する。

@@ -34,12 +34,10 @@ body:
     validations:
       required: true
   - type: textarea
-    id: blocked_by
+    id: dependency_note
     attributes:
-      label: Blocked by
-      description: 着手を妨げる Issue を `#番号` で書いてください。無ければ「なし（すぐ着手可）」と書いてください。
-      placeholder: |
-        - #...
+      label: 依存メモ
+      description: 依存の辺そのものは GitHub のネイティブ依存（Issue の Relationships、または gh の --blocked-by）で付けてください。ここには辺の理由と強さ（止まる依存か、検証・概算だけの依存か）だけを書いてください。
     validations:
       required: false
   - type: textarea
