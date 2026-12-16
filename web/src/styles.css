@@ -7,6 +7,27 @@
   --accent: #c2410c;
   --border: #d8d8cc;
   --error-bg: #fdf0e9;
+  --on-accent: #fff;
+  --preview-bg: #e9e9e0;
+  --selection-bg: #f3d9c8;
+  --active-line: #f3efe4;
+}
+
+/* ダークテーマは CSS 変数の差し替えだけで切り替える単一の点。
+   ライト色に対応する色を、背景は暗く文字は明るくする素直な対応で置く */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #191914;
+  --surface: #23231d;
+  --text: #ecece2;
+  --muted: #aca99b;
+  --accent: #fb923c;
+  --border: #3c3c33;
+  --error-bg: #3d2517;
+  --on-accent: #221203;
+  --preview-bg: #22221c;
+  --selection-bg: #6b4423;
+  --active-line: #2b2b22;
 }
 
 * {
@@ -63,6 +84,9 @@ body {
 }
 
 .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -72,10 +96,22 @@ body {
   border: 1px solid var(--accent);
   border-radius: 2px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 12px;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする */
+.theme-toggle {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .button[aria-disabled="true"] {
@@ -176,6 +212,52 @@ body {
 .file-error {
   margin: 0 8px 8px;
   color: var(--accent);
+  font-size: 12px;
+}
+
+/* 階層のインデントは li の padding-left で付けるため、ネストした ul は詰める */
+.file-tree ul ul {
+  padding: 0;
+}
+
+/* フォルダ行はボタンの段と子リストの段に分ける（li の flex 行に子リストを混ぜない） */
+.file-tree li.folder {
+  display: block;
+}
+
+.file-tree .folder-row {
+  display: flex;
+  align-items: center;
+}
+
+.file-tree .folder-toggle {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.file-tree .folder-name {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 600;
+}
+
+.file-tree .folder-name[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.file-add-target {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -378,9 +460,15 @@ body {
   line-height: 1.6;
 }
 
+/* CodeMirror 標準テーマのフォーカス時選択範囲はセレクタが長いため、
+   テーマ変数へ寄せるには同等以上の詳細度で上書きする */
+.editor-pane .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background-color: var(--selection-bg);
+}
+
 .preview-pane {
   min-width: 0;
-  background: #e9e9e0;
+  background: var(--preview-bg);
 }
 
 .preview-pane iframe {

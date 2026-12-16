@@ -2,6 +2,7 @@ import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { Files } from "../src/files";
+import { THEME_STORAGE_KEY } from "../src/theme";
 import type { CompileOutcome } from "../src/typst";
 
 // Typst コンパイラは CDN 取得が要るため、テストではモックへ差し替える。
@@ -20,10 +21,44 @@ vi.mock("../src/typst", () => ({
 
 const SUCCESS: CompileOutcome = { pdf: undefined, diagnostics: [], hasError: false };
 
+/**
+ * OS 設定（prefers-color-scheme）のスタブを差し替える。
+ * happy-dom の標準 matchMedia は常にライト扱いのため、
+ * ダーク設定の初期値を確認するテストではこちらで上書きする。
+ * 戻り値は元へ戻す関数。
+ */
+function stubPrefersDark(dark: boolean): () => void {
+  const original = window.matchMedia;
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: dark && query.includes("dark"),
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+    }),
+  });
+  return () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: original,
+    });
+  };
+}
+
 describe("App のマウント", () => {
   beforeEach(() => {
     compileMock.impl = null;
     localStorage.clear();
+    document.documentElement.removeAttribute("data-theme");
   });
 
   it("例外なくマウントし、ヘッダーと各ペインが描画される", async () => {
@@ -95,6 +130,86 @@ describe("App のマウント", () => {
     } finally {
       dispose();
       host.remove();
+    }
+  });
+
+  // #50: 未選択のときは OS 設定が初期値になる
+  it("未選択時は OS 設定（ダーク）が初期値になり、切り替えラベルが「ライト」になる", async () => {
+    const restore = stubPrefersDark(true);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(() => <App />, host);
+    try {
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("dark");
+        expect(host.querySelector(".theme-toggle")?.textContent).toContain("ライト");
+        expect(host.querySelector(".theme-toggle")?.getAttribute("aria-pressed")).toBe("true");
+      });
+      // 未選択のままでは保存しない（OS 設定の追随を妨げない）
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    } finally {
+      dispose();
+      host.remove();
+      restore();
+    }
+  });
+
+  // #50: 切り替えが data-theme と localStorage へ反映され、再マウント後も保持される。
+  // 保存済みの選択は OS 設定より優先されることも合わせて確かめる
+  it("テーマを切り替えると保存され、再マウント後も OS 設定より優先して保持される", async () => {
+    let restore = stubPrefersDark(false);
+    const hosts: HTMLDivElement[] = [];
+    let dispose: (() => void) | undefined;
+    const mount = () => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      hosts.push(host);
+      dispose = render(() => <App />, host);
+      return host;
+    };
+    try {
+      // OS はライト → 初期値はライト
+      const first = mount();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("light");
+        expect(first.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
+      });
+
+      // 切り替え → ダークになり、localStorage へ保存される
+      first.querySelector<HTMLButtonElement>(".theme-toggle")?.click();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("dark");
+        expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+        expect(first.querySelector(".theme-toggle")?.textContent).toContain("ライト");
+      });
+      dispose?.();
+
+      // 再マウント → OS がライトでも、保存済みのダークが保持される
+      const second = mount();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("dark");
+        expect(second.querySelector(".theme-toggle")?.textContent).toContain("ライト");
+      });
+
+      // ライトへ戻して保存し、OS をダークに差し替えてもライトが優先される
+      second.querySelector<HTMLButtonElement>(".theme-toggle")?.click();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("light");
+        expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+      });
+      dispose?.();
+      restore();
+      restore = stubPrefersDark(true);
+
+      const third = mount();
+      await vi.waitFor(() => {
+        expect(document.documentElement.dataset.theme).toBe("light");
+        expect(third.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
+      });
+    } finally {
+      dispose?.();
+      for (const host of hosts) host.remove();
+      restore();
     }
   });
 });

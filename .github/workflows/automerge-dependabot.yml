@@ -6,6 +6,11 @@ on: # zizmor: ignore[dangerous-triggers] Required for API-only Dependabot gating
       - Baseline CI
       - GitHub Actions Static Checks
       - Dependabot Triage
+    # Dependabot の PR はブランチ名が dependabot/ で始まる。対象をこの範囲に
+    # 絞らないと、人間や main の workflow が完了するたびに再確認 job が起動し、
+    # 対象外と判定して終わる run だけで課金分を消費する。
+    branches:
+      - "dependabot/**"
     types:
       - completed
   pull_request_target:
@@ -25,7 +30,7 @@ concurrency:
 
 jobs:
   automerge:
-    uses: Hyd3-14/ci/.github/workflows/dependabot-automerge.yml@2db96225c23d1c0762a8fa1ca5327120fb386558 # v1.0.0
+    uses: Hyd3-14/ci/.github/workflows/dependabot-automerge.yml@0e672482e3a8488d1a5d183b91300f3e3724992e # v1.2.0
     permissions:
       contents: write
       checks: read

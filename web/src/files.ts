@@ -40,6 +40,57 @@ export function validateNewPath(path: string, existing: readonly string[]): stri
   return undefined;
 }
 
+/** buildTree がパスから導くフォルダ階層の1ノード。フォルダは表示上の派生で、保存はしない */
+export type TreeNode =
+  | { kind: "folder"; name: string; path: string; children: TreeNode[] }
+  | { kind: "file"; name: string; path: string };
+
+/**
+ * パス一覧からフォルダ階層の木を作る。中間要素をフォルダ、末尾をファイルにする。
+ * 各階層ではフォルダを先に、次にファイルを並べ（名前の localeCompare 順）、
+ * ルートのファイルだけは main.typ を先頭にする。
+ */
+export function buildTree(paths: readonly string[]): TreeNode[] {
+  const root: TreeNode[] = [];
+  for (const path of paths) {
+    const segments = path.split("/");
+    let level = root;
+    let prefix = "";
+    for (const segment of segments.slice(0, -1)) {
+      prefix = prefix === "" ? segment : `${prefix}/${segment}`;
+      let folder = level.find(
+        (node): node is Extract<TreeNode, { kind: "folder" }> =>
+          node.kind === "folder" && node.path === prefix,
+      );
+      if (!folder) {
+        folder = { kind: "folder", name: segment, path: prefix, children: [] };
+        level.push(folder);
+      }
+      level = folder.children;
+    }
+    const name = segments[segments.length - 1] ?? "";
+    if (!level.some((node) => node.kind === "file" && node.path === path)) {
+      level.push({ kind: "file", name, path });
+    }
+  }
+
+  const sortLevel = (level: TreeNode[], isRoot: boolean): void => {
+    level.sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
+      if (isRoot && a.kind === "file" && b.kind === "file") {
+        if (a.path === MAIN_FILE) return -1;
+        if (b.path === MAIN_FILE) return 1;
+      }
+      return a.name.localeCompare(b.name);
+    });
+    for (const node of level) {
+      if (node.kind === "folder") sortLevel(node.children, false);
+    }
+  };
+  sortLevel(root, true);
+  return root;
+}
+
 function isProject(value: unknown): value is Project {
   if (typeof value !== "object" || value === null) return false;
   const { files, active } = value as Partial<Project>;

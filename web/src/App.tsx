@@ -31,6 +31,7 @@ import {
 } from "./review";
 import { ReviewPanel } from "./review-panel";
 import sampleSource from "./sample.typ?raw";
+import { applyTheme, loadTheme, saveTheme, type Theme } from "./theme";
 import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
@@ -62,6 +63,20 @@ function CompileStatus(props: {
 }
 
 export function App() {
+  // テーマの初期値は保存済みの選択、無ければ OS 設定（#50）
+  const initialTheme = loadTheme(localStorage);
+  applyTheme(initialTheme);
+  const [theme, setTheme] = createSignal<Theme>(initialTheme);
+  const toggleTheme = () => {
+    const next: Theme = theme() === "dark" ? "light" : "dark";
+    setTheme(next);
+    try {
+      saveTheme(localStorage, next);
+    } catch {
+      // 保存できなくても、画面の切り替え自体は止めない
+    }
+  };
+
   const initial = loadProject(localStorage, sampleSource);
   // 初回だけサンプルのコメントを .review/threads/ のファイルとして種付けする。
   // 保存済みのプロジェクトでは勝手に足さない（消したサンプルを復活させないため）
@@ -82,6 +97,14 @@ export function App() {
   // Editor と診断パネルは非同期値を読まない。これで初回描画を止めない
   const [diagnostics, setDiagnostics] = createSignal<Diagnostic[]>([]);
   const editorJump = useEditorJump();
+
+  // 切り替えの反映先は html の data-theme 属性だけ。色は CSS 変数が拾う
+  createEffect(
+    () => theme(),
+    (next) => {
+      applyTheme(next);
+    },
+  );
 
   // 入力を debounce して localStorage 保存と再コンパイルへ流す
   // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
@@ -260,6 +283,15 @@ export function App() {
           <CompileStatus outcome={outcome} compiling={compiling} />
         </Loading>
         <div class="header-actions">
+          <button
+            class="button theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            aria-pressed={theme() === "dark" ? "true" : "false"}
+            aria-label={theme() === "dark" ? "ライトモードに切り替え" : "ダークモードに切り替え"}
+          >
+            {theme() === "dark" ? "ライト" : "ダーク"}
+          </button>
           <a
             class="button"
             href={pdfUrl()}
@@ -284,6 +316,7 @@ export function App() {
             initialValue={files()[active()] ?? ""}
             diagnostics={activeDiagnostics()}
             reviewRanges={reviewRanges()}
+            theme={theme()}
             onChange={updateActiveFile}
             onReady={editorJump.setView}
             onReviewRangeClick={selectThreadById}
