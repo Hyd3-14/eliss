@@ -292,10 +292,162 @@ body {
   }
 }
 
-.editor-pane {
+.editor-column {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+
+.editor-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   border-right: 1px solid var(--border);
   background: var(--surface);
+}
+
+/* レビューコメントのハイライト。コンパイル診断の波線とは別のレイヤ */
+.cm-review-highlight {
+  background: rgba(194, 65, 12, 0.16);
+  border-bottom: 2px solid var(--accent);
+}
+
+.cm-review-resolved {
+  background: rgba(92, 92, 82, 0.14);
+  border-bottom-color: var(--muted);
+}
+
+.cm-review-selected {
+  background: rgba(194, 65, 12, 0.32);
+}
+
+.review-panel {
+  max-height: 296px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  padding: 8px 16px 12px;
+  font-size: 12.5px;
+}
+
+.review-panel h2 {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.review-empty,
+.review-other {
+  margin: 4px 0;
+  color: var(--muted);
+}
+
+.review-list,
+.review-comments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-item {
+  border-left: 3px solid var(--border);
+  margin-bottom: 6px;
+  padding: 4px 8px;
+}
+
+.review-item.status-open {
+  border-left-color: var(--accent);
+}
+
+.review-item.selected {
+  background: var(--error-bg);
+}
+
+.review-item-head {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+
+.review-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 2px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.review-badge.badge-resolved {
+  background: var(--muted);
+}
+
+.review-badge.badge-orphaned {
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.review-quote {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-orphaned-note {
+  margin: 4px 0;
+  color: var(--accent);
+}
+
+.review-comments li {
+  padding: 2px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.review-author {
+  font-weight: 700;
+}
+
+.review-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.review-add label {
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.review-add textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  font: inherit;
+  resize: vertical;
+}
+
+.review-add .button {
+  align-self: flex-start;
+}
+
+.review-error {
+  margin: 0;
+  color: var(--accent);
 }
 
 .editor-pane .cm-editor {

@@ -4,9 +4,11 @@ import {
   setDiagnostics,
   type Diagnostic as CmDiagnostic,
 } from "@codemirror/lint";
-import { Compartment, EditorState, type Text } from "@codemirror/state";
-import { basicSetup, EditorView } from "codemirror";
+import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
+import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
+import type { ReviewStatus } from "./review";
 import { type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
 
@@ -70,6 +72,42 @@ export function toCmDiagnostics(doc: Text, diagnostics: Diagnostic[]): CmDiagnos
   return result;
 }
 
+/** エディタ上でハイライトするレビューコメントの範囲（診断とは別のレイヤ） */
+export interface ReviewMark {
+  from: number;
+  to: number;
+  threadId: string;
+  status: ReviewStatus;
+  selected?: boolean;
+}
+
+const setReviewMarks = StateEffect.define<DecorationSet>();
+
+const reviewMarksField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    let next = value.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setReviewMarks)) next = effect.value;
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** 範囲一覧からハイライトのデコレーションを作る。文書の外にはみ出る範囲は切り詰める */
+export function buildReviewDecorations(docLength: number, marks: ReviewMark[]): DecorationSet {
+  const decorations = marks
+    .filter((m) => m.to > m.from && m.from < docLength && m.to > 0)
+    .map((m) =>
+      Decoration.mark({
+        class: `cm-review-highlight cm-review-${m.status}${m.selected ? " cm-review-selected" : ""}`,
+        attributes: { "data-review-thread": m.threadId },
+      }).range(Math.max(0, m.from), Math.min(docLength, m.to)),
+    );
+  return Decoration.set(decorations, true);
+}
+
 /**
  * CodeMirror 6 を Solid コンポーネントから命令的にマウントする部品。
  * 原稿の元になるデータは CodeMirror 側に置き、変更を Signal へ流す。
@@ -81,13 +119,19 @@ export function Editor(props: {
   path?: string;
   initialValue: string;
   diagnostics: Diagnostic[];
+  /** レビューコメントのハイライト範囲。診断とは別のレイヤで重ねる */
+  reviewRanges?: ReviewMark[];
   /** ライト／ダーク。変わるとエディタのテーマだけを差し替える */
   theme?: Theme;
   onChange: (value: string) => void;
   onReady: (view: EditorView) => void;
+  /** ハイライトされた範囲がクリックされたときに、そのスレッドを通知する */
+  onReviewRangeClick?: (threadId: string) => void;
 }) {
   let host: HTMLDivElement | undefined = undefined;
   let view: EditorView | undefined = undefined;
+  // クリック判定用に、直近のハイライト範囲を保持する
+  let latestReviewRanges: ReviewMark[] = props.reviewRanges ?? [];
 
   // テーマは呼び出しのたびに現在の props から組み立てる。
   // ファイル切り替えで状態を作り直しても、切り替え後のテーマを維持するため
@@ -97,12 +141,21 @@ export function Editor(props: {
     // 診断は setDiagnostics での手動投入（コンパイル結果）だけが基準になる
     linter(null),
     lintGutter(),
+    reviewMarksField,
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         props.onChange(update.state.doc.toString());
       }
+    }),
+    EditorView.domEventHandlers({
+      click(event, editorView) {
+        const pos = editorView.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (pos === null) return;
+        const hit = latestReviewRanges.find((m) => pos >= m.from && pos < m.to);
+        if (hit) props.onReviewRangeClick?.(hit.threadId);
+      },
     }),
   ];
 
@@ -111,10 +164,24 @@ export function Editor(props: {
     view.dispatch(setDiagnostics(view.state, toCmDiagnostics(view.state.doc, diagnostics)));
   };
 
+  const applyReviewRanges = (ranges: ReviewMark[] | undefined) => {
+    latestReviewRanges = ranges ?? [];
+    if (!view) return;
+    view.dispatch({
+      effects: setReviewMarks.of(buildReviewDecorations(view.state.doc.length, latestReviewRanges)),
+    });
+  };
+
   // 診断が差し替わるたびにマーカーを追従させる（解消されたら空で上書きされ消える）
   createEffect(
     () => props.diagnostics,
     (diagnostics) => applyDiagnostics(diagnostics),
+  );
+
+  // ハイライトも同じく追従させる。編集でアンカーが動いても、こちらで表示が追いつく
+  createEffect(
+    () => props.reviewRanges,
+    (ranges) => applyReviewRanges(ranges),
   );
 
   // ファイルを切り替えたら状態ごと作り直す。同じ文書の中身だけ差し替えると、
@@ -125,6 +192,7 @@ export function Editor(props: {
       if (!view) return;
       view.setState(EditorState.create({ doc: props.initialValue, extensions: makeExtensions() }));
       applyDiagnostics(props.diagnostics);
+      applyReviewRanges(props.reviewRanges);
     },
   );
 
@@ -142,6 +210,7 @@ export function Editor(props: {
     if (!host) return;
     view = new EditorView({ doc: props.initialValue, extensions: makeExtensions(), parent: host });
     applyDiagnostics(props.diagnostics);
+    applyReviewRanges(props.reviewRanges);
     props.onReady(view);
     return () => {
       view?.destroy();
@@ -166,14 +235,36 @@ export function jumpToDiagnostic(view: EditorView, diagnostic: Diagnostic): void
   view.focus();
 }
 
+/** 範囲を選択してスクロールする（レビューコメントを開くとき） */
+export function jumpToRange(view: EditorView, from: number, to: number): void {
+  const doc = view.state.doc;
+  const start = Math.max(0, Math.min(from, doc.length));
+  const end = Math.max(start, Math.min(to, doc.length));
+  view.dispatch({
+    selection: { anchor: start, head: end },
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+/** 現在の主選択範囲を返す。選択が無ければ from === to（カーソル位置） */
+export function getSelectionRange(view: EditorView): { from: number; to: number } {
+  const selection = view.state.selection.main;
+  return { from: selection.from, to: selection.to };
+}
+
 export function useEditorJump() {
   let view: EditorView | undefined;
   return {
     setView: (v: EditorView) => {
       view = v;
     },
+    getView: () => view,
     jump: (d: Diagnostic) => {
       if (view) jumpToDiagnostic(view, d);
+    },
+    jumpToRange: (from: number, to: number) => {
+      if (view) jumpToRange(view, from, to);
     },
   };
 }

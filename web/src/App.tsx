@@ -8,9 +8,28 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
+import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./editor";
 import { FileTree } from "./file-tree";
-import { loadProject, MAIN_FILE, saveProject, type Files } from "./files";
+import {
+  LEGACY_STORAGE_KEY,
+  loadProject,
+  MAIN_FILE,
+  saveProject,
+  STORAGE_KEY,
+  type Files,
+} from "./files";
+import {
+  createThread,
+  loadThreads,
+  resolveThreads,
+  sampleThread,
+  selectionOrSentenceRange,
+  serializeThread,
+  threadPath,
+  withResolvedPosition,
+  type ResolvedThread,
+} from "./review";
+import { ReviewPanel } from "./review-panel";
 import sampleSource from "./sample.typ?raw";
 import { applyTheme, loadTheme, saveTheme, type Theme } from "./theme";
 import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
@@ -59,10 +78,19 @@ export function App() {
   };
 
   const initial = loadProject(localStorage, sampleSource);
+  // 初回だけサンプルのコメントを .review/threads/ のファイルとして種付けする。
+  // 保存済みのプロジェクトでは勝手に足さない（消したサンプルを復活させないため）
+  const isFresh =
+    localStorage.getItem(STORAGE_KEY) === null && localStorage.getItem(LEGACY_STORAGE_KEY) === null;
+  const sample = isFresh ? sampleThread(initial.files[MAIN_FILE] ?? "") : null;
+  const initialFiles: Files = sample
+    ? { ...initial.files, [sample.path]: serializeThread(sample.thread) }
+    : initial.files;
   // 原稿の状態はこの2つだけ。コンパイラ層は files を、エディタは active のファイルを見る
-  const [files, setFiles] = createSignal<Files>(initial.files);
+  const [files, setFiles] = createSignal<Files>(initialFiles);
   const [active, setActive] = createSignal(initial.active);
-  const [compiledFiles, setCompiledFiles] = createSignal(initial.files);
+  const [compiledFiles, setCompiledFiles] = createSignal(initialFiles);
+  const [selectedThreadId, setSelectedThreadId] = createSignal<string>();
   const [compiling, setCompiling] = createSignal(true);
   const [pdfUrl, setPdfUrl] = createSignal<string>();
   // 診断は outcome（非同期）を消費する effect が通常の signal へ写し、
@@ -99,6 +127,27 @@ export function App() {
     },
   );
 
+  // 再アンカー結果の書き戻し。本文の編集に追従して、解決後の位置と状態
+  // （孤児化を含む）をスレッド JSON へ反映する。位置・状態が変わらなければ書かないため、
+  // 書き戻し自体が次の実行で無限に続くことはない
+  createEffect(
+    () => files(),
+    (snapshot) => {
+      const timer = setTimeout(() => {
+        const resolved = resolveThreads(loadThreads(snapshot), snapshot);
+        const updates: Files = {};
+        for (const entry of resolved) {
+          const updated = withResolvedPosition(entry);
+          if (updated) updates[entry.path] = serializeThread(updated);
+        }
+        if (Object.keys(updates).length > 0) {
+          setFiles({ ...snapshot, ...updates });
+        }
+      }, DEBOUNCE_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+
   // Solid 2.0 の async な deferred memo。再計算中は直前の結果を保持する
   const outcome = createDeferred(async (): Promise<CompileOutcome> =>
     compileToPdf(compiledFiles()),
@@ -110,6 +159,65 @@ export function App() {
     ),
   );
   const activeDiagnostics = createMemo(() => diagnostics().filter((d) => d.path === active()));
+
+  // .review/threads/*.json をプロジェクトファイルとして読み、現在の本文で解決し直す。
+  // 編集のたびにアンカーが追従し、見つからなければ orphaned として表示される
+  const resolvedThreads = createMemo(() => resolveThreads(loadThreads(files()), files()));
+  const activeThreads = createMemo(() =>
+    resolvedThreads().filter((r) => r.thread.target === active()),
+  );
+  const otherThreadCount = createMemo(
+    () => resolvedThreads().filter((r) => r.thread.target !== active()).length,
+  );
+  const reviewRanges = createMemo(() =>
+    activeThreads()
+      .filter((r) => r.range !== null)
+      .map((r) => ({
+        from: r.range!.start,
+        to: r.range!.end,
+        threadId: r.thread.id,
+        status: r.status,
+        selected: selectedThreadId() === r.thread.id,
+      })),
+  );
+
+  const selectThread = (resolved: ResolvedThread) => {
+    setSelectedThreadId(resolved.thread.id);
+    if (resolved.range) {
+      editorJump.jumpToRange(resolved.range.start, resolved.range.end);
+    }
+  };
+  const selectThreadById = (threadId: string) => {
+    const resolved = activeThreads().find((r) => r.thread.id === threadId);
+    if (resolved) selectThread(resolved);
+  };
+
+  // エディタの選択範囲（無ければカーソル位置の文）を対象に、新しいスレッドを足す
+  const addReviewComment = (body: string): string | undefined => {
+    const view = editorJump.getView();
+    if (!view) return "エディタがまだ準備できていません";
+    const text = view.state.doc.toString();
+    const { from, to } = getSelectionRange(view);
+    const range = selectionOrSentenceRange(text, from, to);
+    if (range.start >= range.end || text.slice(range.start, range.end).trim() === "") {
+      return "コメントの対象が空です。範囲を選ぶか、文の中にカーソルを置いてください";
+    }
+    let thread: ReturnType<typeof createThread>;
+    try {
+      thread = createThread({ target: active(), text, start: range.start, end: range.end, body });
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    let path = threadPath(thread.id);
+    while (Object.hasOwn(files(), path)) {
+      thread = createThread({ target: active(), text, start: range.start, end: range.end, body });
+      path = threadPath(thread.id);
+    }
+    const serialized = serializeThread(thread);
+    setFiles((prev) => ({ ...prev, [path]: serialized }));
+    setSelectedThreadId(thread.id);
+    return undefined;
+  };
 
   const updateActiveFile = (value: string) => {
     const path = active();
@@ -202,14 +310,25 @@ export function App() {
           onAdd={addFile}
           onDelete={deleteFile}
         />
-        <Editor
-          path={active()}
-          initialValue={files()[active()] ?? ""}
-          diagnostics={activeDiagnostics()}
-          theme={theme()}
-          onChange={updateActiveFile}
-          onReady={editorJump.setView}
-        />
+        <div class="editor-column">
+          <Editor
+            path={active()}
+            initialValue={files()[active()] ?? ""}
+            diagnostics={activeDiagnostics()}
+            reviewRanges={reviewRanges()}
+            theme={theme()}
+            onChange={updateActiveFile}
+            onReady={editorJump.setView}
+            onReviewRangeClick={selectThreadById}
+          />
+          <ReviewPanel
+            threads={activeThreads()}
+            otherCount={otherThreadCount()}
+            selectedId={selectedThreadId()}
+            onSelect={selectThread}
+            onAdd={addReviewComment}
+          />
+        </div>
         <div class="preview-pane">
           <Show
             when={pdfUrl()}

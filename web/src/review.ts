@@ -1,0 +1,441 @@
+import type { Files } from "./files";
+
+/**
+ * Eliss レビュー形式（docs/review-format.md、試作 v0）のブラウザ側実装。
+ *
+ * スレッドはプロジェクトファイルとして扱い、`.review/threads/<id>.json`
+ * （1スレッド1ファイル）を Files の中の1エントリとして読み書きする。
+ * 再アンカー手順は仕様どおりで、Python 側の参照実装（tools/eliss_review.py の
+ * locate）と同じ意味を持つ。ここはすべて純粋関数で、CodeMirror へは依らない。
+ * 仕様が正で、このモジュールはその写しである。
+ */
+
+export const FORMAT_VERSION = 1;
+/** prefix / suffix の最大文字数（仕様の文脈の上限） */
+export const CONTEXT_LEN = 32;
+/** スレッドファイルの置き場所（プロジェクトルートからの相対パス） */
+export const THREADS_PREFIX = ".review/threads/";
+/** ブラウザで追加するコメントの author（短い ID に限定する仕様に従う固定値） */
+export const DEFAULT_AUTHOR = "local";
+
+export type ReviewStatus = "open" | "resolved" | "orphaned";
+
+export interface ReviewAnchor {
+  type: "TextQuoteSelector";
+  exact: string;
+  prefix: string;
+  suffix: string;
+  /** Typst のラベル名（山括弧を除く）。あれば引用文より優先する */
+  label?: string;
+  [key: string]: unknown;
+}
+
+export interface ReviewPosition {
+  start: number;
+  end: number;
+  /** 1 始まりの行番号（控えであり、アンカーの基準ではない） */
+  line: number;
+  [key: string]: unknown;
+}
+
+export interface ReviewComment {
+  id: string;
+  author: string;
+  created_at: string;
+  body: string;
+  [key: string]: unknown;
+}
+
+export interface ReviewThread {
+  version: number;
+  id: string;
+  target: string;
+  anchor: ReviewAnchor;
+  position: ReviewPosition;
+  status: ReviewStatus;
+  created_at: string;
+  updated_at: string;
+  comments: ReviewComment[];
+  /** 仕様の未知フィールドは消さずに保持する */
+  [key: string]: unknown;
+}
+
+/** Files の中にあるスレッドファイル1件（パスと実体の組） */
+export interface ThreadFile {
+  path: string;
+  thread: ReviewThread;
+}
+
+/** 再アンカーの結果。range が null のときは孤児として扱う */
+export interface ResolvedThread {
+  path: string;
+  thread: ReviewThread;
+  range: { start: number; end: number } | null;
+  /** 解決し直したときの状態（保存値ではなく、その場で計算した値） */
+  status: ReviewStatus;
+  /** range があれば解決後の位置、無ければ最後に解決できた位置を残す */
+  position: ReviewPosition;
+}
+
+const THREAD_ID_RE = /^thr-[0-9a-f]{12}$/;
+const COMMENT_ID_RE = /^cmt-[0-9a-f]{12}$/;
+const STATUSES: readonly ReviewStatus[] = ["open", "resolved", "orphaned"];
+
+export function threadPath(id: string): string {
+  return `${THREADS_PREFIX}${id}.json`;
+}
+
+export function isThreadPath(path: string): boolean {
+  return (
+    path.startsWith(THREADS_PREFIX) &&
+    path.endsWith(".json") &&
+    path.length > THREADS_PREFIX.length + ".json".length
+  );
+}
+
+/** UTC の ISO 8601（秒精度、末尾は Z）。CLI の出力形式に合わせる */
+export function nowIso(date: Date = new Date()): string {
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** `thr-` / `cmt-` + 16進数12桁 の ID を作る */
+export function newId(prefix: "thr" | "cmt"): string {
+  const bytes = new Uint8Array(6);
+  const cryptoObject = globalThis.crypto;
+  if (cryptoObject?.getRandomValues) {
+    cryptoObject.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${prefix}-${hex}`;
+}
+
+function labelToken(label: string): string {
+  return `<${label}>`;
+}
+
+function allStarts(text: string, needle: string): number[] {
+  const starts: number[] = [];
+  if (needle === "") return starts;
+  let pos = text.indexOf(needle);
+  while (pos !== -1) {
+    starts.push(pos);
+    pos = text.indexOf(needle, pos + 1);
+  }
+  return starts;
+}
+
+/**
+ * アンカーを本文から探す。手順は仕様の再アンカー手順どおり:
+ * 0. label があり `<label>` が1件だけあればその位置
+ * 1. exact の完全一致が1件だけならそれ
+ * 2. 複数件なら prefix + exact + suffix の文脈一致で1件に絞る
+ * 3. なお複数なら position の開始位置に一番近い候補。同じ距離なら決めない
+ * 4. 見つからない／決まらないときは null（孤児）
+ */
+export function locateAnchor(
+  text: string,
+  anchor: Pick<ReviewAnchor, "exact" | "prefix" | "suffix" | "label">,
+  position?: Pick<ReviewPosition, "start"> | null,
+): { start: number; end: number } | null {
+  const label = anchor.label;
+  if (label) {
+    const token = labelToken(label);
+    const starts = allStarts(text, token);
+    if (starts.length === 1) {
+      return { start: starts[0], end: starts[0] + token.length };
+    }
+  }
+  const exact = anchor.exact;
+  const starts = allStarts(text, exact);
+  if (starts.length === 0) return null;
+  if (starts.length === 1) return { start: starts[0], end: starts[0] + exact.length };
+
+  const prefix = anchor.prefix ?? "";
+  const suffix = anchor.suffix ?? "";
+  const inContext = starts.filter(
+    (s) =>
+      text.slice(Math.max(0, s - prefix.length), s) === prefix &&
+      text.slice(s + exact.length, s + exact.length + suffix.length) === suffix,
+  );
+  if (inContext.length === 1) return { start: inContext[0], end: inContext[0] + exact.length };
+
+  const pool = inContext.length > 0 ? inContext : starts;
+  if (!position) return null;
+  const ranked = pool.map((s) => Math.abs(s - position.start)).sort((a, b) => a - b);
+  if (ranked.length > 1 && ranked[0] === ranked[1]) return null;
+  let best = pool[0];
+  for (const s of pool) {
+    if (Math.abs(s - position.start) < Math.abs(best - position.start)) best = s;
+  }
+  return { start: best, end: best + exact.length };
+}
+
+export function makePosition(text: string, start: number, end: number): ReviewPosition {
+  let line = 1;
+  for (let i = 0; i < start && i < text.length; i++) {
+    if (text[i] === "\n") line++;
+  }
+  return { start, end, line };
+}
+
+/** 範囲 [start, end) からアンカーを作る。文脈は最大32文字に切る */
+export function buildAnchor(
+  text: string,
+  start: number,
+  end: number,
+  label?: string,
+): ReviewAnchor {
+  const anchor: ReviewAnchor = {
+    type: "TextQuoteSelector",
+    exact: text.slice(start, end),
+    prefix: text.slice(Math.max(0, start - CONTEXT_LEN), start),
+    suffix: text.slice(end, end + CONTEXT_LEN),
+  };
+  if (label) anchor.label = label;
+  return anchor;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidPosition(value: unknown): value is ReviewPosition {
+  if (!isRecord(value)) return false;
+  return (
+    Number.isInteger(value.start) &&
+    (value.start as number) >= 0 &&
+    Number.isInteger(value.end) &&
+    (value.end as number) >= 0 &&
+    Number.isInteger(value.line) &&
+    (value.line as number) >= 1
+  );
+}
+
+/**
+ * 1ファイル分の JSON をスレッドとして検証する。
+ * 壊れたファイルや知らない version は null（ブラウザでは一覧から外すだけで、
+ * ファイル自体は消さない）。未知フィールドはそのまま残す。
+ */
+export function parseThread(content: string): ReviewThread | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  if (parsed.version !== FORMAT_VERSION) return null;
+  if (typeof parsed.id !== "string" || !THREAD_ID_RE.test(parsed.id)) return null;
+  if (typeof parsed.target !== "string" || parsed.target === "") return null;
+  if (!STATUSES.includes(parsed.status as ReviewStatus)) return null;
+  if (typeof parsed.created_at !== "string" || typeof parsed.updated_at !== "string") return null;
+  if (!isValidPosition(parsed.position)) return null;
+
+  const anchor = parsed.anchor;
+  if (!isRecord(anchor)) return null;
+  if (anchor.type !== "TextQuoteSelector") return null;
+  if (typeof anchor.exact !== "string" || anchor.exact === "") return null;
+  if (typeof anchor.prefix !== "string" || typeof anchor.suffix !== "string") return null;
+  if (
+    anchor.label !== undefined &&
+    (typeof anchor.label !== "string" || !/^[^\s<>]+$/.test(anchor.label))
+  ) {
+    return null;
+  }
+
+  const comments = parsed.comments;
+  if (!Array.isArray(comments) || comments.length === 0) return null;
+  for (const comment of comments) {
+    if (!isRecord(comment)) return null;
+    if (typeof comment.id !== "string" || !COMMENT_ID_RE.test(comment.id)) return null;
+    if (typeof comment.author !== "string" || comment.author === "") return null;
+    if (typeof comment.created_at !== "string") return null;
+    if (typeof comment.body !== "string" || comment.body === "") return null;
+  }
+  return parsed as unknown as ReviewThread;
+}
+
+/** プロジェクトファイル群から `.review/threads/*.json` のスレッドを読む */
+export function loadThreads(files: Files): ThreadFile[] {
+  const result: ThreadFile[] = [];
+  for (const path of Object.keys(files).sort()) {
+    if (!isThreadPath(path)) continue;
+    const thread = parseThread(files[path]);
+    if (thread) result.push({ path, thread });
+  }
+  return result;
+}
+
+/** CLI と同じ形（2字下げの JSON + 末尾改行）で直列化する */
+export function serializeThread(thread: ReviewThread): string {
+  return `${JSON.stringify(thread, null, 2)}\n`;
+}
+
+/**
+ * スレッド1件を現在の本文に対して解決する。
+ * 状態の遷移は Python の reanchor と同じ: 見つからなければ resolved 以外を
+ * orphaned に、orphaned が見つかれば open に戻す。位置は見つかったときだけ更新する。
+ * 対象ファイルが無ければ見つからない扱いにする。
+ */
+export function resolveThread(entry: ThreadFile, text: string | undefined): ResolvedThread {
+  const { thread } = entry;
+  const found = text === undefined ? null : locateAnchor(text, thread.anchor, thread.position);
+  if (!found) {
+    return {
+      path: entry.path,
+      thread,
+      range: null,
+      status: thread.status === "resolved" ? "resolved" : "orphaned",
+      position: thread.position,
+    };
+  }
+  return {
+    path: entry.path,
+    thread,
+    range: found,
+    status: thread.status === "orphaned" ? "open" : thread.status,
+    position: text === undefined ? thread.position : makePosition(text, found.start, found.end),
+  };
+}
+
+export function resolveThreads(entries: ThreadFile[], files: Files): ResolvedThread[] {
+  return entries.map((entry) => resolveThread(entry, files[entry.thread.target]));
+}
+
+/**
+ * 再アンカー結果をスレッド実体へ反映した新しいスレッドを返す。
+ * 位置も状態も変わらなければ null（書き戻し不要）。
+ * 未知フィールドはそのまま残す。
+ */
+export function withResolvedPosition(
+  resolved: ResolvedThread,
+  now: string = nowIso(),
+): ReviewThread | null {
+  const { thread } = resolved;
+  const positionChanged =
+    resolved.range !== null &&
+    (resolved.position.start !== thread.position.start ||
+      resolved.position.end !== thread.position.end ||
+      resolved.position.line !== thread.position.line);
+  if (resolved.status === thread.status && !positionChanged) return null;
+  return {
+    ...thread,
+    position: resolved.range !== null ? resolved.position : thread.position,
+    status: resolved.status,
+    updated_at: now,
+  };
+}
+
+export interface CreateThreadOptions {
+  target: string;
+  text: string;
+  start: number;
+  end: number;
+  body: string;
+  author?: string;
+  /** テスト用の注入点。通常は現在時刻とランダム ID が使われる */
+  createdAt?: string;
+  threadId?: string;
+  commentId?: string;
+}
+
+/** 選択範囲 [start, end) から新規スレッドを作る。仕様の形式どおりの JSON 実体を返す */
+export function createThread(options: CreateThreadOptions): ReviewThread {
+  const { target, text, start, end, body } = options;
+  if (start < 0 || end > text.length || start >= end) {
+    throw new Error("コメントの対象範囲が空です");
+  }
+  if (body.trim() === "") {
+    throw new Error("コメント本文を入力してください");
+  }
+  const timestamp = options.createdAt ?? nowIso();
+  return {
+    version: FORMAT_VERSION,
+    id: options.threadId ?? newId("thr"),
+    target,
+    anchor: buildAnchor(text, start, end),
+    position: makePosition(text, start, end),
+    status: "open",
+    created_at: timestamp,
+    updated_at: timestamp,
+    comments: [
+      {
+        id: options.commentId ?? newId("cmt"),
+        author: options.author ?? DEFAULT_AUTHOR,
+        created_at: timestamp,
+        body,
+      },
+    ],
+  };
+}
+
+const SENTENCE_TERMINATORS = new Set(["。", "！", "？"]);
+
+function isSentenceTerminator(text: string, index: number): boolean {
+  const ch = text[index];
+  if (SENTENCE_TERMINATORS.has(ch)) return true;
+  if (ch === "." || ch === "!" || ch === "?") {
+    // 小数点などを文の区切りと誤認しないよう、次が空白・改行・末尾のときだけ区切りにする
+    const next = text[index + 1];
+    return next === undefined || /\s/.test(next);
+  }
+  return false;
+}
+
+/**
+ * カーソル位置を含む「文」の範囲を返す。
+ * 文の区切りは 。！？ と、空白に続く . ! ?、および改行。
+ * 両端の空白は取り除く。空行などでは start === end になることがある。
+ */
+export function sentenceRange(text: string, position: number): { start: number; end: number } {
+  const pos = Math.max(0, Math.min(position, text.length));
+  let start = pos;
+  while (start > 0 && text[start - 1] !== "\n" && !isSentenceTerminator(text, start - 1)) {
+    start--;
+  }
+  let end = pos;
+  while (end < text.length && text[end] !== "\n" && !isSentenceTerminator(text, end)) {
+    end++;
+  }
+  if (end < text.length && isSentenceTerminator(text, end)) end++;
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return { start, end };
+}
+
+/** 選択があればそのまま、無ければカーソル位置の文を対象範囲にする */
+export function selectionOrSentenceRange(
+  text: string,
+  from: number,
+  to: number,
+): { start: number; end: number } {
+  if (from !== to) {
+    return { start: Math.min(from, to), end: Math.max(from, to) };
+  }
+  return sentenceRange(text, from);
+}
+
+/** サンプルのために使う引用文（sample.typ の本文に存在する1文） */
+export const SAMPLE_EXACT = "コンパイルエラーは位置つきで下のパネルに出ます";
+
+/**
+ * 初回表示用のサンプルスレッド。本文に引用文があればそのアンカーでスレッドを作る。
+ * 固定 ID のサンプルなので、作り直しても同じファイルになる。
+ */
+export function sampleThread(text: string): { path: string; thread: ReviewThread } | null {
+  const start = text.indexOf(SAMPLE_EXACT);
+  if (start === -1) return null;
+  const thread = createThread({
+    target: "main.typ",
+    text,
+    start,
+    end: start + SAMPLE_EXACT.length,
+    body: "エラーが出たら、ここに診断が表示されます。わざと壊して動きを確認してみてください。",
+    createdAt: "2026-12-14T00:00:00Z",
+    threadId: "thr-000000000001",
+    commentId: "cmt-000000000001",
+  });
+  return { path: threadPath(thread.id), thread };
+}
