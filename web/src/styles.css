@@ -7,6 +7,7 @@
   --accent: #c2410c;
   --border: #d8d8cc;
   --error-bg: #fdf0e9;
+  --selected-bg: #f6cf9f;
   --on-accent: #fff;
   --preview-bg: #e9e9e0;
   --selection-bg: #f0b27a;
@@ -35,6 +36,7 @@
   --accent: #fb923c;
   --border: #3c3c33;
   --error-bg: #3d2517;
+  --selected-bg: #6b4423;
   --on-accent: #221203;
   --preview-bg: #22221c;
   --selection-bg: #96622a;
@@ -55,6 +57,7 @@
   --accent: #f5a83d;
   --border: #2b3d63;
   --error-bg: #2a1e2e;
+  --selected-bg: #2e56a3;
   --on-accent: #221203;
   --preview-bg: #0e1930;
   --selection-bg: #2e56a3;
@@ -396,8 +399,17 @@ body {
   border-left-color: var(--accent);
 }
 
+.review-item.status-resolved {
+  border-left-color: var(--muted);
+}
+
+.review-item.status-orphaned {
+  border-left-color: var(--accent);
+  border-left-style: dashed;
+}
+
 .review-item.selected {
-  background: var(--error-bg);
+  background: var(--selected-bg);
 }
 
 .review-item-head {
