@@ -97,3 +97,11 @@ padding と gap はトークン化していない。置き方は次の規約で�
 - アイコンは Lucide で統一する方針（Issue #58 のシナリオ「アイコンが統一される」）。
 - 現状は未導入で、文字グリフが残っている。移行対象はファイル削除の `×`、フォルダ開閉の `▾`／`▸`（どちらも `web/src/file-tree.tsx`）。
 - テキストだけの操作ボタン（テーマ切り替え、PDFを保存、追加、コメントを付ける）へアイコンを併記するかは、Lucide 導入の単元で決める。
+
+### Lucide 導入の判断（2026-12-17、Unit 4: 見送り）
+
+`lucide-solid` の導入可否を実測で判断し、今回は見送った。理由はバンドルサイズではなく、Solid の版の互換である。
+
+- バンドルサイズは問題にならない。npm で確認した `lucide-solid` 1.93.0 はアイコンごとに ESM ファイルが分かれており、移行対象の X／ChevronDown／ChevronRight／Save／Plus は各 1.4〜2.2 KB（未圧縮）で、バンドラの tree-shaking で使う分だけが入る。repo 側にもバンドルサイズの上限は無い（`web/scripts/check-bundle.mjs` は未解決 import のスタブ検査だけで、サイズは見ていない。Cloudflare の設定にもサイズ上限の記述は無い）。
+- 互換が問題である。`lucide-solid` 1.93.0 の peerDependencies は `solid-js ^1.4.7` で、この repo が固定している `solid-js` 2.0.5 は範囲外である。範囲外のまま入れると未充足 peer になり、Solid 2 向けのビルド経路（`@solidjs/vite-plugin` 3.0.1）で同梱の source 形式が通るかも未検証になる。
+- したがって、グリフの置き換えとテキストだけの操作ボタンへのアイコン併記は、`lucide-solid` が Solid 2 へ対応した版を出すか、Solid 2 での動作を検証できる環境が整ってから行う。それまでは文字グリフのままにする。
