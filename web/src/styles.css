@@ -14,6 +14,14 @@
   --review-bg: rgba(194, 65, 12, 0.3);
   --review-bg-selected: rgba(194, 65, 12, 0.48);
   --review-resolved-bg: rgba(92, 92, 82, 0.25);
+  /* 文字サイズと角丸はテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
+  --font-micro: 10px;
+  --font-caption: 11px;
+  --font-small: 12px;
+  --font-body: 12.5px;
+  --font-editor: 13px;
+  --font-title: 15px;
+  --radius: 2px;
 }
 
 /* ダークテーマは CSS 変数の差し替えだけで切り替える単一の点。
@@ -90,7 +98,7 @@ body {
 }
 
 .app-title {
-  font-size: 15px;
+  font-size: var(--font-title);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -100,7 +108,7 @@ body {
 }
 
 .status {
-  font-size: 12px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
@@ -120,10 +128,10 @@ body {
   display: inline-block;
   padding: 6px 14px;
   border: 1px solid var(--accent);
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: var(--font-small);
   text-decoration: none;
   cursor: pointer;
 }
@@ -159,7 +167,7 @@ body {
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: var(--font-body);
 }
 
 .file-tree ul {
@@ -223,7 +231,7 @@ body {
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--surface);
   font: inherit;
 }
@@ -231,14 +239,14 @@ body {
 .file-add button {
   padding: 4px 8px;
   border: 1px solid var(--accent);
-  border-radius: 2px;
+  border-radius: var(--radius);
   color: var(--accent);
 }
 
 .file-error {
   margin: 0 8px 8px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 /* 階層のインデントは li の padding-left で付けるため、ネストした ul は詰める */
@@ -260,7 +268,7 @@ body {
   flex: 0 0 auto;
   padding: 2px 4px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--font-micro);
   line-height: 1;
 }
 
@@ -284,7 +292,7 @@ body {
   margin: 0;
   padding: 4px 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 /* 狭い画面ではファイル一覧を上の横帯にし、エディタとプレビューを縦に積む */
@@ -355,12 +363,12 @@ body {
   border-right: 1px solid var(--border);
   background: var(--surface);
   padding: 8px 16px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-body);
 }
 
 .review-panel h2 {
   margin: 4px 0 8px;
-  font-size: 12px;
+  font-size: var(--font-small);
   color: var(--muted);
   font-weight: 700;
 }
@@ -404,10 +412,10 @@ body {
 .review-badge {
   flex: none;
   padding: 1px 7px;
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
-  font-size: 11px;
+  color: var(--on-accent);
+  font-size: var(--font-caption);
   font-weight: 700;
 }
 
@@ -423,7 +431,7 @@ body {
 
 .review-meta {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-caption);
 }
 
 /* 引用は対象範囲そのものなので、一覧では省略せず引用ブロックとして見せる */
@@ -433,7 +441,7 @@ body {
   border-left: 3px solid var(--border);
   background: var(--active-line);
   font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--font-small);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -453,13 +461,13 @@ body {
   gap: 8px;
   align-items: baseline;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-caption);
 }
 
 .review-author {
   font-weight: 700;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .review-body {
@@ -480,14 +488,14 @@ body {
 
 .review-add label {
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--font-small);
   color: var(--muted);
 }
 
 .review-add textarea {
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius);
   background: var(--surface);
   font: inherit;
   resize: vertical;
@@ -508,7 +516,7 @@ body {
 
 .editor-pane .cm-scroller {
   font-family: "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
-  font-size: 13px;
+  font-size: var(--font-editor);
   line-height: 1.6;
 }
 
@@ -536,7 +544,7 @@ body {
   justify-content: center;
   height: 100%;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--font-editor);
 }
 
 .diagnostics {
@@ -545,12 +553,12 @@ body {
   border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 8px 16px;
-  font-size: 12.5px;
+  font-size: var(--font-body);
 }
 
 .diagnostics h2 {
   margin: 4px 0 8px;
-  font-size: 12px;
+  font-size: var(--font-small);
   color: var(--muted);
   font-weight: 700;
 }
