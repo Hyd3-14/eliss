@@ -125,7 +125,6 @@ body {
   color: var(--on-accent);
   font-size: 12px;
   text-decoration: none;
-  cursor: pointer;
 }
 
 /* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする */
@@ -179,12 +178,15 @@ body {
   background: var(--surface);
 }
 
+.file-tree li:hover {
+  background: var(--surface);
+}
+
 .file-tree button {
   font: inherit;
   color: inherit;
   background: none;
   border: 0;
-  cursor: pointer;
 }
 
 .file-tree .file-name {
@@ -394,7 +396,6 @@ body {
 
 .review-item-head {
   all: unset;
-  cursor: pointer;
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -577,9 +578,13 @@ body {
 
 .diagnostics li button {
   all: unset;
-  cursor: pointer;
   display: block;
   width: 100%;
+}
+
+.review-item-head:hover,
+.diagnostics li button:hover {
+  text-decoration: underline;
 }
 
 .diagnostics .diag-pos {
