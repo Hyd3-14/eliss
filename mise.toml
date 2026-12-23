@@ -12,7 +12,7 @@ shellcheck = "0.11.0"
 
 [tasks.validate]
 description = "baselineのhard gateをすべて実行する（CIと同じ入口）"
-depends = ["baseline:check", "docs:check", "lint", "secrets:scan", "test"]
+depends = ["baseline:check", "docs:check", "design:check", "lint", "secrets:scan", "test"]
 
 [tasks."baseline:check"]
 description = "必須file、空白、secretらしいfile名、workflowのpermissions、template契約を検査する"
@@ -32,6 +32,10 @@ run = "./scripts/docs-toc"
 [tasks."docs:check"]
 description = "文書の目次が見出しと一致しているかを検査する"
 run = "./scripts/docs-toc --check"
+
+[tasks."design:check"]
+description = "styles.cssの色リテラル直書き・カーソル基準・コントラスト比を検査する"
+run = "./scripts/check-design-css"
 
 [tasks.lint]
 description = "GitHub Actions workflowとshell scriptを静的検査する"
