@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eliss デザインカタログハーネス（スクリーンショット用）</title>
+    <style>
+      .harness-wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      .catalog-head {
+        margin-bottom: 8px;
+      }
+      .catalog-title {
+        margin: 0 0 12px;
+        font-size: var(--font-title);
+      }
+      .harness-section {
+        margin: 16px 0;
+        padding: 16px;
+        border-radius: var(--radius);
+        background: var(--surface);
+      }
+      .harness-heading {
+        margin: 0 0 12px;
+        font-size: var(--font-small);
+        color: var(--muted);
+      }
+      .harness-subtitle {
+        margin: 12px 0 6px;
+        font-size: var(--font-small);
+        color: var(--muted);
+      }
+      .harness-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+      .harness-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 10px 0;
+      }
+      .harness-label {
+        font-size: var(--font-small);
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .harness-note {
+        margin: 8px 0;
+        font-size: var(--font-small);
+        color: var(--muted);
+      }
+      .harness-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--font-small);
+      }
+      .harness-table th {
+        padding: 4px 8px;
+        text-align: left;
+        background: var(--active-line);
+      }
+      .harness-table td {
+        padding: 4px 8px;
+        vertical-align: top;
+      }
+      .harness-swatch {
+        display: inline-block;
+        width: 28px;
+        height: 18px;
+        margin-right: 8px;
+        border-radius: var(--radius);
+        box-shadow: inset 0 0 0 1px var(--border);
+        vertical-align: middle;
+      }
+      .harness-matrix {
+        table-layout: fixed;
+      }
+      .harness-matrix th:first-child,
+      .harness-matrix td:first-child {
+        width: 92px;
+      }
+      .harness-matrix td {
+        min-width: 0;
+        overflow: hidden;
+      }
+      .harness-matrix input {
+        width: 100%;
+      }
+      .harness-matrix .file-add {
+        padding: 0;
+      }
+      /* ハーネス専用。本体ではパネル内をスクロールさせる指定を、一覧全体を
+         1枚に収めるためここでのみ解除する。項目自体のスタイルには触れない */
+      .harness-wrap .review-panel {
+        max-height: none !important;
+        overflow-y: visible !important;
+      }
+      .harness-wrap .diagnostics {
+        max-height: none !important;
+        overflow-y: visible !important;
+        margin-top: 16px;
+        padding-right: 0;
+        padding-left: 0;
+      }
+      @media (max-width: 760px) {
+        .harness-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/harness.tsx"></script>
+  </body>
+</html>

@@ -56,6 +56,28 @@ padding と gap はトークン化していない。置き方は次の規約で�
 - 基本の段は 4px、8px、16px。詰める場合は 2px、6px、余裕を持たせる場合は 12px、14px を使う。これ以外の値を新しく足さない。
 - 同種の部品では同じ組み合わせを使う（ボタンは `6px 14px`、パネル内の項目は `4px 8px`、パネル自体は `8px 16px` を基準にする）。
 
+### モーション
+
+時間とイージングだけをトークン化し、テーマでは変えないため定義は `:root`（ライト）だけに置く。新しい時間・イージングの値を足すときはここへ先に足し、`var(--…)` で参照する。色の変化（`background-color`、`color`、`border-color`）の遷移は常時付けてよい。空間移動（`scale`、`translate`）と透明度の遷移は `@media (prefers-reduced-motion: no-preference)` の中でのみ付け、動きを減らす設定では色の変化だけを残す。グローバルな `animation-duration: 0.01ms` のような一律の打ち消しは使わない。根拠は `modern-web-guidance retrieve motion` / `natural-interactions` / `animate-element-entry-exit`（`WEB` ではなく mise 固定の `modern-web-guidance` コマンドで確認する）。
+
+| 変数 | 値 | 用途 |
+|---|---|---|
+| `--duration-fast` | 120ms | ボタンのホバー・押下、入力欄の枠など短い遷移 |
+| `--duration-base` | 200ms | 一覧項目の選択遷移、要素の出現 |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 減速するイージング。遷移はすべてこれで統一する |
+
+要素の出現は `@starting-style` で開始状態（透明・わずかに下）を定義し、`no-preference` の中でのみ遷移させる。キーボードフォーカスは常時 `:focus-visible` の輪（`2px solid var(--accent)`、offset `2px`）で示す。
+
+## 境界設計（面コントラスト優先）
+
+ペイン・パネル・診断面の境界は罫で引かず、面の色差で分ける。色トークンの値は変えず、既存の `--bg` / `--surface` / `--preview-bg` / `--active-line` / `--selected-bg` の組み合わせだけで分離する（Issue #86 で適用）。
+
+- 外した罫: アプリヘッダーの下罫、ファイルツリーの右罫とファイル追加欄の上罫、エディタペインの右罫、レビューパネルの上・右罫、コメント追加フォームの上罫、診断パネルの上罫、狭い画面の帯の下罫。
+- 面の割り当て: ヘッダーとエディタ・診断は `--surface`、ファイルツリーとレビューパネルは `--bg`、プレビューは `--preview-bg`。レビューパネルだけはエディタ（`--surface`）と接するため `--bg` に寄せ、罫なしで面が切り替わるようにした。副ボタンはヘッダー（`--surface`）とずらすため面を `--bg` にする。
+- 残す境界: 状態を示す意味のある線（一覧項目の左罫、孤児の破線、引用ブロックの左罫、診断項目の左罫）、入力欄の識別に要る枠、ボタンの枠、孤児バッジの枠、フォーカスの輪。
+
+新しいペインやパネルを足すときは、罫を足す前に隣接する面と色が切り替わるかを確認し、切り替わらない場合だけ最小限の境界を足す。
+
 ## 部品カタログ
 
 新しい画面で部品が要るときは、まずこの表のクラスで組む。表に無い見た目が要るときは、この文書へ先に足してから使う。
@@ -65,9 +87,11 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 主ボタン | `.button` | アクセント塗り＋`--on-accent` の文字。リンクでもボタンでも同じ見た目にする。無効化は `aria-disabled="true"` |
 | 副ボタン | `.button.theme-toggle` | 面色＋既定の罫＋本文色。主ボタンと並ぶ場合に使う |
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
-| パネル | `.review-panel`、`.diagnostics` | 面色＋上の罫＋`8px 16px` の余白。見出しは `--font-small` で `--muted` |
+| パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（レビューは `--bg`、診断は `--surface`）。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
+| 状態の静的再現 | `.state-hover`、`.state-active`、`.state-focus`、`.state-disabled` | 通常／ホバー／押下／フォーカス／無効を静止画でも再現するクラス。実セレクタ（`:hover`、`:active`、`:focus-visible`、`aria-disabled`）と同じ見た目を共有する |
+| モーション確認枠 | `.motion-demo`、`.motion-demo-box` | ハーネス専用。色変化は常時、移動・透明度は `no-preference` のみ（上記モーション節） |
 
 ## 状態色
 
@@ -105,3 +129,9 @@ padding と gap はトークン化していない。置き方は次の規約で�
 - バンドルサイズは問題にならない。npm で確認した `lucide-solid` 1.93.0 はアイコンごとに ESM ファイルが分かれており、移行対象の X／ChevronDown／ChevronRight／Save／Plus は各 1.4〜2.2 KB（未圧縮）で、バンドラの tree-shaking で使う分だけが入る。repo 側にもバンドルサイズの上限は無い（`web/scripts/check-bundle.mjs` は未解決 import のスタブ検査だけで、サイズは見ていない。Cloudflare の設定にもサイズ上限の記述は無い）。
 - 互換が問題である。`lucide-solid` 1.93.0 の peerDependencies は `solid-js ^1.4.7` で、この repo が固定している `solid-js` 2.0.5 は範囲外である。範囲外のまま入れると未充足 peer になり、Solid 2 向けのビルド経路（`@solidjs/vite-plugin` 3.0.1）で同梱の source 形式が通るかも未検証になる。
 - したがって、グリフの置き換えとテキストだけの操作ボタンへのアイコン併記は、`lucide-solid` が Solid 2 へ対応した版を出すか、Solid 2 での動作を検証できる環境が整ってから行う。それまでは文字グリフのままにする。
+
+## ハーネス（軽量デザインカタログ）
+
+`web/harness.html` と `web/src/harness.tsx` が、トークン一覧・全部品・状態マトリクス・モーション確認枠を1ページにまとめた撮影用カタログです。外部ライブラリ（Storybook 等）は入れません。部品は実物（`ReviewPanel`、`FileTree`、`DiagnosticsPanel`）をそのまま描画し、状態は上記の静的再現クラスで実セレクタと共有します。テーマは画面上の切り替えボタンか URL の `?theme=light|dark|navy` で切り替えます。
+
+起動は `web/` で開発サーバーをポート5199で起こし（例: `pnpm exec vp dev --port 5199 --host 127.0.0.1`）、`http://127.0.0.1:5199/harness.html?theme=light` を開きます。3テーマ分の撮影は `web/` で `node capture-harness.mjs <prefix> light,dark,navy` を実行し、結果は `~/eliss-shots/<prefix>-<theme>.png` に出ます（2倍解像度は `capture-harness-2x.mjs` で `<prefix>-<theme>-2x.png`）。撮影前に要素の重なりと表示崩れを目視確認し、結果を PR へ添付します。
