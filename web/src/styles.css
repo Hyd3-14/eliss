@@ -23,6 +23,10 @@
   --font-editor: 13px;
   --font-title: 15px;
   --radius: 2px;
+  /* モーションはテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ダークテーマは CSS 変数の差し替えだけで切り替える単一の点。
@@ -97,7 +101,6 @@ body {
   height: 48px;
   padding: 0 16px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 
 .app-title {
@@ -136,23 +139,77 @@ body {
   color: var(--on-accent);
   font-size: var(--font-small);
   text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
 }
 
-/* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする */
+.button:hover,
+.button.state-hover {
+  filter: brightness(1.12);
+}
+
+.button:active,
+.button.state-active {
+  filter: brightness(0.9);
+}
+
+/* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする。
+   面はヘッダーの --surface とずらして --bg にし、境界は罫ではなく面色差で分ける */
 .theme-toggle {
-  background: var(--surface);
+  background: var(--bg);
   border-color: var(--border);
   color: var(--text);
 }
 
-.theme-toggle:hover {
+.theme-toggle:hover,
+.theme-toggle.state-hover {
   border-color: var(--accent);
   color: var(--accent);
+  filter: none;
 }
 
-.button[aria-disabled="true"] {
+.theme-toggle:active,
+.theme-toggle.state-active {
+  background: var(--active-line);
+  filter: none;
+}
+
+.button[aria-disabled="true"],
+.button.state-disabled,
+.button:disabled {
   opacity: 0.4;
   pointer-events: none;
+}
+
+/* キーボードフォーカスは常に輪で示す（MWG natural-interactions）。
+   all: unset を使う一覧の見出しボタンも :focus-visible で輪を戻す */
+:where(a, button, input, textarea, [tabindex]):focus-visible,
+.state-focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 押下の縮小など空間移動を伴うモーションは、動きを減らす設定では行わない（MWG motion） */
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .file-add button {
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      filter var(--duration-fast) var(--ease-out),
+      scale var(--duration-fast) var(--ease-out);
+  }
+
+  .button:active,
+  .button.state-active,
+  .file-add button:active,
+  .file-add button.state-active {
+    scale: 0.97;
+  }
 }
 
 .panes {
@@ -162,12 +219,12 @@ body {
   min-height: 0;
 }
 
+/* ペイン同士の境界は罫を引かず、面色の差（--bg / --surface / --preview-bg）で分ける */
 .file-tree {
   display: flex;
   flex-direction: column;
   min-width: 0;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
   background: var(--bg);
   font-size: var(--font-body);
 }
@@ -182,6 +239,7 @@ body {
   display: flex;
   align-items: center;
   border-left: 3px solid transparent;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .file-tree li.active {
@@ -189,8 +247,14 @@ body {
   background: var(--surface);
 }
 
-.file-tree li:hover {
+.file-tree li:hover,
+.file-tree li.state-hover {
   background: var(--surface);
+}
+
+.file-tree li:active,
+.file-tree li.state-active {
+  background: var(--active-line);
 }
 
 .file-tree button {
@@ -220,7 +284,8 @@ body {
   color: var(--muted);
 }
 
-.file-tree .file-delete:hover {
+.file-tree .file-delete:hover,
+.file-tree .file-delete.state-hover {
   color: var(--accent);
 }
 
@@ -228,9 +293,9 @@ body {
   display: flex;
   gap: 4px;
   padding: 6px 8px;
-  border-top: 1px solid var(--border);
 }
 
+/* 入力欄の識別に要る枠だけは残す（面コントラスト優先でも入力境界は例外） */
 .file-add input {
   flex: 1;
   min-width: 0;
@@ -239,13 +304,45 @@ body {
   border-radius: var(--radius);
   background: var(--surface);
   font: inherit;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.file-add input:hover,
+.file-add input.state-hover {
+  border-color: var(--accent);
+}
+
+.file-add input:active,
+.file-add input.state-active {
+  border-color: var(--accent);
+}
+
+.file-add input:focus,
+.file-add input.state-focus {
+  border-color: var(--accent);
 }
 
 .file-add button {
   padding: 4px 8px;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
+  background: var(--surface);
   color: var(--accent);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.file-add button:hover,
+.file-add button.state-hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.file-add button:active,
+.file-add button.state-active {
+  background: var(--active-line);
 }
 
 .file-error {
@@ -311,8 +408,6 @@ body {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
   }
 
   .file-tree ul {
@@ -327,7 +422,6 @@ body {
 
   .editor-pane {
     border-right: 0;
-    border-bottom: 1px solid var(--border);
   }
 }
 
@@ -342,7 +436,6 @@ body {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -361,12 +454,11 @@ body {
   background: var(--review-bg-selected);
 }
 
+/* エディタ（--surface）と地（--bg）の面色差で分け、罫は引かない */
 .review-panel {
   max-height: 296px;
   overflow-y: auto;
-  border-top: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--bg);
   padding: 8px 16px 12px;
   font-size: var(--font-body);
 }
@@ -395,6 +487,26 @@ body {
   border-left: 3px solid var(--border);
   margin-bottom: 6px;
   padding: 4px 8px;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+/* 項目の出現は淡色とわずかな下からの入りで示す。空間移動は動きを減らす設定では行わない */
+@media (prefers-reduced-motion: no-preference) {
+  .review-item,
+  .diagnostics li {
+    transition:
+      background-color var(--duration-base) var(--ease-out),
+      opacity var(--duration-base) var(--ease-out),
+      translate var(--duration-base) var(--ease-out);
+  }
+
+  @starting-style {
+    .review-item,
+    .diagnostics li {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
 }
 
 .review-item.status-open {
@@ -496,7 +608,6 @@ body {
   gap: 6px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
 }
 
 .review-add label {
@@ -512,6 +623,17 @@ body {
   background: var(--surface);
   font: inherit;
   resize: vertical;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.review-add textarea:hover,
+.review-add textarea.state-hover {
+  border-color: var(--accent);
+}
+
+.review-add textarea:focus,
+.review-add textarea.state-focus {
+  border-color: var(--accent);
 }
 
 .review-add .button {
@@ -563,7 +685,6 @@ body {
 .diagnostics {
   max-height: 180px;
   overflow-y: auto;
-  border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 8px 16px;
   font-size: var(--font-body);
@@ -603,10 +724,46 @@ body {
 }
 
 .review-item-head:hover,
-.diagnostics li button:hover {
+.review-item-head.state-hover,
+.diagnostics li button:hover,
+.diagnostics li button.state-hover {
   text-decoration: underline;
 }
 
 .diagnostics .diag-pos {
   font-weight: 700;
+}
+
+/* ハーネスのモーション確認枠専用。色の変化は常時、移動と透明度は動きを許す環境だけ */
+.motion-demo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.motion-demo-box {
+  width: 72px;
+  height: 40px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.motion-demo-box.is-playing {
+  background: var(--selected-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-demo-box {
+    transition:
+      background-color var(--duration-base) var(--ease-out),
+      opacity var(--duration-base) var(--ease-out),
+      translate var(--duration-base) var(--ease-out);
+  }
+
+  .motion-demo-box.is-playing {
+    opacity: 0.55;
+    translate: 32px 0;
+  }
 }
