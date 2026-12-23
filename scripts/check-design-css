@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""web/src/styles.css のデザイン基準を検査する。
+
+- テーマ定義ブロック（:root / [data-theme=...]）の外での色リテラルの直書き
+- ハイパーリンク以外への cursor: pointer
+- 主要トークンペアのコントラスト比（WCAG の相対輝度、AA の 4.5 以上）
+
+基準の記録は DESIGN.md と docs/design-system.md を参照する。
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_TARGET = REPO_ROOT / "web" / "src" / "styles.css"
+
+# 本文として読む組み合わせだけを対象にする。--border（装飾の罫線）や
+# rgba のハイライト（背景色との合成で見え方が決まる）は対象外とする。
+CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
+    ("--text", "--bg", 7.0),
+    ("--text", "--surface", 7.0),
+    ("--text", "--preview-bg", 7.0),
+    ("--text", "--error-bg", 7.0),
+    ("--text", "--active-line", 7.0),
+    ("--muted", "--bg", 4.5),
+    ("--muted", "--surface", 4.5),
+    ("--muted", "--active-line", 4.5),
+    ("--accent", "--bg", 4.5),
+    ("--accent", "--surface", 4.5),
+    ("--accent", "--error-bg", 4.5),
+    ("--on-accent", "--accent", 4.5),
+    ("--text", "--selected-bg", 4.5),
+)
+REQUIRED_THEMES = ("light", "dark", "navy")
+
+_COLOR_FUNCTION = re.compile(
+    r"\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\s*\(", re.IGNORECASE
+)
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+_CURSOR_POINTER = re.compile(r"cursor\s*:\s*pointer\b", re.IGNORECASE)
+# 色としてだけ現れる property に限って名前色を検出する（フォント名等の誤検出を避ける）。
+_NAMED_COLOR = re.compile(
+    r"(?i)\b(?:red|green|blue|white|black|orange|pink|purple|brown|gray|grey|"
+    r"yellow|cyan|magenta|lime|navy|teal|olive|maroon|silver|gold|beige|ivory|"
+    r"coral|salmon|khaki|lavender|violet|indigo|turquoise|crimson|transparent)\b"
+)
+_COLOR_PROPERTIES = (
+    "color",
+    "background",
+    "border",
+    "outline",
+    "box-shadow",
+    "fill",
+    "stroke",
+    "text-decoration-color",
+    "caret-color",
+    "accent-color",
+)
+
+
+def _blank_out(pattern: re.Pattern[str], text: str) -> str:
+    return pattern.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def _sanitize(css: str) -> str:
+    """コメントと文字列リテラルを空白化する（行番号と桁位置を保つ）。
+
+    属性セレクタ内の引用（[data-theme="dark"] 等）はテーマ判定に使うため残す。
+    """
+    css = _blank_out(re.compile(r"/\*.*?\*/", re.DOTALL), css)
+    out: list[str] = []
+    i = 0
+    bracket_depth = 0
+    while i < len(css):
+        char = css[i]
+        if char == "[":
+            bracket_depth += 1
+            out.append(char)
+            i += 1
+        elif char == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+            out.append(char)
+            i += 1
+        elif char in "\"'" and bracket_depth == 0:
+            quote = char
+            j = i + 1
+            while j < len(css) and css[j] != quote:
+                j += 2 if css[j] == "\\" else 1
+            out.append(re.sub(r"[^\n]", " ", css[i : j + 1]))
+            i = j + 1
+        else:
+            out.append(char)
+            i += 1
+    return "".join(out)
+
+
+def _is_theme_selector(selector: str) -> bool:
+    parts = [part.strip() for part in selector.split(",") if part.strip()]
+    if not parts:
+        return False
+    pattern = re.compile(
+        r"^(?::root|html)?(?:\[data-theme=[\"']?\w+[\"']?\])?$"
+    )
+    return all(
+        pattern.match(part) and (":root" in part or "data-theme" in part)
+        for part in parts
+    )
+
+
+def _theme_name(selector: str) -> str:
+    match = re.search(r"\[data-theme=[\"']?(\w+)[\"']?\]", selector)
+    return match.group(1) if match else "light"
+
+
+def _link_only(selector: str) -> bool:
+    """すべてのセレクタが a 要素を基点にしているか（リンクだけがポインターを許す）。"""
+    parts = [part.strip() for part in selector.split(",") if part.strip()]
+    return bool(parts) and all(re.match(r"a(?=[.#:\[\s>+~]|$)", part) for part in parts)
+
+
+def parse_tokens(css: str) -> dict[str, dict[str, str]]:
+    """テーマブロック内のカスタムプロパティを {テーマ名: {変数名: 値}} で返す。"""
+    clean = _sanitize(css)
+    tokens: dict[str, dict[str, str]] = {}
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", clean):
+        if not _is_theme_selector(selector):
+            continue
+        theme = tokens.setdefault(_theme_name(selector), {})
+        for declaration in body.split(";"):
+            name, sep, value = declaration.partition(":")
+            if sep and name.strip().startswith("--"):
+                theme[name.strip()] = value.strip()
+    return tokens
+
+
+def _line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
+
+
+def find_color_literals(css: str) -> list[str]:
+    """テーマブロック外の色リテラルを「行番号: リテラル」形式で返す。"""
+    clean = _sanitize(css)
+    violations: list[str] = []
+    # ブロックの入れ子を追い、テーマブロック内かどうかを宣言ごとに判定する。
+    stack: list[bool] = []  # 各ブロックがテーマブロックかどうか
+    selector_start = 0
+    i = 0
+    while i < len(clean):
+        char = clean[i]
+        if char == "{":
+            stack.append(_is_theme_selector(clean[selector_start:i]))
+            selector_start = i + 1
+        elif char == "}":
+            if stack:
+                stack.pop()
+            selector_start = i + 1
+        elif char == ";":
+            declaration = clean[selector_start:i]
+            in_theme = bool(stack) and stack[-1]
+            if not in_theme:
+                for regex in (_HEX_COLOR, _COLOR_FUNCTION):
+                    for match in regex.finditer(declaration):
+                        line = _line_of(clean, selector_start + match.start())
+                        violations.append(f"{line}行目: {match.group(0)}")
+                prop = declaration.split(":", 1)[0].strip().lower()
+                if any(prop.startswith(p) for p in _COLOR_PROPERTIES):
+                    for match in _NAMED_COLOR.finditer(declaration):
+                        if match.group(0).lower() == "transparent":
+                            continue
+                        line = _line_of(clean, selector_start + match.start())
+                        violations.append(f"{line}行目: {match.group(0)}")
+            selector_start = i + 1
+        i += 1
+    return violations
+
+
+def find_cursor_pointer(css: str) -> list[str]:
+    """リンク以外への cursor: pointer を「行番号: セレクタ」形式で返す。"""
+    clean = _sanitize(css)
+    violations: list[str] = []
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", clean):
+        if ":" not in body:
+            continue
+        for match in _CURSOR_POINTER.finditer(body):
+            if _link_only(selector):
+                continue
+            offset = clean.index(body, clean.index(selector)) + match.start()
+            violations.append(
+                f"{_line_of(clean, offset)}行目: {selector.strip()}"
+            )
+    return violations
+
+
+def parse_rgb(value: str) -> tuple[int, int, int]:
+    """#rgb / #rrggbb / rgb(r, g, b) を RGB に変換する。"""
+    value = value.strip()
+    match = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value)
+    if match:
+        digits = match.group(1)
+        if len(digits) == 3:
+            digits = "".join(digit * 2 for digit in digits)
+        return tuple(int(digits[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+    match = re.fullmatch(
+        r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,[^)]*)?\)", value
+    )
+    if match:
+        return tuple(int(group) for group in match.groups())  # type: ignore[return-value]
+    raise ValueError(f"色として解釈できない値です: {value!r}")
+
+
+def relative_luminance(rgb: tuple[int, int, int]) -> float:
+    def linearize(channel: int) -> float:
+        srgb = channel / 255
+        return srgb / 12.92 if srgb <= 0.03928 else ((srgb + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (linearize(channel) for channel in rgb)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast_ratio(first: str, second: str) -> float:
+    lum1 = relative_luminance(parse_rgb(first))
+    lum2 = relative_luminance(parse_rgb(second))
+    lighter, darker = max(lum1, lum2), min(lum1, lum2)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def find_contrast_violations(css: str) -> list[str]:
+    """主要ペアのコントラスト比が基準未満の組み合わせを返す。"""
+    violations: list[str] = []
+    tokens = parse_tokens(css)
+    for theme in REQUIRED_THEMES:
+        if theme not in tokens:
+            violations.append(f"テーマ {theme} が定義されていない")
+            continue
+        for foreground, background, minimum in CONTRAST_PAIRS:
+            fg_value = tokens[theme].get(foreground)
+            bg_value = tokens[theme].get(background)
+            if fg_value is None or bg_value is None:
+                violations.append(
+                    f"{theme}: {foreground} または {background} が未定義"
+                )
+                continue
+            try:
+                ratio = contrast_ratio(fg_value, bg_value)
+            except ValueError:
+                violations.append(
+                    f"{theme}: {foreground}({fg_value}) / {background}({bg_value})"
+                    " はコントラスト比を計算できない形式"
+                )
+                continue
+            if ratio < minimum:
+                violations.append(
+                    f"{theme}: {foreground} on {background} = {ratio:.2f}"
+                    f"（基準 {minimum} 未満）"
+                )
+    return violations
+
+
+def check(css: str) -> list[str]:
+    violations: list[str] = []
+    violations += [
+        f"テーマブロック外の色リテラル: {item}"
+        for item in find_color_literals(css)
+    ]
+    violations += [
+        f"リンク以外への cursor: pointer: {item}"
+        for item in find_cursor_pointer(css)
+    ]
+    violations += [
+        f"コントラスト比不足: {item}"
+        for item in find_contrast_violations(css)
+    ]
+    return violations
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "target", nargs="?", type=Path, default=DEFAULT_TARGET,
+        help="検査対象の CSS（既定: web/src/styles.css）",
+    )
+    args = parser.parse_args(argv)
+    violations = check(args.target.read_text(encoding="utf-8"))
+    if violations:
+        print("デザイン基準違反:")
+        for violation in violations:
+            print(f"- {violation}")
+        return 1
+    print("デザイン基準OK: 色リテラル・カーソル・コントラスト比")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
