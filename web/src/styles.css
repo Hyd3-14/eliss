@@ -432,11 +432,6 @@ body {
   background: var(--accent);
 }
 
-/* PDF の iframe にポインターを奪われると、ドラッグが止まる */
-.panes:has(.resize-handle.dragging) iframe {
-  pointer-events: none;
-}
-
 /* 左右の入れ替えは DOM を動かさず並び順だけを変え、エディタと PDF を保つ */
 @media (min-width: 761px) {
   .panes.swapped .sidebar-review {
@@ -1022,11 +1017,118 @@ body {
   background: var(--preview-bg);
 }
 
-.preview-pane iframe {
+.pdf-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pdf-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-toolbar .icon-button:hover {
+  background: var(--bg);
+}
+
+.pdf-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pdf-page-count,
+.pdf-zoom {
+  min-width: 40px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pdf-toolbar .icon-button[aria-pressed="true"] {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+/* scrollbar-gutter が無いと、幅合わせの倍率とスクロールバーの有無が互いを変え続ける */
+.pdf-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.pdf-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  min-width: 100%;
+  padding: 16px;
+}
+
+.pdf-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  flex: none;
+  background: var(--surface);
+}
+
+.pdf-page canvas {
   display: block;
   width: 100%;
   height: 100%;
-  border: 0;
+}
+
+/* PDF.js の TextLayer が前提にする指定（pdfjs-dist/web/pdf_viewer.css から写した最小限） */
+.textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+}
+
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+
+.textLayer .markedContent {
+  display: contents;
+}
+
+.textLayer ::selection {
+  background: var(--review-bg);
 }
 
 .preview-empty {

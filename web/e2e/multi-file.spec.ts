@@ -23,10 +23,7 @@ test("サブディレクトリのファイルを相対 import して、コンパ
   await editor.click();
   await page.keyboard.type("#let title = [Chapter One]");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
-  await expect(page.locator('.preview-pane iframe[title="PDFプレビュー"]')).toHaveAttribute(
-    "src",
-    /^blob:/,
-  );
+  await expect(page.locator(".pdf-page")).toContainText("Chapter One");
   await expect(page.locator(".diagnostics li")).toHaveCount(0);
 });
 
@@ -82,17 +79,17 @@ test("v0 の単一ファイルの保存を main.typ へ移し、元の保存を�
 test("単体の章ファイルを対象にしてプレビューでき、再読み込み後も残る（#98）", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
-  const preview = page.locator('.preview-pane iframe[title="PDFプレビュー"]');
+  const preview = page.locator(".pdf-page");
 
   await page.getByLabel("新しいファイルのパス").fill("chapters/one.typ");
   await page.getByRole("button", { name: "追加" }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.type("= Chapter One");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
-  const mainPdf = (await preview.getAttribute("src"))!;
+  await expect(preview).toContainText("はじめに");
 
   await page.getByRole("button", { name: "chapters/one.typ をコンパイル対象にする" }).click();
-  await expect(preview).not.toHaveAttribute("src", mainPdf);
+  await expect(preview).toContainText("Chapter One");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   const select = page.getByRole("combobox", { name: "コンパイル対象" });
   await expect(select).toHaveValue("chapters/one.typ");
