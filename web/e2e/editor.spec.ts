@@ -29,7 +29,7 @@ test("壊れた原稿で診断マーカーとエラー表示が出る", async ({
   await editor.click();
   await page.keyboard.press("Control+a");
   await page.keyboard.type('#include "nope.typ"');
-  await expect(page.locator(STATUS)).toHaveText("エラーがあります");
+  await expect(page.locator(STATUS)).toHaveText(/^エラー \d+件$/);
   await expect(page.locator(".diagnostics li.severity-error").first()).toBeVisible();
   await expect(page.locator(".cm-lint-marker-error").first()).toBeVisible();
 });

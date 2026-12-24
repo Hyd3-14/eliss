@@ -17,8 +17,6 @@ import { MAIN_FILE, normalizePath, type Files } from "./files";
  *   Noto Serif JP / Noto Sans JP の Regular と Bold を取得する
  */
 
-const MAIN_FILE_PATH = `/${MAIN_FILE}`;
-
 const COMPILER_WASM_URL =
   "https://cdn.jsdelivr.net/npm/@myriaddreamin/typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm";
 
@@ -88,7 +86,7 @@ function errorText(error: unknown): string {
 }
 
 /** 失敗しても throw せず、診断として返す（呼び出し側の async memo を壊さないため） */
-export async function compileToPdf(files: Files): Promise<CompileOutcome> {
+export async function compileToPdf(files: Files, entry = MAIN_FILE): Promise<CompileOutcome> {
   let compiler: TypstCompiler;
   try {
     compiler = await getCompiler();
@@ -105,7 +103,7 @@ export async function compileToPdf(files: Files): Promise<CompileOutcome> {
       compiler.addSource(`/${path}`, source);
     }
     const result = await compiler.compile({
-      mainFilePath: MAIN_FILE_PATH,
+      mainFilePath: `/${entry}`,
       format: CompileFormatEnum.pdf,
       diagnostics: "full",
     });

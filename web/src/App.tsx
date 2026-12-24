@@ -4,6 +4,7 @@ import {
   createMemo,
   createSignal,
   flush,
+  For,
   onSettled,
   Show,
 } from "solid-js";
@@ -20,13 +21,16 @@ import {
   type Layout,
 } from "./layout";
 import {
+  engineOf,
   entryFor,
   LEGACY_STORAGE_KEY,
   loadProject,
   MAIN_FILE,
+  mainFileOf,
   saveProject,
   STORAGE_KEY,
   TEX_MAIN_FILE,
+  type Engine,
   type Entry,
   type Files,
 } from "./files";
@@ -43,6 +47,7 @@ import {
   type ResolvedThread,
 } from "./review";
 import { ReviewPanel } from "./review-panel";
+import { CompileStatus, EngineBadge, type CompileState } from "./status";
 import texSampleSource from "./sample.tex?raw";
 import sampleSource from "./sample.typ?raw";
 import { compileTex, type TexProgress } from "./tex";
@@ -133,7 +138,10 @@ export function App() {
   // requested は最新の要求、compileInput は実行中または実行済みの要求
   let requested: CompileInput = { files: initialFiles, entry: initial.entry ?? MAIN_FILE };
   const [compileInput, setCompileInput] = createSignal(requested);
-  const running = new Set<Entry>();
+  const running = new Set<Engine>();
+  // 対象を切り替えたが、同じコンパイラが前の対象を処理している間
+  const [queued, setQueued] = createSignal(false);
+  const engine = () => engineOf(entry())!;
   const [selectedThreadId, setSelectedThreadId] = createSignal<string>();
   const [compiling, setCompiling] = createSignal(true);
   const [progress, setProgress] = createSignal<TexProgress>();
@@ -146,9 +154,15 @@ export function App() {
     if (progress()?.stage === "download") return "パッケージを取得中…";
     return result() || progress() ? "コンパイル中…" : "コンパイラを読み込み中…";
   };
+  const compileState = (): CompileState => {
+    if (compiling()) return queued() ? "waiting" : "running";
+    return result()?.hasError ? "error" : "success";
+  };
   const statusText = () => {
-    if (compiling()) return compileStage();
-    return result()?.hasError ? "エラーがあります" : "コンパイル成功";
+    if (compiling()) return queued() ? "待機中…" : compileStage();
+    if (!result()?.hasError) return "コンパイル成功";
+    const errors = diagnostics().filter((d) => d.severity === "error").length;
+    return errors > 0 ? `エラー ${errors}件` : "エラーがあります";
   };
   const editorJump = useEditorJump();
 
@@ -163,7 +177,9 @@ export function App() {
   // 同じコンパイラが実行中なら待ち、終わったときに最新の要求だけを実行する。
   // 途中の要求で結果を捨てると、書き続けている間プレビューが更新されないため
   const startLatest = () => {
-    if (requested !== compileInput() && !running.has(requested.entry)) setCompileInput(requested);
+    const busy = running.has(engineOf(requested.entry)!);
+    setQueued(busy && requested.entry !== compileInput().entry);
+    if (requested !== compileInput() && !busy) setCompileInput(requested);
   };
 
   // 入力を debounce して localStorage 保存と再コンパイルへ流す
@@ -219,27 +235,38 @@ export function App() {
   const outcome = createDeferred(
     async (): Promise<{ input: CompileInput; result: CompileOutcome }> => {
       const input = compileInput();
-      running.add(input.entry);
+      const target = engineOf(input.entry)!;
+      running.add(target);
       try {
         const result =
-          input.entry === TEX_MAIN_FILE
+          target === "tex"
             ? await compileTex(input.files, {
                 entry: input.entry,
                 onProgress: (next) => {
-                  if (requested.entry === TEX_MAIN_FILE) setProgress(next);
+                  if (requested.entry === input.entry) setProgress(next);
                 },
               })
-            : await compileToPdf(input.files);
+            : await compileToPdf(input.files, input.entry);
         return { input, result };
       } finally {
-        running.delete(input.entry);
-        // 実行中に原稿の種類が変わった結果は下の effect に届かないため、ここで次を始める
+        running.delete(target);
+        // 実行中に対象のエンジンが変わった結果は下の effect に届かないため、ここで次を始める
         if (compileInput() !== input) startLatest();
       }
     },
   );
 
   const paths = createMemo(() => Object.keys(files()));
+  const targets = createMemo(() => {
+    const rank = (path: string) => [MAIN_FILE, TEX_MAIN_FILE].indexOf(path) >>> 0;
+    const all = paths().filter((path) => engineOf(path));
+    if (!all.includes(TEX_MAIN_FILE)) all.push(TEX_MAIN_FILE);
+    return all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  });
+  const pdfName = () =>
+    entry()
+      .replace(/^.*\//, "")
+      .replace(/\.[^.]*$/, ".pdf");
   const activeDiagnostics = createMemo(() => diagnostics().filter((d) => d.path === active()));
 
   // .review/threads/*.json をプロジェクトファイルとして読み、現在の本文で解決し直す。
@@ -318,26 +345,32 @@ export function App() {
     flush();
     openFile(path);
   };
-  const switchEntry = (next: Entry) => {
-    if (Object.hasOwn(files(), next)) openFile(next);
-    else addFile(next, texSampleSource);
+  // 対象は、開いているファイルとは別に選べる。main.tex だけは無ければサンプルから作る
+  const selectEntry = (next: Entry) => {
+    if (!Object.hasOwn(files(), next)) addFile(next, texSampleSource);
+    setEntry(next);
+  };
+  /** 消えた対象の代わり。同じエンジンの main が無ければ main.typ */
+  const fallbackEntry = (gone: Entry, rest: Files) => {
+    const main = mainFileOf(engineOf(gone)!);
+    return Object.hasOwn(rest, main) ? main : MAIN_FILE;
   };
   const deleteFile = (path: string) => {
     if (path === MAIN_FILE || !confirm(`${path} を削除しますか？`)) return;
-    setFiles((prev) => {
-      const { [path]: _removed, ...rest } = prev;
-      return rest;
-    });
-    const nextEntry = path === TEX_MAIN_FILE ? MAIN_FILE : entry();
+    const { [path]: _removed, ...rest } = files();
+    setFiles(rest);
+    const nextEntry = path === entry() ? fallbackEntry(path, rest) : entry();
     setEntry(nextEntry);
     if (active() === path) setActive(nextEntry);
   };
   const renamePath = (from: string, to: string) => {
     const wasActive = active() === from;
+    const wasEntry = entry() === from;
     setFiles((prev) => renameFile(prev, from, to));
     if (wasActive) setActive(to);
     flush();
-    if (wasActive) setEntry(entryFor(to, files(), entry()));
+    if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
+    else if (wasActive) setEntry(entryFor(to, files(), entry()));
   };
   const selectDiagnostic = (d: Diagnostic) => {
     if (d.path !== active()) {
@@ -379,29 +412,29 @@ export function App() {
   return (
     <div class="app">
       <header class="app-header">
-        <div class="app-title">
-          Eliss{" "}
+        <div class="app-title">Eliss</div>
+        <div class="compile-target">
+          <EngineBadge engine={engine()} />
           <select
             class="entry-select"
-            aria-label="原稿の種類"
-            value={entry()}
-            onChange={(event) => switchEntry(event.currentTarget.value as Entry)}
+            aria-label="コンパイル対象"
+            title="コンパイル対象"
+            onChange={(event) => selectEntry(event.currentTarget.value)}
           >
-            <option value={MAIN_FILE}>Typst エディタ</option>
-            <option value={TEX_MAIN_FILE}>LaTeX エディタ</option>
+            <For each={targets()}>
+              {(path) => (
+                <option value={path} selected={path === entry()}>
+                  {paths().includes(path) ? path : `${path}（新規作成）`}
+                </option>
+              )}
+            </For>
           </select>
+          <CompileStatus
+            state={compileState()}
+            text={statusText()}
+            detail={progress() && progressDetail(progress()!)}
+          />
         </div>
-        <div class={`status${result()?.hasError ? " status-error" : ""}`} role="status">
-          {statusText()}
-        </div>
-        {/* 数十件続く取得の通知を読み上げさせないよう、role="status" の外に置く */}
-        <Show when={progress()}>
-          {(current) => (
-            <div class="status-detail" aria-hidden="true">
-              {progressDetail(current())}
-            </div>
-          )}
-        </Show>
         <div class="header-actions">
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
@@ -416,7 +449,7 @@ export function App() {
           <a
             class="button"
             href={pdfUrl()}
-            download="main.pdf"
+            download={pdfName()}
             aria-disabled={pdfUrl() === undefined}
           >
             <Icon name="download" />
@@ -454,6 +487,8 @@ export function App() {
           <FileTree
             paths={paths()}
             active={active()}
+            entry={entry()}
+            onSetEntry={selectEntry}
             onSelect={openFile}
             onAdd={addFile}
             onRename={renamePath}
