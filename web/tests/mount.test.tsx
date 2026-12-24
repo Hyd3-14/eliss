@@ -71,7 +71,7 @@ describe("App のマウント", () => {
         expect(host.querySelector(".status")?.textContent).toContain("コンパイル成功");
       });
       const title = host.querySelector(".app-title");
-      expect(title?.textContent).toContain("Typst エディタ");
+      expect(title?.textContent).toContain("Eliss");
       expect(host.querySelector(".editor-pane")).not.toBeNull();
       expect(host.querySelector(".preview-pane")).not.toBeNull();
       expect(host.querySelector("a.button")?.textContent).toContain("PDFを保存");

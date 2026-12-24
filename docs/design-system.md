@@ -92,7 +92,10 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（レビューは `--bg`、診断は `--surface`）。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
-| 選択欄 | `.entry-select` | 原稿の種類の切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
+| 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
+| エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。面 `--active-line`＋太字 |
+| コンパイル状態 | `.status` の `.status-waiting`・`-running`・`-success`・`-error` | アイコン＋短い文言。実行中はアイコンを回転（`no-preference` のみ）、エラーは面 `--error-bg`＋`--accent` |
+| 対象の印 | `.file-tree .entry-mark` | コンパイル対象の行に `target` アイコン（`--accent`）を常時表示 |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |

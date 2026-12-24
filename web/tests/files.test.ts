@@ -63,6 +63,8 @@ describe("entryFor", () => {
     expect(entryFor("sections/a.tex", files, "main.typ")).toBe("main.tex");
     expect(entryFor("chapters/a.typ", files, "main.tex")).toBe("main.typ");
     expect(entryFor("refs.bib", files, "main.tex")).toBe("main.tex");
+    // 同じエンジンのファイルを開いても、選んだ対象は変えない
+    expect(entryFor("main.typ", files, "chapters/a.typ")).toBe("chapters/a.typ");
     expect(entryFor("sections/a.tex", { "main.typ": "" }, "main.typ")).toBe("main.typ");
   });
 });

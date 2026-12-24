@@ -99,7 +99,7 @@ describe("LaTeX 原稿の編集", () => {
       diagnostics: [{ severity: "error", path: "main.tex", line: 3, column: 1, message: "未定義" }],
       hasError: true,
     });
-    await vi.waitFor(() => expect(status()).toBe("エラーがあります"));
+    await vi.waitFor(() => expect(status()).toBe("エラー 1件"));
     expect(preview()).not.toBeNull();
     expect(host.querySelector(".diagnostics li")?.textContent).toContain("main.tex 3行 1列");
     expect(host.querySelector(".status-detail")).toBeNull();

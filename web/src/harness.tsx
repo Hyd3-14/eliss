@@ -4,6 +4,7 @@ import "./styles.css";
 import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
+import { CompileStatus, EngineBadge } from "./status";
 import { LayoutSwitch, ResizeHandle, SidebarToggle, type ViewMode } from "./layout";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
@@ -226,11 +227,18 @@ function Catalog() {
             無効な副ボタン
           </button>
           <select class="entry-select" aria-label="選択欄">
-            <option>Typst エディタ</option>
-            <option>LaTeX エディタ</option>
+            <option>main.typ</option>
+            <option>chapters/intro.typ</option>
           </select>
-          <span class="status">コンパイル中…</span>
-          <span class="status-detail">2回目 3ページ</span>
+        </div>
+        <div class="harness-row" role="group" aria-label="エンジンと状態">
+          <EngineBadge engine="typst" />
+          <EngineBadge engine="tex" />
+          <CompileStatus state="waiting" text="待機中…" />
+          <CompileStatus state="running" text="パッケージを取得中…" detail="jlreq.tar.xz" />
+          <CompileStatus state="running" text="コンパイル中…" detail="2回目 3ページ" />
+          <CompileStatus state="success" text="コンパイル成功" />
+          <CompileStatus state="error" text="エラー 2件" />
         </div>
         <div class="harness-row">
           <span class="review-badge">未対応</span>
@@ -482,6 +490,8 @@ function Catalog() {
           <FileTree
             paths={["main.typ", "chapters/intro.typ", "chapters/methods.typ", "references.typ"]}
             active="main.typ"
+            entry="chapters/intro.typ"
+            onSetEntry={() => {}}
             onSelect={() => {}}
             onAdd={() => {}}
             onDelete={() => {}}

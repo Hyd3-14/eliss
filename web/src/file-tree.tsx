@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, flush, For, Show } from "solid-
 import { Icon } from "./icons";
 import {
   buildTree,
+  engineOf,
   MAIN_FILE,
   normalizePath,
   TEX_MAIN_FILE,
@@ -18,6 +19,9 @@ import {
 export function FileTree(props: {
   paths: string[];
   active: string;
+  /** コンパイル対象のファイル */
+  entry: string;
+  onSetEntry: (path: string) => void;
   onSelect: (path: string) => void;
   onAdd: (path: string) => void;
   onDelete: (path: string) => void;
@@ -182,6 +186,27 @@ export function FileTree(props: {
                 >
                   {node.name}
                 </button>
+                <Show when={node.path === props.entry}>
+                  <span
+                    class="entry-mark"
+                    role="img"
+                    aria-label="コンパイル対象"
+                    title="コンパイル対象"
+                  >
+                    <Icon name="target" />
+                  </span>
+                </Show>
+                <Show when={node.path !== props.entry && engineOf(node.path)}>
+                  <button
+                    type="button"
+                    class="file-action file-entry-button"
+                    aria-label={`${node.path} をコンパイル対象にする`}
+                    title="コンパイル対象にする"
+                    onClick={() => props.onSetEntry(node.path)}
+                  >
+                    <Icon name="play" />
+                  </button>
+                </Show>
                 <Show when={canRename(node.path)}>
                   <button
                     type="button"

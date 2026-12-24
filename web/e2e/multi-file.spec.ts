@@ -11,7 +11,7 @@ test("サブディレクトリのファイルを相対 import して、コンパ
   await editor.click();
   await page.keyboard.press("Control+a");
   await page.keyboard.type('#import "chapters/one.typ": title\n#title');
-  await expect(page.locator(STATUS)).toHaveText("エラーがあります");
+  await expect(page.locator(STATUS)).toHaveText(/^エラー \d+件$/);
 
   // ファイルを足して定義を書くと、同じ main.typ のまま成功に変わる
   await page.getByLabel("新しいファイルのパス").fill("chapters/one.typ");
@@ -77,4 +77,34 @@ test("v0 の単一ファイルの保存を main.typ へ移し、元の保存を�
   expect(await page.evaluate(() => localStorage.getItem("eliss-web:main.typ"))).toContain(
     "Migrated draft",
   );
+});
+
+test("単体の章ファイルを対象にしてプレビューでき、再読み込み後も残る（#98）", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  const preview = page.locator('.preview-pane iframe[title="PDFプレビュー"]');
+
+  await page.getByLabel("新しいファイルのパス").fill("chapters/one.typ");
+  await page.getByRole("button", { name: "追加" }).click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("= Chapter One");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  const mainPdf = (await preview.getAttribute("src"))!;
+
+  await page.getByRole("button", { name: "chapters/one.typ をコンパイル対象にする" }).click();
+  await expect(preview).not.toHaveAttribute("src", mainPdf);
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  const select = page.getByRole("combobox", { name: "コンパイル対象" });
+  await expect(select).toHaveValue("chapters/one.typ");
+  await expect(page.getByRole("link", { name: "PDFを保存" })).toHaveAttribute(
+    "download",
+    "one.pdf",
+  );
+
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("eliss-web:project")))
+    .toContain('"entry":"chapters/one.typ"');
+  await page.reload();
+  await expect(select).toHaveValue("chapters/one.typ");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 });

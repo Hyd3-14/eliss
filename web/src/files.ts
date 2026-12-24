@@ -9,8 +9,21 @@
 export const MAIN_FILE = "main.typ";
 export const TEX_MAIN_FILE = "main.tex";
 
-/** コンパイルで最初に読むファイル。どちらのコンパイラを使うかもこれで決まる */
-export type Entry = typeof MAIN_FILE | typeof TEX_MAIN_FILE;
+/** コンパイルで最初に読むファイル（.typ か .tex）。どちらのコンパイラを使うかも拡張子で決まる */
+export type Entry = string;
+
+export type Engine = "typst" | "tex";
+
+/** コンパイル対象にできないファイルでは undefined */
+export function engineOf(path: string): Engine | undefined {
+  if (path.endsWith(".typ")) return "typst";
+  if (path.endsWith(".tex")) return "tex";
+  return undefined;
+}
+
+export function mainFileOf(engine: Engine): string {
+  return engine === "tex" ? TEX_MAIN_FILE : MAIN_FILE;
+}
 
 /** パス → ソース文字列。原稿の状態はこの1つの値に集める */
 export type Files = Record<string, string>;
@@ -23,11 +36,15 @@ export interface Project {
   entry?: Entry;
 }
 
-/** path を開いたときのエントリ。どちらの原稿か決められないファイルでは current のまま */
+/**
+ * path を開いたときのエントリ。同じエンジンのファイルを開くだけなら選んだ対象を保ち、
+ * 別のエンジンのファイルを開いたら、そのエンジンの main に切り替える。
+ */
 export function entryFor(path: string, files: Files, current: Entry): Entry {
-  if (path.endsWith(".typ")) return MAIN_FILE;
-  if (path.endsWith(".tex") && Object.hasOwn(files, TEX_MAIN_FILE)) return TEX_MAIN_FILE;
-  return current;
+  const engine = engineOf(path);
+  if (!engine || engine === engineOf(current)) return current;
+  const main = mainFileOf(engine);
+  return Object.hasOwn(files, main) ? main : current;
 }
 
 export const STORAGE_KEY = "eliss-web:project";
@@ -126,8 +143,10 @@ export function loadProject(storage: Storage, defaultMain: string): Project {
       const parsed: unknown = JSON.parse(raw);
       if (isProject(parsed)) {
         const active = Object.hasOwn(parsed.files, parsed.active) ? parsed.active : MAIN_FILE;
-        const isTex = parsed.entry === TEX_MAIN_FILE && Object.hasOwn(parsed.files, TEX_MAIN_FILE);
-        return { files: parsed.files, active, entry: isTex ? TEX_MAIN_FILE : undefined };
+        const { entry } = parsed;
+        const valid =
+          typeof entry === "string" && engineOf(entry) && Object.hasOwn(parsed.files, entry);
+        return { files: parsed.files, active, entry: valid ? entry : undefined };
       }
     } catch {
       // 壊れた保存は下の移行・既定へ落とす

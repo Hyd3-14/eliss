@@ -189,7 +189,7 @@ test("階層表示でもファイルの切り替えと削除が動く", async ({
 test("診断を選ぶと対象ファイルへ切り替わる", async ({ page }) => {
   await seedProject(page, "= Intro\n#nope()");
   await page.goto("/");
-  await expect(page.locator(STATUS)).toHaveText("エラーがあります");
+  await expect(page.locator(STATUS)).toHaveText(/^エラー \d+件$/);
 
   const diagnostic = page
     .locator(".diagnostics li")
