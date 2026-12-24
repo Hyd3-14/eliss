@@ -1,11 +1,19 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, For, Show } from "solid-js";
 import { Icon } from "./icons";
-import { buildTree, MAIN_FILE, normalizePath, validateNewPath, type TreeNode } from "./files";
+import {
+  buildTree,
+  MAIN_FILE,
+  normalizePath,
+  TEX_MAIN_FILE,
+  validateNewPath,
+  type TreeNode,
+} from "./files";
 
 /**
  * 原稿のファイル一覧。パスから導くフォルダ階層で並べ、フォルダは開閉できる。
  * 保存形式はパス→内容のままで、フォルダは表示上の派生にすぎない。
- * main.typ は保存形式の前提なので削除させない。
+ * main.typ は保存形式の前提なので削除させない。main.typ と main.tex は
+ * コンパイルのエントリなので名前を変えさせない。
  */
 export function FileTree(props: {
   paths: string[];
@@ -13,15 +21,22 @@ export function FileTree(props: {
   onSelect: (path: string) => void;
   onAdd: (path: string) => void;
   onDelete: (path: string) => void;
+  onRename: (from: string, to: string) => void;
 }) {
   const [error, setError] = createSignal<string>();
   // 閉じたフォルダのパス。既定は空で、全フォルダを開いた状態にする
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   // 追加先のフォルダパス（"" はルート）
   const [target, setTarget] = createSignal<string>("");
+  // 名前を変更中のファイルパス
+  const [renaming, setRenaming] = createSignal<string>();
+  const [renameError, setRenameError] = createSignal<string>();
   let input: HTMLInputElement | undefined = undefined;
+  let nav: HTMLElement | undefined = undefined;
 
-  const tree = createMemo(() => buildTree(props.paths));
+  // 本文の編集で paths の配列が作り直されても、行（と名前の入力欄）は作り直さない
+  const pathKey = createMemo(() => props.paths.join("\n"));
+  const tree = createMemo(() => buildTree(pathKey().split("\n")));
 
   // 追加先のフォルダが配下ファイルの全削除などで消えたら、ルートへ戻す
   createEffect(
@@ -54,14 +69,7 @@ export function FileTree(props: {
     });
   };
 
-  const selectTarget = (path: string) => {
-    // 選択中のフォルダをもう一度選んだら解除し、追加先をルートへ戻す
-    if (target() === path) {
-      setTarget("");
-      return;
-    }
-    setTarget(path);
-    // 閉じていたら開く。開いていればそのまま閉じない
+  const openFolder = (path: string) => {
     setClosed((prev) => {
       if (!prev.has(path)) return prev;
       const next = new Set(prev);
@@ -70,29 +78,155 @@ export function FileTree(props: {
     });
   };
 
+  const addInto = (path: string) => {
+    setTarget(path);
+    openFolder(path);
+    input?.focus();
+  };
+
+  const focusPath = (path: string) => {
+    for (const button of nav?.querySelectorAll<HTMLElement>("[data-path]") ?? []) {
+      if (button.dataset.path === path) button.focus();
+    }
+  };
+
+  const startRename = (path: string) => {
+    setRenameError(undefined);
+    setRenaming(path);
+    flush();
+    const field = nav?.querySelector<HTMLInputElement>(".file-rename input");
+    if (!field) return;
+    // value 属性で束縛すると、エラー表示の再描画で打った内容が元の名前に戻る
+    field.value = path;
+    field.focus();
+    // 打ち直すのは多くがファイル名なので、拡張子を除いた名前の部分を選んでおく
+    const start = path.lastIndexOf("/") + 1;
+    const dot = path.lastIndexOf(".");
+    field.setSelectionRange(start, dot > start ? dot : path.length);
+  };
+
+  const endRename = (focus?: string) => {
+    setRenaming(undefined);
+    setRenameError(undefined);
+    flush();
+    if (focus !== undefined) focusPath(focus);
+  };
+
+  const submitRename = (event: SubmitEvent, from: string) => {
+    event.preventDefault();
+    const field = (event.currentTarget as HTMLFormElement).querySelector("input");
+    const to = normalizePath(field?.value ?? "");
+    if (to === from) return endRename(from);
+    const problem = validateNewPath(to, props.paths);
+    setRenameError(problem);
+    if (problem) return;
+    // 移動先のフォルダが閉じていると、変更後の行が見えなくなる
+    const segments = to.split("/");
+    for (let i = 1; i < segments.length; i++) openFolder(segments.slice(0, i).join("/"));
+    setRenaming(undefined);
+    props.onRename(from, to);
+    endRename(to);
+  };
+
+  // 上下で行を移り、左右でフォルダを開閉し、F2 で名前を変える
+  const onTreeKeyDown = (event: KeyboardEvent) => {
+    const row = event.target as HTMLElement;
+    const path = row.dataset.path;
+    if (path === undefined) return;
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const rows = [...(nav?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
+      rows[rows.indexOf(row) + (event.key === "ArrowUp" ? -1 : 1)]?.focus();
+    } else if (event.key === "ArrowLeft" && row.classList.contains("folder-name")) {
+      if (!closed().has(path)) toggleFolder(path);
+    } else if (event.key === "ArrowRight" && row.classList.contains("folder-name")) {
+      openFolder(path);
+    } else if (event.key === "F2" && canRename(path) && row.classList.contains("file-name")) {
+      startRename(path);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
+
+  // .review/ はレビュー形式が置き場所を決めているため、画面からは名前を変えない
+  const canRename = (path: string) =>
+    path !== MAIN_FILE && path !== TEX_MAIN_FILE && !path.startsWith(".review/");
+
+  const selectTarget = (path: string) => {
+    // 選択中のフォルダをもう一度選んだら解除し、追加先をルートへ戻す
+    if (target() === path) {
+      setTarget("");
+      return;
+    }
+    setTarget(path);
+    // 閉じていたら開く。開いていればそのまま閉じない
+    openFolder(path);
+  };
+
   const renderNode = (node: TreeNode, depth: number) => {
     const indent = `padding-left: ${depth * 14}px`;
     if (node.kind === "file") {
       return (
         <li class={node.path === props.active ? "active" : undefined} style={indent}>
-          <button
-            type="button"
-            class="file-name"
-            aria-label={node.path}
-            aria-current={node.path === props.active ? "true" : undefined}
-            onClick={() => props.onSelect(node.path)}
+          <Show
+            when={renaming() === node.path}
+            fallback={
+              <>
+                <button
+                  type="button"
+                  class="file-name"
+                  data-path={node.path}
+                  aria-label={node.path}
+                  aria-current={node.path === props.active ? "true" : undefined}
+                  onClick={() => props.onSelect(node.path)}
+                >
+                  {node.name}
+                </button>
+                <Show when={canRename(node.path)}>
+                  <button
+                    type="button"
+                    class="file-action file-rename-button"
+                    aria-label={`${node.path} の名前を変更`}
+                    title="名前を変更（F2）"
+                    onClick={() => startRename(node.path)}
+                  >
+                    <Icon name="pencil" />
+                  </button>
+                </Show>
+                <Show when={node.path !== MAIN_FILE}>
+                  <button
+                    type="button"
+                    class="file-action file-delete"
+                    aria-label={`${node.path} を削除`}
+                    title="削除"
+                    onClick={() => props.onDelete(node.path)}
+                  >
+                    <Icon name="x" />
+                  </button>
+                </Show>
+              </>
+            }
           >
-            {node.name}
-          </button>
-          <Show when={node.path !== MAIN_FILE}>
-            <button
-              type="button"
-              class="file-delete"
-              aria-label={`${node.path} を削除`}
-              onClick={() => props.onDelete(node.path)}
-            >
-              <Icon name="x" />
-            </button>
+            <form class="file-rename" onSubmit={(event) => submitRename(event, node.path)}>
+              <input
+                type="text"
+                aria-label={`${node.path} の新しい名前`}
+                aria-invalid={renameError() ? "true" : undefined}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || event.isComposing) return;
+                  event.preventDefault();
+                  endRename(node.path);
+                }}
+                onBlur={() => {
+                  if (renaming() === node.path) endRename();
+                }}
+              />
+              <Show when={renameError()}>
+                <p class="file-error" role="alert">
+                  {renameError()}
+                </p>
+              </Show>
+            </form>
           </Show>
         </li>
       );
@@ -115,11 +249,23 @@ export function FileTree(props: {
           <button
             type="button"
             class="folder-name"
+            data-path={node.path}
             aria-pressed={target() === node.path ? "true" : "false"}
             onClick={() => selectTarget(node.path)}
           >
             {node.name}
           </button>
+          <Show when={!`${node.path}/`.startsWith(".review/")}>
+            <button
+              type="button"
+              class="file-action folder-add"
+              aria-label={`${node.path} にファイルを追加`}
+              title="ファイルを追加"
+              onClick={() => addInto(node.path)}
+            >
+              <Icon name="file-plus" />
+            </button>
+          </Show>
         </div>
         <Show when={isOpen()}>
           <ul>
@@ -145,8 +291,8 @@ export function FileTree(props: {
   };
 
   return (
-    <nav class="file-tree" aria-label="ファイル">
-      <ul>
+    <nav ref={nav} class="file-tree" aria-label="ファイル">
+      <ul onKeyDown={onTreeKeyDown}>
         <For each={tree()}>{(node) => renderNode(node, 0)}</For>
       </ul>
       <Show when={target()}>{(dest) => <p class="file-add-target">追加先: {dest()}/</p>}</Show>
@@ -156,6 +302,12 @@ export function FileTree(props: {
           type="text"
           placeholder={props.active.endsWith(".tex") ? "chapter.tex" : "chapter.typ"}
           aria-label="新しいファイルのパス"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.isComposing) return;
+            event.currentTarget.value = "";
+            setTarget("");
+            setError(undefined);
+          }}
         />
         <button type="submit">
           <Icon name="file-plus" />

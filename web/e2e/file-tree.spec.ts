@@ -203,3 +203,31 @@ test("診断を選ぶと対象ファイルへ切り替わる", async ({ page }) 
   ).toHaveAttribute("aria-current", "true");
   await expect(page.locator(".cm-content")).toContainText("nope");
 });
+
+test("キーボードで名前を変え、フォルダ行から配下へ追加できる", async ({ page }) => {
+  await seedProject(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  await page.getByRole("button", { name: "chapters/methods.typ", exact: true }).click();
+  await page.getByRole("button", { name: "chapters/methods.typ", exact: true }).press("F2");
+  // 名前の部分が選ばれているので、打てばフォルダと拡張子はそのまま残る
+  await page.keyboard.type("method");
+  await page.keyboard.press("Enter");
+  const renamed = page.getByRole("button", { name: "chapters/method.typ", exact: true });
+  await expect(renamed).toBeFocused();
+  await expect(renamed).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".cm-content")).toContainText("= Methods");
+
+  await renamed.press("F2");
+  await page.keyboard.type("discarded");
+  await page.keyboard.press("Escape");
+  await expect(renamed).toBeFocused();
+
+  await page.getByRole("button", { name: "chapters にファイルを追加" }).click();
+  await page.keyboard.type("conclusion.typ");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "chapters/conclusion.typ", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
+});

@@ -97,6 +97,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
+| ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
 | ペインの境界 | `.resize-handle` | 幅4px の `role="separator"`。普段は `--bg` で目立たせず、ホバー・フォーカス・ドラッグ中だけ `--accent`。カーソルは `col-resize`。ドラッグと左右キー／Home／End で大きさを変える |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
 | 状態の静的再現 | `.state-hover`、`.state-active`、`.state-focus`、`.state-disabled` | 通常／ホバー／押下／フォーカス／無効を静止画でも再現するクラス。実セレクタ（`:hover`、`:active`、`:focus-visible`、`aria-disabled`）と同じ見た目を共有する |
@@ -136,7 +137,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 |---|---|
 | `sun` / `moon` / `moon-star` | テーマ切り替え（現在のテーマ: ライト／ダーク／紺） |
 | `download` | PDFを保存 |
-| `file-plus` | ファイルの追加 |
+| `file-plus` | ファイルの追加、フォルダ行からの追加 |
+| `pencil` | ファイル名の変更 |
 | `x` | ファイルの削除 |
 | `chevron-down` / `chevron-right` | フォルダの開閉 |
 | `message-square-plus` | コメントを付ける |

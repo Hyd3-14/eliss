@@ -91,6 +91,7 @@ describe("デザインシステムの部品（#58）", () => {
           onSelect={() => {}}
           onAdd={() => {}}
           onDelete={() => {}}
+          onRename={() => {}}
         />
       ),
       host,
@@ -119,6 +120,7 @@ describe("デザインシステムの部品（#58）", () => {
           onSelect={() => {}}
           onAdd={() => {}}
           onDelete={() => {}}
+          onRename={() => {}}
         />
       ),
       host,
