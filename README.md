@@ -54,6 +54,12 @@
 
 コメントを repo 内の sidecar（`.review/`）に持つ形式の仕様は [レビュー形式の仕様](docs/review-format.md) に置く。実装は `tools/`、サンプル原稿は `examples/`、テストは `tests/` にある。ブラウザへの接続は未実装である。
 
+コメントをまとめて読むには、`.review/` から Markdown を書き出して GitHub の画面で開く。
+
+```sh
+python3 tools/eliss_review.py --project examples/sample-paper export --out REVIEW.md
+```
+
 ## Baseline
 
 このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は `docs/operations/repo-baseline.md` を基準にし、リポジトリ固有の手順はこの README と `docs/` へ追記する。

@@ -453,6 +453,67 @@ def cmd_dashboard(args):
     return 0
 
 
+STATUS_LABELS = {
+    "open": "🔴 未対応",
+    "resolved": "✅ 解決済み",
+    "orphaned": "⚠️ 孤児（引用文が原稿に見つからない）",
+}
+
+
+def escape_markdown(text):
+    """プレーンテキストを、GitHub で書いたとおりに見える Markdown にする（改行も保つ）。"""
+    lines = []
+    for line in text.strip("\n").splitlines():
+        body = line.lstrip(" \t")
+        indent = "&nbsp;" * len(line[: len(line) - len(body)].expandtabs(4))
+        body = re.sub(r"([\\`*_\[\]<>#|~&$])", r"\\\1", body.rstrip())
+        body = re.sub(r"^([-+=])", r"\\\1", body)
+        body = re.sub(r"^(\d+)([.)])", r"\1\\\2", body)
+        lines.append(indent + body if body else "")
+    for i in range(len(lines) - 1):
+        if lines[i] and lines[i + 1]:
+            lines[i] += "\\"
+    return "\n".join(lines)
+
+
+def render_markdown(threads):
+    counts = {s: sum(1 for t in threads if t["status"] == s) for s in STATUSES}
+    blocks = ["# レビューコメント"]
+    if not threads:
+        blocks.append("コメントはありません。")
+    else:
+        blocks.append(
+            "未対応 {open} 件 / 解決済み {resolved} 件 / 孤児 {orphaned} 件".format(**counts)
+        )
+    target = None
+    for thread in sorted(
+        threads, key=lambda t: (t["target"], t["position"]["start"], t["created_at"], t["id"])
+    ):
+        if thread["target"] != target:
+            target = thread["target"]
+            blocks.append("## " + escape_markdown(target))
+        line = "{}行目".format(thread["position"]["line"])
+        if thread["status"] == "orphaned":
+            line = "以前は" + line
+        blocks.append("### {}（{}）".format(STATUS_LABELS[thread["status"]], line))
+        quote = escape_markdown(thread["anchor"]["exact"])
+        blocks.append("\n".join(("> " + q).rstrip() for q in quote.split("\n")))
+        for comment in thread["comments"]:
+            date = comment["created_at"].replace("T", " ").replace("Z", " UTC")
+            blocks.append("**{}** — {}".format(escape_markdown(comment["author"]), date))
+            blocks.append(escape_markdown(comment["body"]))
+    return "\n\n".join(blocks) + "\n"
+
+
+def cmd_export(args):
+    markdown = render_markdown(load_threads(args.project))
+    if args.out:
+        Path(args.out).write_text(markdown, encoding="utf-8")
+    human = "生成した: {}".format(args.out) if args.out else markdown.rstrip("\n")
+    emit(args, {"out": args.out, "markdown": markdown}, human)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Eliss レビュー CLI（試作 v0）")
     parser.add_argument("--project", default=".", help="プロジェクトのルート（既定はカレントディレクトリ）")
@@ -491,6 +552,10 @@ def build_parser():
 
     p = sub.add_parser("stats", help="プロジェクトの集計を出す")
     p.set_defaults(func=cmd_stats)
+
+    p = sub.add_parser("export", help="レビューを読む用の Markdown に書き出す")
+    p.add_argument("--out", help="出力先（例 REVIEW.md。省くと標準出力）")
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("dashboard", help="複数プロジェクトの静的 HTML を生成する")
     p.add_argument("--out", required=True, help="出力先 HTML ファイル")

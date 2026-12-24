@@ -4,7 +4,9 @@
 実行: python3 -m unittest discover -s tests
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -466,6 +468,72 @@ class TestAuthor(ProjectCase):
         self.with_email("x@example.com")
         with self.assertRaises(SystemExit):
             eliss.resolve_author(self.project, None)
+
+
+class ExportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        (self.project / "main.typ").write_text(PAPER, encoding="utf-8")
+        (self.project / "appendix.typ").write_text("付録の文章。\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            eliss.main(["--project", str(self.project), *argv])
+        return out.getvalue()
+
+    def add(self, file, quote, author, body):
+        return json.loads(self.run_cli(
+            "--json", "add", "--file", file, "--quote", quote, "--author", author, "--body", body
+        ))
+
+    def add_three(self):
+        self.add("main.typ", "まとめの文章。", "alice", "結論が弱いです")
+        first = self.add("main.typ", "対象の文章はここにある。", "bob", "根拠を示してください")
+        self.add("appendix.typ", "付録の文章。", "alice", "表を足してください")
+        self.run_cli("reply", "--thread", first["id"], "--author", "carol", "--body", "追記しました")
+        self.run_cli("resolve", "--thread", first["id"])
+        return first
+
+    def test_exports_all_threads_grouped_by_file_in_document_order(self):
+        first = self.add_three()
+        text = self.run_cli("export")
+        order = ["## appendix.typ", "> 付録の文章。", "表を足してください",
+                 "## main.typ", "> 対象の文章はここにある。", "根拠を示してください", "追記しました",
+                 "> まとめの文章。", "結論が弱いです"]
+        positions = [text.index(part) for part in order]
+        self.assertEqual(positions, sorted(positions))
+        date = first["comments"][0]["created_at"].replace("T", " ").replace("Z", " UTC")
+        self.assertIn("**bob** — " + date, text)
+        self.assertIn("**carol** — ", text)
+
+    def test_status_is_shown_per_thread(self):
+        self.add_three()
+        headings = [l for l in self.run_cli("export").splitlines() if l.startswith("### ")]
+        self.assertEqual(["未対応" in h for h in headings], [True, False, True])
+        self.assertIn("解決済み", headings[1])
+
+    def test_empty_review_says_there_are_no_comments(self):
+        self.assertIn("コメントはありません", self.run_cli("export"))
+
+    def test_out_writes_file(self):
+        out = self.project / "REVIEW.md"
+        self.run_cli("export", "--out", str(out))
+        self.assertIn("コメントはありません", out.read_text(encoding="utf-8"))
+
+    def test_plain_text_body_is_not_interpreted_as_markdown(self):
+        self.add("main.typ", "まとめの文章。", "alice",
+                 "# 見出しではない\n- 箇条書きではない <b>x</b>\n1. 番号ではない\n\n    字下げ")
+        text = self.run_cli("export")
+        self.assertIn(
+            "\\# 見出しではない\\\n\\- 箇条書きではない \\<b\\>x\\</b\\>\\\n1\\. 番号ではない\n\n"
+            "&nbsp;&nbsp;&nbsp;&nbsp;字下げ",
+            text,
+        )
 
 
 if __name__ == "__main__":
