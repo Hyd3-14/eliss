@@ -426,7 +426,13 @@ function Catalog() {
                   <ul>
                     <li class="state-hover">
                       <button type="button" class="file-name">
-                        main.typ
+                        intro.typ
+                      </button>
+                      <button type="button" class="file-action" aria-label="名前を変更の例">
+                        <Icon name="pencil" />
+                      </button>
+                      <button type="button" class="file-action state-hover" aria-label="削除の例">
+                        <Icon name="x" />
                       </button>
                     </li>
                   </ul>
@@ -479,6 +485,7 @@ function Catalog() {
             onSelect={() => {}}
             onAdd={() => {}}
             onDelete={() => {}}
+            onRename={() => {}}
           />
           <div>
             <ReviewPanel

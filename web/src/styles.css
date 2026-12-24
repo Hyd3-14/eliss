@@ -454,14 +454,56 @@ body {
   font-weight: 700;
 }
 
-.file-tree .file-delete {
-  padding: 4px 8px;
+/* 行の操作は、その行にマウスかフォーカスがある間だけ見せる。透明でもフォーカスは届く */
+.file-tree .file-action {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: var(--radius);
   color: var(--muted);
+  line-height: 1;
+  opacity: 0;
 }
 
-.file-tree .file-delete:hover,
-.file-tree .file-delete.state-hover {
+.file-tree li:not(.folder):hover .file-action,
+.file-tree li:not(.folder):focus-within .file-action,
+.file-tree li.state-hover .file-action,
+.file-tree .folder-row:hover .file-action,
+.file-tree .folder-row:focus-within .file-action {
+  opacity: 1;
+}
+
+.file-tree .file-action:hover,
+.file-tree .file-action.state-hover {
+  background: var(--active-line);
   color: var(--accent);
+}
+
+/* ホバーできない端末では常に見せる */
+@media (hover: none) {
+  .file-tree .file-action {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .file-tree .file-action {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+}
+
+.file-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+}
+
+.file-rename input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.file-rename .file-error {
+  margin: 4px 0 0;
 }
 
 .file-add {
@@ -471,7 +513,8 @@ body {
 }
 
 /* 入力欄の識別に要る枠だけは残す（面コントラスト優先でも入力境界は例外） */
-.file-add input {
+.file-add input,
+.file-rename input {
   flex: 1;
   min-width: 0;
   padding: 4px 6px;
@@ -483,17 +526,20 @@ body {
 }
 
 .file-add input:hover,
-.file-add input.state-hover {
+.file-add input.state-hover,
+.file-rename input:hover {
   border-color: var(--accent);
 }
 
 .file-add input:active,
-.file-add input.state-active {
+.file-add input.state-active,
+.file-rename input:active {
   border-color: var(--accent);
 }
 
 .file-add input:focus,
-.file-add input.state-focus {
+.file-add input.state-focus,
+.file-rename input:focus {
   border-color: var(--accent);
 }
 

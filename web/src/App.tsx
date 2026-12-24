@@ -33,6 +33,7 @@ import {
 import {
   createThread,
   loadThreads,
+  renameFile,
   resolveThreads,
   sampleThread,
   selectionOrSentenceRange,
@@ -331,6 +332,13 @@ export function App() {
     setEntry(nextEntry);
     if (active() === path) setActive(nextEntry);
   };
+  const renamePath = (from: string, to: string) => {
+    const wasActive = active() === from;
+    setFiles((prev) => renameFile(prev, from, to));
+    if (wasActive) setActive(to);
+    flush();
+    if (wasActive) setEntry(entryFor(to, files(), entry()));
+  };
   const selectDiagnostic = (d: Diagnostic) => {
     if (d.path !== active()) {
       // 削除済みなど、開けないファイルの診断では、開いているファイルの上へ移動しない
@@ -448,6 +456,7 @@ export function App() {
             active={active()}
             onSelect={openFile}
             onAdd={addFile}
+            onRename={renamePath}
             onDelete={deleteFile}
           />
         </div>

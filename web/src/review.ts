@@ -268,6 +268,16 @@ export function loadThreads(files: Files): ThreadFile[] {
   return result;
 }
 
+/** ファイル名の変更に合わせて原稿を移し、そのファイルを指すスレッドの target も追従させる */
+export function renameFile(files: Files, from: string, to: string): Files {
+  const { [from]: source = "", ...next } = files;
+  next[to] = source;
+  for (const { path, thread } of loadThreads(next)) {
+    if (thread.target === from) next[path] = serializeThread({ ...thread, target: to });
+  }
+  return next;
+}
+
 /** CLI と同じ形（2字下げの JSON + 末尾改行）で直列化する */
 export function serializeThread(thread: ReviewThread): string {
   return `${JSON.stringify(thread, null, 2)}\n`;
