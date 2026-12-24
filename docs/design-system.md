@@ -107,6 +107,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 画像プレビュー | `.image-preview` | 画像を開いている間、エディタの代わりに `--surface` の面へ画像と「ファイル名・サイズ」を出す |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
+| 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1500px 以下はアイコンだけ |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
 | 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
 | PDFの選択へのコメント入力 | `.pdf-comment`、`.comment-note` | PDF の選択の上（入らなければ下）に、原稿と同じ入口と入力を出す。面 `--surface`＋`--border`。原稿と一致しないときだけ、断りと対象の段落を入力欄の上に示す。対応する原稿が無ければ「エディタで選ぶ」を出す |

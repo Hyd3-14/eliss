@@ -40,7 +40,13 @@ export function TabBar(props: { tab: Tab; onChange: (tab: Tab) => void }) {
 
 export type ViewMode = "split" | "editor" | "preview";
 
+/** 目的別モード（#109）。配置の既定値をまとめて切り替え、手直しはモードごとに覚える */
+export type Purpose = "write" | "review" | "compare";
+
 export interface Layout {
+  purpose: Purpose;
+  /** 表示していないモードの配置。初めて選ぶモードは `PURPOSES` の既定値になる */
+  tweaks: Partial<Record<Purpose, Tweak>>;
   mode: ViewMode;
   /** true ならファイルツリーが右、レビューが左 */
   swapped: boolean;
@@ -54,9 +60,14 @@ export interface Layout {
   editorPercent: number;
 }
 
+/** 左右の入れ替えは利き側の好みなので、モードをまたいで共通にする */
+export type Tweak = Omit<Layout, "purpose" | "tweaks" | "swapped">;
+
 export const LAYOUT_STORAGE_KEY = "eliss-web:layout";
 
 export const DEFAULT_LAYOUT: Layout = {
+  purpose: "compare",
+  tweaks: {},
   mode: "split",
   swapped: false,
   treeOpen: true,
@@ -81,15 +92,49 @@ const MODES: ReadonlyArray<{ mode: ViewMode; label: string }> = [
   { mode: "preview", label: "PDFのみ" },
 ];
 
-/** 保存値は手で壊されうるため、項目ごとに検証して既定値で補う */
-export function loadLayout(storage: Storage): Layout {
-  let saved: Partial<Record<keyof Layout, unknown>> = {};
-  try {
-    saved = JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY) ?? "{}") ?? {};
-  } catch {
-    // 壊れた保存値は既定の配置にする
-  }
-  const bool = (key: "swapped" | "treeOpen" | "reviewOpen") => {
+export const PURPOSES: ReadonlyArray<{
+  purpose: Purpose;
+  label: string;
+  icon: IconName;
+  preset: Pick<Layout, "mode" | "treeOpen" | "reviewOpen">;
+}> = [
+  {
+    purpose: "write",
+    label: "執筆",
+    icon: "pencil",
+    preset: { mode: "editor", treeOpen: false, reviewOpen: false },
+  },
+  {
+    purpose: "review",
+    label: "添削",
+    icon: "highlighter",
+    preset: { mode: "preview", treeOpen: false, reviewOpen: true },
+  },
+  {
+    purpose: "compare",
+    label: "比較",
+    icon: "columns-2",
+    preset: { mode: "split", treeOpen: true, reviewOpen: true },
+  },
+];
+
+/** 一度も選んでいないモードへは、幅は今のまま、表示と開閉だけを既定値にして移る */
+export function switchPurpose(layout: Layout, next: Purpose): Layout {
+  if (next === layout.purpose) return layout;
+  const { purpose, tweaks, swapped: _swapped, ...current } = layout;
+  return {
+    ...layout,
+    ...PURPOSES.find((p) => p.purpose === next)!.preset,
+    ...tweaks[next],
+    purpose: next,
+    tweaks: { ...tweaks, [purpose]: current },
+  };
+}
+
+type Saved = Partial<Record<keyof Layout, unknown>>;
+
+function parseTweak(saved: Saved): Tweak {
+  const bool = (key: "treeOpen" | "reviewOpen") => {
     const value = saved[key];
     return typeof value === "boolean" ? value : DEFAULT_LAYOUT[key];
   };
@@ -99,13 +144,56 @@ export function loadLayout(storage: Storage): Layout {
   };
   return {
     mode: MODES.some((m) => m.mode === saved.mode) ? (saved.mode as ViewMode) : "split",
-    swapped: bool("swapped"),
     treeOpen: bool("treeOpen"),
     reviewOpen: bool("reviewOpen"),
     treeWidth: size("treeWidth"),
     reviewWidth: size("reviewWidth"),
     editorPercent: size("editorPercent"),
   };
+}
+
+/** 保存値は手で壊されうるため、項目ごとに検証して既定値で補う */
+export function loadLayout(storage: Storage): Layout {
+  let saved: Saved = {};
+  try {
+    saved = JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY) ?? "{}") ?? {};
+  } catch {
+    // 壊れた保存値は既定の配置にする
+  }
+  const tweaks: Layout["tweaks"] = {};
+  for (const { purpose } of PURPOSES) {
+    const tweak = (saved.tweaks as Partial<Record<Purpose, unknown>> | undefined)?.[purpose];
+    if (tweak && typeof tweak === "object") tweaks[purpose] = parseTweak(tweak as Saved);
+  }
+  return {
+    ...parseTweak(saved),
+    purpose: PURPOSES.find((p) => p.purpose === saved.purpose)?.purpose ?? "compare",
+    tweaks,
+    swapped: saved.swapped === true,
+  };
+}
+
+export function PurposeSwitch(props: { purpose: Purpose; onChange: (purpose: Purpose) => void }) {
+  return (
+    <div class="layout-switch" role="group" aria-label="目的別モード">
+      <For each={PURPOSES}>
+        {(item, index) => (
+          <button
+            type="button"
+            class="button layout-option"
+            data-purpose={item.purpose}
+            aria-pressed={props.purpose === item.purpose ? "true" : "false"}
+            aria-label={item.label}
+            title={`${item.label} (Ctrl+Shift+${index() + 1})`}
+            onClick={() => props.onChange(item.purpose)}
+          >
+            <Icon name={item.icon} />
+            <span class="purpose-name">{item.label}</span>
+          </button>
+        )}
+      </For>
+    </div>
+  );
 }
 
 export function LayoutSwitch(props: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {

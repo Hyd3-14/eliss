@@ -102,6 +102,69 @@ describe("ペイン配置（#66）", () => {
     }
   });
 
+  const pressed = () => $('[data-purpose][aria-pressed="true"]').dataset.purpose;
+  const choose = async (purpose: string) => {
+    $(`[data-purpose="${purpose}"]`).click();
+    await vi.waitFor(() => expect(saved().purpose).toBe(purpose));
+  };
+
+  it("執筆・添削・比較で配置がまとめて切り替わり、再マウント後も保たれる", async () => {
+    expect(pressed()).toBe("compare");
+    for (const [purpose, expected] of [
+      ["write", { mode: "editor", treeOpen: false, reviewOpen: false }],
+      ["review", { mode: "preview", treeOpen: false, reviewOpen: true }],
+      ["compare", { mode: "split", treeOpen: true, reviewOpen: true }],
+    ] as const) {
+      await choose(purpose);
+      expect(saved()).toMatchObject(expected);
+      mount();
+      expect(pressed()).toBe(purpose);
+      expect($(".panes").classList.contains(`mode-${expected.mode}`)).toBe(true);
+      expect($(".sidebar-tree").classList.contains("collapsed")).toBe(!expected.treeOpen);
+      expect($(".sidebar-review").classList.contains("collapsed")).toBe(!expected.reviewOpen);
+    }
+  });
+
+  it("モード内の手直しはそのモードだけに残り、左右の入れ替えは共通になる", async () => {
+    await choose("write");
+    $(".sidebar-tree .sidebar-toggle").click();
+    $(".sidebar-swap").click();
+    await vi.waitFor(() => expect($(".handle-tree")).not.toBeNull());
+    key(".handle-tree", "End");
+    await vi.waitFor(() => expect(saved()).toMatchObject({ treeOpen: true, treeWidth: 420 }));
+    await choose("compare");
+    expect(saved()).toMatchObject({ mode: "split", treeWidth: 180, swapped: true });
+    mount();
+    await choose("write");
+    expect(saved()).toMatchObject({
+      mode: "editor",
+      treeOpen: true,
+      treeWidth: 420,
+      swapped: true,
+    });
+  });
+
+  it("キーボードとコマンドパレットでもモードを切り替えられる", async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "!", code: "Digit1", ctrlKey: true, shiftKey: true }),
+    );
+    await vi.waitFor(() => expect(saved().purpose).toBe("write"));
+    $(".palette-open").click();
+    await vi.waitFor(() => expect($(".command-item")).not.toBeNull());
+    [...host.querySelectorAll<HTMLElement>(".command-item")]
+      .find((item) => item.textContent?.includes("モード: 添削"))!
+      .click();
+    await vi.waitFor(() => expect(saved().purpose).toBe("review"));
+  });
+
+  it("添削モードではコメントを選んでもエディタを出さない", async () => {
+    await choose("review");
+    await vi.waitFor(() => expect($(".review-item-head")).not.toBeNull());
+    $(".review-item-head").click();
+    await vi.waitFor(() => expect($(".review-item.selected")).not.toBeNull());
+    expect($(".panes").classList.contains("mode-preview")).toBe(true);
+  });
+
   it("壊れた保存値は項目ごとに既定値と上下限へ直す", () => {
     localStorage.setItem(LAYOUT_STORAGE_KEY, "{");
     expect(loadLayout(localStorage)).toEqual(DEFAULT_LAYOUT);

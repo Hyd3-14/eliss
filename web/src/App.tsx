@@ -20,10 +20,14 @@ import {
   LIMITS,
   loadLayout,
   MOBILE_QUERY,
+  PURPOSES,
+  PurposeSwitch,
   ResizeHandle,
   SidebarToggle,
+  switchPurpose,
   TabBar,
   type Layout,
+  type Purpose,
   type Tab,
 } from "./layout";
 import {
@@ -127,6 +131,7 @@ export function App() {
 
   const [layout, setLayout] = createSignal<Layout>(loadLayout(localStorage));
   const updateLayout = (patch: Partial<Layout>) => setLayout((prev) => ({ ...prev, ...patch }));
+  const changePurpose = (purpose: Purpose) => setLayout((prev) => switchPurpose(prev, purpose));
   createEffect(
     () => layout(),
     (next) => {
@@ -351,7 +356,8 @@ export function App() {
     setSelectedThreadId(resolved.thread.id);
     setReveal((count) => count + 1);
     if (resolved.range) {
-      revealEditor();
+      // 添削モードはPDFを読みながら指摘を捌くので、スレッドを選んでもエディタへ移らない
+      if (layout().purpose !== "review" || layout().mode !== "preview") revealEditor();
       // スマホのシートから選んだときは、キーボードを出さないようフォーカスを移さない
       const keepFocus = tab() === "comments" && isMobile();
       editorJump.jumpToRange(resolved.range.start, resolved.range.end, focus && !keepFocus);
@@ -622,6 +628,11 @@ export function App() {
       run: () => selectEntry(path),
     })),
     { label: `テーマを${THEME_LABEL[nextTheme(theme())]}に切り替え`, run: toggleTheme },
+    ...PURPOSES.map((item, i) => ({
+      label: `モード: ${item.label}`,
+      keys: `Ctrl+Shift+${i + 1}`,
+      run: () => changePurpose(item.purpose),
+    })),
     { label: "表示: エディタのみ", run: () => updateLayout({ mode: "editor" }) },
     { label: "表示: 分割", run: () => updateLayout({ mode: "split" }) },
     { label: "表示: PDFのみ", run: () => updateLayout({ mode: "preview" }) },
@@ -632,7 +643,10 @@ export function App() {
   const onShortcut = (event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
     const key = event.key.toLowerCase();
-    if (key === "p") openPalette();
+    // Shift を押した数字キーの key は記号になるため、code で見る
+    const purpose = PURPOSES[["Digit1", "Digit2", "Digit3"].indexOf(event.code)]?.purpose;
+    if (purpose) changePurpose(purpose);
+    else if (key === "p") openPalette();
     else if (key === "f") showTreeSidebar(true);
     else return;
     event.preventDefault();
@@ -723,6 +737,7 @@ export function App() {
           >
             <Icon name="list-checks" />
           </button>
+          <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
             class="button theme-toggle"
