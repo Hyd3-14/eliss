@@ -205,6 +205,9 @@ importers:
       solid-js:
         specifier: 2.0.5
         version: 2.0.5
+      textglide:
+        specifier: ^0.1.0
+        version: 0.1.0
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 2.0.1
@@ -1794,6 +1797,10 @@ packages:
     resolution: {integrity: sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g==}
     engines: {node: '>=18'}
 
+  textglide@0.1.0:
+    resolution: {integrity: sha512-Sed13GrtI/TM7nh/M8hr1ccsf4Jus42LTsq0JrrnbN/28GJj8QKMd3uDj3dadGP1KUly53r0DHF9MpW2+qILiA==}
+    engines: {node: '>=18'}
+
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -3220,6 +3227,8 @@ snapshots:
   style-mod@4.1.5: {}
 
   supports-color@10.2.2: {}
+
+  textglide@0.1.0: {}
 
   tinybench@6.2.5: {}
 
