@@ -34,6 +34,7 @@ import {
   type Entry,
   type Files,
 } from "./files";
+import { PdfViewer } from "./pdf-viewer";
 import {
   addReply,
   createThread,
@@ -156,7 +157,7 @@ export function App() {
   const [compiling, setCompiling] = createSignal(true);
   const [progress, setProgress] = createSignal<TexProgress>();
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
-  const [pdfUrl, setPdfUrl] = createSignal<string>();
+  const [pdf, setPdf] = createSignal<{ url: string; bytes: Uint8Array }>();
   // outcome（非同期）を消費する effect が通常の signal へ写し、画面は非同期値を読まない。
   // 画面から直接読むと、初回の描画がコンパイルの完了まで遅れる（#6）
   const [result, setResult] = createSignal<CompileOutcome>();
@@ -214,7 +215,7 @@ export function App() {
           // もう一方の原稿の PDF と診断を、切り替え後の結果に見せない
           setResult(undefined);
           setProgress(undefined);
-          setPdfUrl(undefined);
+          setPdf(undefined);
         }
         requested = { files: project.files, entry: project.entry };
         setCompiling(true);
@@ -436,7 +437,7 @@ export function App() {
         );
         if (currentUrl) URL.revokeObjectURL(currentUrl);
         currentUrl = url;
-        setPdfUrl(url);
+        setPdf({ url, bytes: result.pdf });
       }
     },
   );
@@ -485,9 +486,9 @@ export function App() {
           </button>
           <a
             class="button"
-            href={pdfUrl()}
+            href={pdf()?.url}
             download={pdfName()}
-            aria-disabled={pdfUrl() === undefined}
+            aria-disabled={pdf() === undefined}
           >
             <Icon name="download" />
             PDFを保存
@@ -566,14 +567,14 @@ export function App() {
         />
         <div class="preview-pane" ref={previewPane}>
           <Show
-            when={pdfUrl()}
+            when={pdf()}
             fallback={
               <div class="preview-empty">
                 {compiling() ? compileStage() : "コンパイル結果がここに表示されます"}
               </div>
             }
           >
-            {(url) => <iframe src={url()} title="PDFプレビュー" />}
+            {(current) => <PdfViewer data={current().bytes} />}
           </Show>
         </div>
         <Show when={layout().reviewOpen}>

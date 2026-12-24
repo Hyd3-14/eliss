@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-// ドラッグは実ブラウザでしか確かめられない（PDF の iframe がポインターを奪う、幅の実測が要る）
+// ドラッグは実ブラウザでしか確かめられない（PDF の上を通るポインターと、幅の実測が要る）
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
@@ -24,7 +24,7 @@ test("境界を PDF の上までドラッグすると幅が追従し、再読み
 test("表示モードと左右入れ替えが画面の並びに反映される", async ({ page }) => {
   await page.getByRole("button", { name: "PDFのみ" }).click();
   await expect(page.locator(".editor-column")).toBeHidden();
-  await expect(page.locator(".preview-pane iframe")).toBeVisible();
+  await expect(page.locator(".pdf-page canvas")).toBeVisible();
   await page.getByRole("button", { name: "エディタのみ" }).click();
   await expect(page.locator(".preview-pane")).toBeHidden();
   await page.getByRole("button", { name: "サイドバーの左右を入れ替える" }).click();

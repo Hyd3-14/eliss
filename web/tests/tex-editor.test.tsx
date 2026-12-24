@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   texCalls: [] as TexCall[],
 }));
 vi.mock("../src/typst", () => ({ compileToPdf: mocks.typst }));
+// happy-dom は canvas を描けない。描画は e2e/pdf-viewer.spec.ts で確かめる
+vi.mock("../src/pdf-viewer", () => ({ PdfViewer: () => <div class="pdf-viewer" /> }));
 vi.mock("../src/tex", () => ({
   compileTex: (files: Files, options: TexCompileOptions) =>
     new Promise<CompileOutcome>((resolve) => {
@@ -43,7 +45,7 @@ function mount(project?: object) {
 
 const saved = () => JSON.parse(localStorage.getItem("eliss-web:project") ?? "{}");
 const status = () => host.querySelector('[role="status"]')?.textContent;
-const preview = () => host.querySelector(".preview-pane iframe");
+const preview = () => host.querySelector(".pdf-viewer");
 const select = () => host.querySelector<HTMLSelectElement>(".entry-select")!;
 
 function switchTo(entry: string) {
@@ -61,11 +63,6 @@ describe("LaTeX 原稿の編集", () => {
     localStorage.clear();
     mocks.texCalls.length = 0;
     mocks.typst.mockReset().mockResolvedValue({ diagnostics: [], hasError: false });
-    // happy-dom は既定では iframe を開かず、エラーを出力するため
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("about:blank");
-    Object.assign((window as unknown as { happyDOM: { settings: object } }).happyDOM.settings, {
-      enableIframePageLoading: true,
-    });
     host = document.createElement("div");
     document.body.appendChild(host);
   });

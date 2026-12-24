@@ -7,6 +7,7 @@ import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
 import { CompileStatus, EngineBadge, OpenCommentsButton, SaveStatus } from "./status";
 import { LayoutSwitch, ResizeHandle, SidebarToggle, type ViewMode } from "./layout";
+import { PdfToolbar } from "./pdf-viewer";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { THEME_ICON, THEME_LABEL, type Theme } from "./theme";
@@ -330,6 +331,25 @@ function Catalog() {
             onChange={setWidth}
           />
         </div>
+      </section>
+
+      <section class="harness-section" aria-label="PDFの操作バー">
+        <h2 class="harness-heading">PDFの操作バー（幅に合わせる・ページ全体・倍率指定）</h2>
+        <PdfToolbar
+          view={{ page: 1, total: 5, scale: 0.87, zoom: "width" }}
+          onPage={() => {}}
+          onZoom={() => {}}
+        />
+        <PdfToolbar
+          view={{ page: 2, total: 5, scale: 0.61, zoom: "page" }}
+          onPage={() => {}}
+          onZoom={() => {}}
+        />
+        <PdfToolbar
+          view={{ page: 5, total: 5, scale: 4, zoom: 4 }}
+          onPage={() => {}}
+          onZoom={() => {}}
+        />
       </section>
 
       <section class="harness-section" aria-label="状態マトリクス">
