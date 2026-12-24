@@ -1,0 +1,99 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import type * as Tex from "../src/tex";
+import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants";
+import { DEV_URL } from "../playwright.config";
+
+// tex.ts はまだ画面から使われず（#82）、ビルド成果物に入らない。
+// そのため開発サーバーの空ページで直接 import して、Worker・OPFS・取得経路を通しで確かめる。
+const TLNET_DIR =
+  process.env.ELISS_E2E_TLNET_DIR ??
+  fileURLToPath(new URL(`../../.tlnet-snapshot/${TLNET_SNAPSHOT_DATE}`, import.meta.url));
+const TLNET_URL = `${TLNET_PATH_PREFIX}${TLNET_SNAPSHOT_DATE}/`;
+const PAGE_URL = `${DEV_URL}/tex-e2e-blank`;
+
+const SOURCE = readFileSync(
+  new URL("../../tools/retex-node/fixtures/jlreq-minimal.tex", import.meta.url),
+  "utf8",
+);
+
+test.skip(!existsSync(TLNET_DIR), `TeX Live スナップショットが無い: ${TLNET_DIR}`);
+
+async function openBlankPage(page: Page, isolated: boolean, tlnetStatus = 200) {
+  const fetched: string[] = [];
+  const headers: Record<string, string> = isolated
+    ? {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      }
+    : {};
+  await page.route(`${DEV_URL}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().url() === PAGE_URL) {
+      return route.fulfill({ contentType: "text/html", body: "<!doctype html>", headers });
+    }
+    if (pathname.startsWith(TLNET_URL)) {
+      fetched.push(pathname.slice(TLNET_URL.length));
+      const file = join(TLNET_DIR, pathname.slice(TLNET_URL.length));
+      if (tlnetStatus !== 200) return route.fulfill({ status: tlnetStatus });
+      if (!existsSync(file)) return route.fulfill({ status: 404 });
+      return route.fulfill({ body: readFileSync(file) });
+    }
+    const response = await route.fetch();
+    return route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+  });
+  await page.goto(PAGE_URL);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(isolated);
+  return fetched;
+}
+
+function compile(page: Page, source: string) {
+  return page.evaluate(async (main) => {
+    const path = "/src/tex.ts";
+    const { compileTex } = (await import(path)) as typeof Tex;
+    const progress: Tex.TexProgress[] = [];
+    const { pdf, ...rest } = await compileTex(
+      { "main.tex": main },
+      { onProgress: (p) => progress.push(p) },
+    );
+    return { ...rest, progress, pdfHead: pdf && new TextDecoder().decode(pdf.subarray(0, 5)) };
+  }, source);
+}
+
+for (const isolated of [true, false]) {
+  test(`${isolated ? "SharedArrayBuffer" : "同期 XHR"}で取得して PDF にし、2回目は再取得しない`, async ({
+    page,
+  }) => {
+    const fetched = await openBlankPage(page, isolated);
+
+    const first = await compile(page, SOURCE);
+    expect(first).toMatchObject({ pdfHead: "%PDF-", diagnostics: [], hasError: false });
+    expect(fetched).toContain("archive/jlreq.tar.xz");
+    expect(first.progress).toContainEqual({ stage: "download", file: "archive/jlreq.tar.xz" });
+    expect(first.progress).toContainEqual(expect.objectContaining({ stage: "compile" }));
+    expect(first.progress.map((p) => p.note)).toContain("building the lualatex format");
+
+    // 再読み込みで Worker のメモリを捨て、OPFS だけから戻ることを確かめる
+    fetched.length = 0;
+    await page.reload();
+    const second = await compile(page, SOURCE);
+    expect(second).toMatchObject({ pdfHead: "%PDF-", diagnostics: [], hasError: false });
+    expect(fetched).toEqual([]);
+    expect(second.progress.map((p) => p.note)).not.toContain("building the lualatex format");
+
+    const broken = await compile(page, SOURCE.replace("\\end{document}", "\\undefinedx\n$&"));
+    expect(broken.hasError).toBe(true);
+    expect(broken.diagnostics).toContainEqual(
+      expect.objectContaining({ severity: "error", path: "main.tex", line: expect.any(Number) }),
+    );
+  });
+}
+
+test("パッケージを取得できないときは、理由を診断で返す", async ({ page }) => {
+  await openBlankPage(page, true, 503);
+  const outcome = await compile(page, SOURCE);
+  expect(outcome.hasError).toBe(true);
+  expect(outcome.diagnostics.map((d) => d.message).join("\n")).toContain("HTTP 503");
+});
