@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
+import { TLNET_DISABLED_KEY, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
 import worker, { type TlnetBucket, type WorkerEnv } from "../worker/index.ts";
 
 const ORIGIN = "https://eliss-web.example.workers.dev";
@@ -54,7 +54,7 @@ function makeEnv() {
     TLNET_BUCKET: bucket,
     ASSETS: { fetch: assetsFetch },
   };
-  return { env, assetsFetch, bucket };
+  return { env, assetsFetch, bucket, objects };
 }
 
 describe("TeX Live スナップショット配信 Worker", () => {
@@ -167,5 +167,47 @@ describe("TeX Live スナップショット配信 Worker", () => {
     );
     expect(response.status).toBe(405);
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
+  });
+});
+
+describe("配信停止フラグ", () => {
+  const url = `${TLNET_BASE}/tlpkg/texlive.tlpdb.xz`;
+  const flag = { bytes: new TextEncoder().encode("{}"), etag: "flag" };
+
+  it("ON の間、/tlnet/ は GET も HEAD も 503 と理由を返し、キャッシュさせない", async () => {
+    const { env, objects } = makeEnv();
+    objects.set(TLNET_DISABLED_KEY, flag);
+    const response = await worker.fetch(new Request(url), env);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain("無料枠保護のため");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const head = await worker.fetch(new Request(url, { method: "HEAD" }), env);
+    expect(head.status).toBe(503);
+  });
+
+  it("ON でもエディタ側のパスは静的資産が 200 で返る", async () => {
+    const { env, objects } = makeEnv();
+    objects.set(TLNET_DISABLED_KEY, flag);
+    for (const path of ["/", "/assets/typst.wasm", "/some/spa/route"]) {
+      const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(`asset:${path}`);
+    }
+  });
+
+  it("切り替えは 60 秒以内に反映され、OFF に戻すと 200 になる", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, objects } = makeEnv();
+      expect((await worker.fetch(new Request(url), env)).status).toBe(200);
+      objects.set(TLNET_DISABLED_KEY, flag);
+      vi.advanceTimersByTime(60_000);
+      expect((await worker.fetch(new Request(url), env)).status).toBe(503);
+      objects.delete(TLNET_DISABLED_KEY);
+      vi.advanceTimersByTime(60_000);
+      expect((await worker.fetch(new Request(url), env)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

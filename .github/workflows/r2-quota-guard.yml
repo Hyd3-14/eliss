@@ -1,0 +1,73 @@
+name: R2 Quota Guard
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      threshold:
+        description: "無料枠に対する割合[%]。下げると停止と通知を手動確認できる"
+        default: "80"
+      dry_run:
+        description: "停止も通知もせず使用量だけを表示する"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  check:
+    name: Check R2 usage
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    environment: r2-quota-guard
+    permissions:
+      contents: read
+      issues: write
+    env:
+      CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Report missing secrets
+        if: env.CONFIGURED != 'true'
+        shell: bash
+        run: echo "::warning::CLOUDFLARE_API_TOKEN が未登録のため監視していません（docs/operations/tlnet-mirror.md）"
+
+      - name: Checkout
+        if: env.CONFIGURED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable corepack
+        if: env.CONFIGURED == 'true'
+        shell: bash
+        run: corepack enable
+
+      - name: Setup Node.js
+        if: env.CONFIGURED == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install cf CLI
+        if: env.CONFIGURED == 'true'
+        shell: bash
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Check usage and stop distribution
+        if: env.CONFIGURED == 'true'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          THRESHOLD: ${{ inputs.threshold || '80' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--threshold "$THRESHOLD")
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          ./scripts/r2-quota-check "${args[@]}"
