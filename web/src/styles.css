@@ -599,6 +599,114 @@ body {
   font-size: var(--font-caption);
 }
 
+.preflight {
+  width: min(560px, calc(100vw - 16px));
+  max-height: 80dvh;
+  margin-top: 8dvh;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-body);
+  overflow: auto;
+}
+
+.preflight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.preflight-head h2 {
+  font-size: var(--font-title);
+}
+
+.preflight-summary {
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.preflight ul {
+  padding: 0;
+  list-style: none;
+}
+
+.preflight .preflight-list {
+  margin: 12px 0;
+}
+
+.preflight-list > li {
+  padding: 6px 0;
+}
+
+.preflight-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preflight-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: 48px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.preflight-list li[data-ok="false"] > .preflight-row .preflight-mark {
+  color: var(--accent);
+}
+
+.preflight-detail {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--font-small);
+  text-align: right;
+}
+
+.preflight .preflight-items {
+  margin: 4px 0 0 56px;
+}
+
+.preflight-item {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-small);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.preflight-item:hover {
+  background: var(--active-line);
+  color: var(--accent);
+}
+
+.preflight-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-small);
+}
+
+.preflight-limit input {
+  width: 6em;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
 /* 境界は面色差で分かれるため、普段は見せず、操作中だけアクセント色にする */
 .resize-handle {
   flex: 0 0 4px;
@@ -1597,9 +1705,10 @@ body {
     display: none;
   }
 
-  /* 375px 幅でヘッダーの操作を1段に収める。検索はコマンドパレットから開ける。
+  /* 375px 幅でヘッダーの操作を1段に収める。検索と提出前チェックはコマンドパレットから開ける。
      保存の失敗だけは文言を残し、他の状態は読み上げ用に残して隠す */
-  .search-open {
+  .search-open,
+  .preflight-open {
     display: none;
   }
 
@@ -1650,7 +1759,9 @@ body {
   .review-select,
   .review-check,
   .review-item-head,
-  .diagnostics li button {
+  .diagnostics li button,
+  button.preflight-item,
+  .preflight-limit input {
     min-height: 44px;
   }
 
@@ -1668,6 +1779,7 @@ body {
   .entry-select,
   .file-add input,
   .file-rename input,
+  .preflight-limit input,
   .review-add textarea,
   .review-reply textarea,
   .review-select,

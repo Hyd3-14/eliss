@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -798,6 +799,114 @@ class ExportTest(unittest.TestCase):
             "&nbsp;&nbsp;&nbsp;&nbsp;字下げ",
             text,
         )
+
+
+class RebuttalAndPreflightTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        self.main = self.project / "main.typ"
+        self.main.write_text(PAPER, encoding="utf-8")
+        self.git("init", "-q")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *args):
+        subprocess.run(
+            ["git", "-C", str(self.project), "-c", "user.name=t", "-c", "user.email=t@example.com",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+            check=True, capture_output=True,
+        )
+
+    def commit(self, tag):
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", tag)
+        self.git("tag", tag)
+
+    def add(self, quote, body="根拠を示す | 必要", **kwargs):
+        return eliss.add_thread(self.project, "main.typ", body, quote=quote, author="sensei", **kwargs)
+
+    def cli(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = eliss.main(["--project", str(self.project), *args])
+        return code, out.getvalue()
+
+    def test_report_lists_threads_resolved_after_the_base_with_the_diff(self):
+        old = self.add("次の行は別の内容である。")
+        eliss.resolve_thread(self.project, old["id"])
+        fixed = self.add("対象の文章はここにある。")
+        self.add("まとめの文章。")
+        self.commit("v1")
+        self.main.write_text(PAPER.replace("対象の文章はここにある。", "根拠は表1にある。"), encoding="utf-8")
+        eliss.reply_thread(self.project, fixed["id"], "根拠を追記した", author="student")
+        eliss.resolve_thread(self.project, fixed["id"])
+
+        rows = json.loads(self.cli("report", "--since", "v1", "--format", "json")[1])["rows"]
+
+        self.assertEqual([r["id"] for r in rows], [fixed["id"]])
+        self.assertEqual(rows[0]["section"], "序論")
+        self.assertEqual(rows[0]["changes"], ["- 対象の文章はここにある。", "+ 根拠は表1にある。"])
+        md = self.cli("report", "--since", "v1")[1]
+        self.assertIn("| 指摘内容 | 対応・修正内容 | 対象ファイル・節 |", md)
+        self.assertIn("根拠を示す \\| 必要", md)
+        self.assertIn("根拠を追記した", md)
+        self.assertIn('#"根拠を追記した"', self.cli("report", "--since", "v1", "--format", "typ")[1])
+        self.assertIn(r"\begin{longtable}", self.cli("report", "--since", "v1", "--format", "tex")[1])
+
+    def test_report_includes_a_thread_resolved_again_after_reopening(self):
+        thread = self.add("まとめの文章。")
+        eliss.resolve_thread(self.project, thread["id"])
+        self.commit("v1")
+        eliss.reply_thread(self.project, thread["id"], "まだ弱い", author="sensei")
+        eliss.resolve_thread(self.project, thread["id"])
+        rows = eliss.rebuttal_rows(self.project, "v1")
+        self.assertEqual([r["id"] for r in rows], [thread["id"]])
+
+    def test_report_rejects_an_unknown_base(self):
+        with self.assertRaises(SystemExit):
+            eliss.rebuttal_rows(self.project, "--output=x")
+
+    def test_preflight_passes_a_clean_project(self):
+        code, out = self.cli("preflight")
+        self.assertEqual(code, 0, out)
+
+    def test_preflight_reports_open_orphaned_and_unresolved_references(self):
+        self.add("まとめの文章。", blocking=True)
+        self.add("対象の文章はここにある。")
+        self.main.write_text(
+            PAPER.replace("対象の文章はここにある。", "詳細は@tab:none を参照。mail@example.com と `@raw` は除く。")
+            + "\n== 表 <tab:ok>\n\n@tab:ok. と @smith を参照。// @comment\n",
+            encoding="utf-8",
+        )
+        (self.project / "refs.bib").write_text("@article{smith, title={x}}", encoding="utf-8")
+
+        code, out = self.cli("preflight", "--json")
+
+        self.assertEqual(code, 1)
+        checks = {c["id"]: c for c in json.loads(out)["checks"]}
+        self.assertEqual(checks["open"]["detail"], "1件（ブロッカー 1件）")
+        self.assertEqual(checks["orphaned"]["detail"], "1件")
+        self.assertEqual(checks["references"]["items"], ["main.typ:5 @tab:none"])
+
+    def test_preflight_checks_latex_references_and_log(self):
+        (self.project / "main.tex").write_text(
+            "\\label{a}\\ref{a} \\ref{b} \\cite{k} % \\ref{c}\n", encoding="utf-8")
+        (self.project / "main.log").write_text(
+            "LaTeX Warning: Reference `z' on page 1 undefined on input line 3.\n", encoding="utf-8")
+        refs = [r["reference"] for r in eliss.unresolved_references(self.project)]
+        self.assertEqual(refs[:2], ["\\ref{b}", "\\cite{k}"])
+        self.assertIn("`z'", refs[2])
+
+    def test_preflight_counts_pages_including_compressed_objects(self):
+        pdf = self.project / "main.pdf"
+        body = zlib.compress(b"<< /Type /Pages >> << /Type /Page >> << /Type/Page >>")
+        pdf.write_bytes(b"%PDF-1.7\n1 0 obj\nstream\n" + body + b"\nendstream\n")
+        self.assertEqual(self.cli("preflight", "--max-pages", "2")[0], 0)
+        self.assertEqual(self.cli("preflight", "--max-pages", "1")[0], 1)
+        pdf.unlink()
+        self.assertEqual(self.cli("preflight", "--max-pages", "9")[0], 1)
 
 
 if __name__ == "__main__":

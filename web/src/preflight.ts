@@ -1,0 +1,145 @@
+import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import type { ResolvedThread } from "./review";
+import type { Diagnostic } from "./typst";
+
+/** 提出前検査（#107）。判定は純粋関数で、PDF の読み取りだけが pdf.js に依存する */
+
+export interface PdfFacts {
+  pages: number;
+  /** 本文に「??」が残るページ番号 */
+  unresolvedPages: number[];
+}
+
+export type PreflightTarget = { thread: ResolvedThread } | { diagnostic: Diagnostic };
+
+export interface PreflightItem {
+  label: string;
+  /** 移動先が無い項目（開けないファイルなど）は省く */
+  target?: PreflightTarget;
+}
+
+export interface PreflightCheck {
+  id: "compile" | "warnings" | "references" | "open" | "orphaned" | "pages";
+  label: string;
+  ok: boolean;
+  detail: string;
+  items: PreflightItem[];
+}
+
+export interface PreflightInput {
+  threads: ResolvedThread[];
+  diagnostics: Diagnostic[];
+  compiling: boolean;
+  /** 読み取り中、または PDF が無ければ undefined */
+  pdf?: PdfFacts;
+  maxPages?: number;
+  /** 開けるファイル。ここに無い対象へは移動できない */
+  paths: readonly string[];
+}
+
+/** Typst と LaTeX (retex) の未解決の参照・文献の診断 */
+const UNRESOLVED =
+  /label .*does not exist|does not exist in the (document|bibliography)|(reference|citation)[^\n]*undefined|undefined (reference|citation)/i;
+
+export function checkPreflight(input: PreflightInput): PreflightCheck[] {
+  const { diagnostics, paths, compiling, pdf, maxPages } = input;
+  const checks: PreflightCheck[] = [];
+  const add = (
+    id: PreflightCheck["id"],
+    label: string,
+    ok: boolean,
+    detail: string,
+    items: PreflightItem[] = [],
+  ) => checks.push({ id, label, ok, detail, items });
+
+  const diagnosticItem = (d: Diagnostic): PreflightItem => ({
+    label: `${d.path}${d.line ? `:${d.line}` : ""} ${d.message}`.trim(),
+    target: paths.includes(d.path) ? { diagnostic: d } : undefined,
+  });
+  const threadItem = (r: ResolvedThread): PreflightItem => ({
+    label: `${r.thread.blocking === true ? "［ブロッカー］" : ""}${r.thread.target}:${
+      r.position.line
+    } ${r.thread.comments[0]?.body ?? ""}`,
+    target: paths.includes(r.thread.target) ? { thread: r } : undefined,
+  });
+
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  const warnings = diagnostics.filter((d) => d.severity !== "error");
+  // コンパイル中や失敗の間は、診断や PDF が今の原稿のものとは限らないため OK にしない
+  const stale = compiling ? "コンパイル中" : errors.length > 0 ? "コンパイル失敗のため未確認" : "";
+  add(
+    "compile",
+    "コンパイルエラー",
+    !compiling && errors.length === 0,
+    compiling ? "コンパイル中" : `${errors.length}件`,
+    errors.map(diagnosticItem),
+  );
+  add(
+    "warnings",
+    "コンパイル警告",
+    !compiling && warnings.length === 0,
+    compiling ? "コンパイル中" : `${warnings.length}件`,
+    warnings.map(diagnosticItem),
+  );
+
+  const references = [
+    ...diagnostics.filter((d) => UNRESOLVED.test(d.message)).map(diagnosticItem),
+    ...(pdf?.unresolvedPages ?? []).map((page) => ({ label: `PDF ${page}ページに「??」` })),
+  ];
+  const referencesUnknown = references.length === 0 && (stale || (!pdf && "PDF を確認中"));
+  add(
+    "references",
+    "未解決参照",
+    references.length === 0 && !referencesUnknown,
+    referencesUnknown || `${references.length}件`,
+    references,
+  );
+
+  const open = input.threads.filter((r) => r.status === "open");
+  const blocking = open.filter((r) => r.thread.blocking === true);
+  add(
+    "open",
+    "未対応コメント",
+    open.length === 0,
+    `${open.length}件（ブロッカー ${blocking.length}件）`,
+    [...blocking, ...open.filter((r) => r.thread.blocking !== true)].map(threadItem),
+  );
+  const orphaned = input.threads.filter((r) => r.status === "orphaned");
+  add(
+    "orphaned",
+    "孤児コメント",
+    orphaned.length === 0,
+    `${orphaned.length}件`,
+    orphaned.map(threadItem),
+  );
+
+  const unknown = stale || (!pdf && "PDF を確認中");
+  const over = pdf !== undefined && maxPages !== undefined && pdf.pages > maxPages;
+  add(
+    "pages",
+    "ページ数",
+    !unknown && !over,
+    unknown || `${pdf!.pages}ページ${maxPages === undefined ? "" : `（上限 ${maxPages}）`}`,
+  );
+  return checks;
+}
+
+/** PDF のページ数と「??」の残るページ。ビューワとは別に読む */
+export async function inspectPdf(bytes: Uint8Array): Promise<PdfFacts> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  // PDF.js は渡したバッファを Worker へ移して空にするため、写しを渡す
+  const loading = pdfjs.getDocument({ data: bytes.slice() });
+  try {
+    const doc = await loading.promise;
+    const unresolvedPages: number[] = [];
+    for (let number = 1; number <= doc.numPages; number++) {
+      const content = await (await doc.getPage(number)).getTextContent();
+      const text = content.items.map((item) => ("str" in item ? item.str : "")).join("");
+      if (text.includes("??")) unresolvedPages.push(number);
+    }
+    return { pages: doc.numPages, unresolvedPages };
+  } finally {
+    void loading.destroy();
+  }
+}

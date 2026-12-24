@@ -42,6 +42,8 @@ import {
   type Files,
 } from "./files";
 import { PdfViewer } from "./pdf-viewer";
+import type { PreflightTarget } from "./preflight";
+import { PreflightDialog } from "./preflight-dialog";
 import {
   acceptSuggestion,
   addReply,
@@ -86,6 +88,7 @@ import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
 const DEBOUNCE_MS = 400;
+const MAX_PAGES_STORAGE_KEY = "eliss-web:max-pages";
 
 interface CompileInput {
   files: Files;
@@ -546,6 +549,32 @@ export function App() {
     flush();
     focusBeforePalette?.focus();
   };
+  const [preflightOpen, setPreflightOpen] = createSignal(false);
+  const [maxPages, setMaxPages] = createSignal(
+    Number(localStorage.getItem(MAX_PAGES_STORAGE_KEY)) || undefined,
+  );
+  const changeMaxPages = (value: number | undefined) => {
+    setMaxPages(value);
+    try {
+      localStorage.setItem(MAX_PAGES_STORAGE_KEY, String(value ?? ""));
+    } catch {
+      // 保存できなくても、今回の検査には使う
+    }
+  };
+  const selectPreflightTarget = (target: PreflightTarget) => {
+    setPreflightOpen(false);
+    flush();
+    if ("diagnostic" in target) {
+      selectDiagnostic(target.diagnostic);
+      return;
+    }
+    const { thread } = target.thread;
+    if (thread.target !== active()) {
+      setActive(thread.target);
+      flush();
+    }
+    selectThreadById(thread.id);
+  };
   let downloadLink: HTMLAnchorElement | undefined = undefined;
   const commands = (): Command[] => [
     { label: "全ファイルを検索・置換", keys: "Ctrl+Shift+F", run: () => showTreeSidebar(true) },
@@ -560,6 +589,7 @@ export function App() {
     { label: "表示: PDFのみ", run: () => updateLayout({ mode: "preview" }) },
     { label: "コメント欄を表示", run: showReview },
     { label: "PDFを保存", run: () => downloadLink?.click() },
+    { label: "提出前チェック", run: () => setPreflightOpen(true) },
   ];
   const onShortcut = (event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
@@ -646,6 +676,15 @@ export function App() {
             <Icon name="command" />
           </button>
           <OpenCommentsButton count={openCount()} onClick={showReview} />
+          <button
+            type="button"
+            class="icon-button preflight-open"
+            aria-label="提出前チェック"
+            title="提出前チェック"
+            onClick={() => setPreflightOpen(true)}
+          >
+            <Icon name="list-checks" />
+          </button>
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
             class="button theme-toggle"
@@ -813,6 +852,21 @@ export function App() {
       </main>
       <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
       <TabBar tab={tab()} onChange={setTab} />
+      <Show when={preflightOpen()}>
+        <PreflightDialog
+          input={{
+            threads: resolvedThreads(),
+            diagnostics: diagnostics(),
+            compiling: compiling(),
+            paths: paths(),
+          }}
+          pdfBytes={pdf()?.bytes}
+          maxPages={maxPages()}
+          onMaxPages={changeMaxPages}
+          onSelect={selectPreflightTarget}
+          onClose={() => setPreflightOpen(false)}
+        />
+      </Show>
       <Show when={paletteOpen()}>
         <CommandPalette
           commands={commands()}

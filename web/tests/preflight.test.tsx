@@ -1,0 +1,122 @@
+import { render } from "@solidjs/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { saveProject, type Files } from "../src/files";
+import { checkPreflight, type PreflightInput } from "../src/preflight";
+import {
+  createThread,
+  loadThreads,
+  resolveThreads,
+  serializeThread,
+  threadPath,
+} from "../src/review";
+
+vi.mock("../src/typst", () => ({
+  compileToPdf: () =>
+    Promise.resolve({
+      diagnostics: [
+        {
+          severity: "error",
+          path: "sub.typ",
+          line: 1,
+          message: "label `<x>` does not exist in the document",
+        },
+      ],
+      hasError: true,
+    }),
+}));
+
+const SOURCE = "一つ目の文です。\n";
+
+function fixture(): Files {
+  const files: Files = { "main.typ": "本文。\n", "sub.typ": SOURCE };
+  const thread = createThread({
+    target: "sub.typ",
+    text: SOURCE,
+    start: 0,
+    end: 8,
+    body: "直してください",
+    tags: { blocking: true },
+    threadId: "thr-00000000000a",
+  });
+  files[threadPath(thread.id)] = serializeThread(thread);
+  const lost = {
+    ...thread,
+    id: "thr-00000000000b",
+    anchor: { ...thread.anchor, exact: "消えた文" },
+  };
+  files[threadPath(lost.id)] = serializeThread(lost);
+  return files;
+}
+
+const input = (patch: Partial<PreflightInput> = {}): PreflightInput => ({
+  threads: [],
+  diagnostics: [],
+  compiling: false,
+  pdf: { pages: 3, unresolvedPages: [] },
+  paths: ["main.typ", "sub.typ"],
+  ...patch,
+});
+const byId = (value: PreflightInput) =>
+  Object.fromEntries(checkPreflight(value).map((c) => [c.id, c]));
+
+describe("提出前検査の判定", () => {
+  it("問題が無ければすべて OK", () => {
+    expect(checkPreflight(input()).every((c) => c.ok)).toBe(true);
+  });
+
+  it("未対応・ブロッカー・孤児を数える", () => {
+    const files = fixture();
+    const checks = byId(input({ threads: resolveThreads(loadThreads(files), files) }));
+    expect(checks.open.detail).toBe("1件（ブロッカー 1件）");
+    expect(checks.orphaned).toMatchObject({ ok: false, detail: "1件" });
+  });
+
+  it("「??」とページ上限の超過は NG", () => {
+    const checks = byId(input({ pdf: { pages: 3, unresolvedPages: [2] }, maxPages: 2 }));
+    expect(checks.references).toMatchObject({ ok: false, detail: "1件" });
+    expect(checks.pages).toMatchObject({ ok: false, detail: "3ページ（上限 2）" });
+  });
+
+  it("コンパイル中や失敗のときは、古い PDF を根拠に OK にしない", () => {
+    expect(checkPreflight(input({ compiling: true })).filter((c) => c.ok)).toHaveLength(2);
+    const failed = byId(input({ diagnostics: [{ severity: "error", path: "", message: "x" }] }));
+    expect(failed.references.ok).toBe(false);
+    expect(failed.pages.ok).toBe(false);
+  });
+});
+
+describe("提出前検査の画面", () => {
+  let host: HTMLDivElement;
+  let dispose: () => void;
+  const $ = <T extends HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    saveProject(localStorage, { files: fixture(), active: "main.typ" });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect($(".status").textContent).toContain("エラー 1件"));
+    $("button.preflight-open").click();
+    await vi.waitFor(() => expect($(".preflight")).toBeTruthy());
+  });
+  afterEach(() => {
+    dispose();
+    host.remove();
+  });
+
+  it("NG の項目を並べ、コメントを押すと対象ファイルのそのスレッドへ移る", async () => {
+    expect($('[data-check="open"]').dataset.ok).toBe("false");
+    $('[data-check="open"] button.preflight-item').click();
+    await vi.waitFor(() => {
+      expect(host.querySelector(".preflight")).toBeNull();
+      expect($(".review-item.selected").dataset.threadId).toBe("thr-00000000000a");
+    });
+  });
+
+  it("診断を押すとエラーのファイルを開く", async () => {
+    $('[data-check="references"] button.preflight-item').click();
+    await vi.waitFor(() => expect($(".cm-content").textContent).toContain("一つ目の文です。"));
+  });
+});
