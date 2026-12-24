@@ -5,7 +5,7 @@ import { CommentComposer, CommentTrigger } from "./comment-composer";
 import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
-import { CompileStatus, EngineBadge } from "./status";
+import { CompileStatus, EngineBadge, OpenCommentsButton, SaveStatus } from "./status";
 import { LayoutSwitch, ResizeHandle, SidebarToggle, type ViewMode } from "./layout";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
@@ -240,6 +240,12 @@ function Catalog() {
           <CompileStatus state="running" text="コンパイル中…" detail="2回目 3ページ" />
           <CompileStatus state="success" text="コンパイル成功" />
           <CompileStatus state="error" text="エラー 2件" />
+        </div>
+        <div class="harness-row" role="group" aria-label="保存状態と未対応コメント数">
+          <SaveStatus state="saved" />
+          <SaveStatus state="saving" />
+          <SaveStatus state="failed" />
+          <OpenCommentsButton count={3} onClick={() => {}} />
         </div>
         <div class="harness-row">
           <span class="review-badge">未対応</span>
