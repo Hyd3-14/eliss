@@ -168,6 +168,23 @@ describe("TeX Live スナップショット配信 Worker", () => {
     expect(response.status).toBe(405);
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
   });
+
+  it("成功でも失敗でも cross-origin isolation のヘッダが付く", async () => {
+    const { env } = makeEnv();
+    const url = `${TLNET_BASE}/tlpkg/texlive.tlpdb.xz`;
+    const requests: [number, Request][] = [
+      [200, new Request(url)],
+      [304, new Request(url, { headers: { "If-None-Match": '"tlpdb-etag"' } })],
+      [404, new Request(`${TLNET_BASE}/archive/no-such-package.tar.xz`)],
+      [405, new Request(url, { method: "POST" })],
+    ];
+    for (const [status, request] of requests) {
+      const response = await worker.fetch(request, env);
+      expect(response.status).toBe(status);
+      expect(response.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+      expect(response.headers.get("Cross-Origin-Embedder-Policy")).toBe("credentialless");
+    }
+  });
 });
 
 describe("配信停止フラグ", () => {

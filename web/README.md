@@ -68,7 +68,7 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 ### 実ブラウザ e2e（Playwright）
 
-`editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
+`editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`isolation.spec.ts` は、応答の COOP と COEP、ページの `crossOriginIsolated`、その状態での Typst のコンパイル成功を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
 
 `tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、進捗の通知、取得失敗時の診断を確認します。`tex-editor.spec.ts` は、ビルド済みの画面で LaTeX 原稿の作成、`\input` 先の編集の反映、未定義の命令の診断と PDF の併記を確認します。どちらも TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
 
@@ -81,6 +81,8 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 ## デプロイ（Cloudflare Workers）
 
 配信は静的アセットに Worker を足した形です。Worker のエントリは `worker/index.ts` で、設定は `cloudflare.config.ts` です。`/tlnet/<日付>/` へのアクセスだけ Worker が先に処理し（`runWorkerFirst`）、固定日付の TeX Live スナップショットを R2 バケット `eliss-tlnet`（バインディング `TLNET_BUCKET`）から返します。それ以外のパスは従来どおり静的アセットへ渡されます。
+
+ページを cross-origin isolated にするため、すべての応答に COOP と COEP を付けます（[ADR 0005](../docs/adr/0005-cross-origin-isolation.md)）。静的アセットの分は `public/_headers`、`/tlnet/` の分は `worker/index.ts` にあるので、値を変えるときは両方を直します。
 
 ```sh
 pnpm exec cf build    # cf が vp build へ委譲し、Build Output を作る

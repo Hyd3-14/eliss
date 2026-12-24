@@ -20,7 +20,7 @@ async function openBlankPage(page: Page, isolated: boolean, tlnetStatus = 200) {
   const headers: Record<string, string> = isolated
     ? {
         "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp",
+        "Cross-Origin-Embedder-Policy": "credentialless",
       }
     : {};
   await page.route(`${DEV_URL}/**`, async (route) => {
