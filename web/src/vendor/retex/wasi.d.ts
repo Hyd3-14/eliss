@@ -11,6 +11,8 @@ export class FileSystem {
   missing: ((path: string) => boolean) | null;
   add(path: string, data: Uint8Array, fetch?: undefined, size?: undefined, mtime?: bigint): void;
   mkdirs(path: string): void;
+  /** ファイルでもフォルダでも、path にあるものを外す */
+  remove(path: string): void;
   files(path: string): Iterable<[path: string, file: File]>;
   read(path: string): Uint8Array<ArrayBuffer> | undefined;
 }
@@ -24,5 +26,9 @@ export class Wasi {
     stderr: (bytes: Uint8Array) => void;
   });
   imports(): WebAssembly.Imports;
+  /** 実行を始めるまでは null */
+  memory: WebAssembly.Memory | null;
+  nextFd: number;
   start(instance: WebAssembly.Instance): number;
+  resume(instance: WebAssembly.Instance, image: Uint8Array, nextFd: number): number;
 }

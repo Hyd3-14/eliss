@@ -1,5 +1,6 @@
 import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
 import type { Files } from "./files";
+import { imageKey, matchingImage, runWithImage, type PreambleImage } from "./preamble-image";
 import { loadCache, sameCache, saveCache, type CacheEntry } from "./tex-cache";
 import { fetchViaSab, fetchViaXhr, type FetchRequest } from "./tex-fetch";
 import { FileSystem, Wasi } from "./vendor/retex/wasi.js";
@@ -26,9 +27,15 @@ export type WorkerReply =
 const REPOSITORY = `${TLNET_PATH_PREFIX}${TLNET_SNAPSHOT_DATE}`;
 const PROJECT_DIR = "/work";
 const CACHE_DIR = "/cache";
+/** 再開した実行が次の再開のために残すファイル。消すのはホストの役目（ABI.md） */
+const RESUME_STATE = "/.retex-resume";
 
 let modulePromise: Promise<WebAssembly.Module> | undefined;
-let cache: CacheEntry[] | undefined;
+let cache: CacheEntry[] = [];
+/** 再開には前回の補助ファイルと更新時刻が要るため、実行をまたいで持ち続ける */
+let fs: FileSystem | undefined;
+let project: Files = {};
+let image: PreambleImage | undefined;
 
 function reply(message: WorkerReply): void {
   self.postMessage(message);
@@ -49,20 +56,40 @@ function getModule(): Promise<WebAssembly.Module> {
   return modulePromise;
 }
 
-async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<WorkerReply> {
-  const module = await getModule();
-  const saved = (cache ??= await loadCache(REPOSITORY));
+interface RunResult {
+  /** 終了コード。例外で止まったときは無い */
+  code?: number;
+  output?: string;
+  error?: string;
+  records: Record<string, unknown>[];
+}
 
-  const fs = new FileSystem();
-  for (const dir of ["/home", CACHE_DIR, PROJECT_DIR]) fs.mkdirs(dir);
-  for (const { path, data, mtime } of saved) fs.add(path, data, undefined, undefined, mtime);
+/** 前回から変わった原稿だけを置き直す。更新時刻が変わるとプリアンブルイメージが使えなくなる */
+function syncProject(target: FileSystem, files: Files): void {
+  target.mkdirs(PROJECT_DIR);
+  for (const path of Object.keys(project)) {
+    if (!Object.hasOwn(files, path)) target.remove(`${PROJECT_DIR}/${path}`);
+  }
   const encoder = new TextEncoder();
   for (const [path, source] of Object.entries(files)) {
-    fs.add(`${PROJECT_DIR}/${path}`, encoder.encode(source));
+    if (project[path] !== source) target.add(`${PROJECT_DIR}/${path}`, encoder.encode(source));
   }
+  project = files;
+}
 
-  let error: string | undefined;
-  fs.missing = (path) => {
+async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<WorkerReply> {
+  const module = await getModule();
+  if (!fs) {
+    cache = await loadCache(REPOSITORY);
+    fs = new FileSystem();
+    for (const dir of ["/home", CACHE_DIR]) fs.mkdirs(dir);
+    for (const { path, data, mtime } of cache) fs.add(path, data, undefined, undefined, mtime);
+  }
+  const host = fs;
+  syncProject(host, files);
+
+  let fetchError: string | undefined;
+  host.missing = (path) => {
     if (!path.startsWith(`${REPOSITORY}/`)) return false;
     reply({ kind: "download", file: path.slice(REPOSITORY.length + 1) });
     try {
@@ -70,69 +97,111 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
         ? fetchViaSab(fetchBuffer, path, (request) => reply({ kind: "fetch", ...request }))
         : fetchViaXhr(path);
       if (bytes === null) return false;
-      fs.add(path, bytes);
+      host.add(path, bytes);
       return true;
     } catch (cause) {
-      error = (cause as Error).message;
+      fetchError = (cause as Error).message;
       throw cause;
     }
   };
 
-  let output: string | undefined;
-  let pending = "";
-  const stdoutDecoder = new TextDecoder();
-  const stdout = (bytes: Uint8Array) => {
-    const lines = (pending + stdoutDecoder.decode(bytes, { stream: true })).split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) {
-      // TeX の \write18 などが混ざっても、レコード以外の行は読み飛ばす
-      if (!line.startsWith("{")) continue;
-      let record: Record<string, unknown>;
-      try {
-        record = JSON.parse(line) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      if (record.type === "finished") output = String(record.output);
-      reply({ kind: "record", record });
-    }
+  const args = ["retex", "--color=never", "--message-format=json", entry];
+  const env = {
+    HOME: "/home",
+    PWD: PROJECT_DIR,
+    RETEX_CACHE: CACHE_DIR,
+    RETEX_REPOSITORY: REPOSITORY,
+    PATH: "/usr/bin:/bin",
   };
-  let stderr = "";
-  const stderrDecoder = new TextDecoder();
+  const key = imageKey(args, env, Object.keys(files));
 
-  const wasi = new Wasi({
-    fs,
-    args: ["retex", "--color=never", "--message-format=json", entry],
-    env: {
-      HOME: "/home",
-      PWD: PROJECT_DIR,
-      RETEX_CACHE: CACHE_DIR,
-      RETEX_REPOSITORY: REPOSITORY,
-      PATH: "/usr/bin:/bin",
-    },
-    stdout,
-    stderr: (bytes) => {
-      stderr += stderrDecoder.decode(bytes, { stream: true });
-    },
-  });
-  try {
-    // retex.snapshot を空にしてプリアンブルイメージを無効にする（ADR 0003）
-    const imports = { ...wasi.imports(), retex: { snapshot: () => {} } };
-    const code = wasi.start(await WebAssembly.instantiate(module, imports));
-    if (output === undefined) error ??= `retex が終了コード ${code} で終わりました\n${stderr}`;
-  } catch (cause) {
-    error ??= cause instanceof Error ? cause.message : String(cause);
+  const run = async (from?: PreambleImage): Promise<RunResult> => {
+    const result: RunResult = { records: [] };
+    fetchError = undefined;
+    if (!from) {
+      image = undefined;
+      host.remove(RESUME_STATE);
+    }
+
+    let pending = "";
+    const stdoutDecoder = new TextDecoder();
+    const stdout = (bytes: Uint8Array) => {
+      const lines = (pending + stdoutDecoder.decode(bytes, { stream: true })).split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        // TeX の \write18 などが混ざっても、レコード以外の行は読み飛ばす
+        if (!line.startsWith("{")) continue;
+        let record: Record<string, unknown>;
+        try {
+          record = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (record.type === "finished") result.output = String(record.output);
+        if (record.type === "progress") reply({ kind: "record", record });
+        else result.records.push(record);
+      }
+    };
+    let stderr = "";
+    const stderrDecoder = new TextDecoder();
+
+    const wasi = new Wasi({
+      fs: host,
+      args,
+      env,
+      stdout,
+      stderr: (bytes) => {
+        stderr += stderrDecoder.decode(bytes, { stream: true });
+      },
+    });
+    const snapshot = () => {
+      try {
+        const memory = new Uint8Array(wasi.memory!.buffer).slice();
+        image = { module, key, memory, nextFd: wasi.nextFd };
+      } catch (cause) {
+        // イメージは高速化だけのものなので、メモリが足りなくてもコンパイルは続ける
+        console.warn("プリアンブルイメージを保存できませんでした", cause);
+      }
+    };
+    try {
+      const imports = { ...wasi.imports(), retex: { snapshot } };
+      const instance = await WebAssembly.instantiate(module, imports);
+      result.code = from ? wasi.resume(instance, from.memory, from.nextFd) : wasi.start(instance);
+      if (result.output === undefined) {
+        result.error = `retex が終了コード ${result.code} で終わりました\n${stderr}`;
+      }
+    } catch (cause) {
+      result.error = cause instanceof Error ? cause.message : String(cause);
+    }
+    result.error = fetchError ?? result.error;
+    return result;
+  };
+
+  const { code, output, error, records } = await runWithImage(
+    matchingImage(image, module, key),
+    run,
+  );
+  // やり直しになった実行の診断は、最後の実行と重なるので送らない
+  for (const record of records) reply({ kind: "record", record });
+  const pdf = output === undefined ? undefined : host.read(`${PROJECT_DIR}/${output}`);
+
+  host.remove(RESUME_STATE);
+  host.remove(TLNET_PATH_PREFIX);
+  if (code !== 0 && code !== 1) {
+    // 異常終了で壊れたかもしれない補助ファイルを、次の実行へ持ち越さない
+    host.remove(PROJECT_DIR);
+    project = {};
   }
 
   // 途中で失敗しても、入ったパッケージは次の実行で続きから使える（ABI.md）
-  cache = Array.from(fs.files(CACHE_DIR), ([path, file]) => ({
+  const saved = cache;
+  cache = Array.from(host.files(CACHE_DIR), ([path, file]) => ({
     path,
     data: file.bytes().subarray(0, file.size),
     mtime: file.mtime,
   }));
   if (!sameCache(saved, cache)) await saveCache(cache, REPOSITORY);
 
-  const pdf = output === undefined ? undefined : fs.read(`${PROJECT_DIR}/${output}`);
   return { kind: "result", pdf, error };
 }
 

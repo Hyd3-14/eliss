@@ -83,6 +83,90 @@ for (const isolated of [true, false]) {
   });
 }
 
+/** 開発サーバーが返す wasi.js に記録を足し、retex の入口と終了コードを順に集める */
+async function recordRuns(page: Page) {
+  const runs: string[] = [];
+  page.on("console", (message) => {
+    const run = /^retex-run (.*)$/.exec(message.text());
+    if (run) runs.push(run[1]);
+  });
+  await page.route(/\/vendor\/retex\/wasi\.js/, async (route) => {
+    const response = await route.fetch();
+    const body = `${await response.text()}
+for (const name of ["start", "resume"]) {
+  const original = Wasi.prototype[name];
+  Wasi.prototype[name] = function (...args) {
+    const code = original.apply(this, args);
+    console.log(\`retex-run \${name}:\${code}\`);
+    return code;
+  };
+}`;
+    return route.fulfill({ response, body });
+  });
+  return runs;
+}
+
+test("本文の編集はプリアンブルイメージから再開し、プリアンブルの編集は最初から実行する", async ({
+  page,
+}) => {
+  await openBlankPage(page, true);
+  const runs = await recordRuns(page);
+  const build = async (files: Record<string, string>) => {
+    runs.length = 0;
+    const result = await page.evaluate(async (input) => {
+      const path = "/src/tex.ts";
+      const { compileTex } = (await import(path)) as typeof Tex;
+      const { pdf, diagnostics } = await compileTex(input);
+      // 作成日時と ID は実行のたびに変わるため、比べる前に落とす
+      const pdfText = new TextDecoder("latin1")
+        .decode(pdf)
+        .replace(/\/(CreationDate|ModDate) ?\([^)]*\)/g, "")
+        .replace(/\/ID ?\[[^\]]*\]/g, "");
+      return { pdfText, diagnostics };
+    }, files);
+    expect(result.pdfText.slice(0, 5)).toBe("%PDF-");
+    return { ...result, runs: [...runs] };
+  };
+  const edit = (from: string, to: string) => {
+    expect(SOURCE).toContain(from);
+    return SOURCE.replace(from, to);
+  };
+  const body = edit("\\end{document}", "本文だけを変えた。\n$&");
+  const label = edit("\\end{document}", "\\label{here}\\pageref{here}\n$&");
+  const preamble = body.replace("\\begin{document}", "\\pagestyle{empty}\n$&");
+  const optional = edit("\\begin{document}", "\\InputIfFileExists{opt.tex}{}{}\n$&");
+
+  expect((await build({ "main.tex": SOURCE })).runs).toEqual(["start:0"]);
+
+  const resumed = await build({ "main.tex": body });
+  expect(resumed).toMatchObject({ runs: ["resume:0"], diagnostics: [] });
+
+  const rerun = await build({ "main.tex": label });
+  expect(rerun).toMatchObject({ runs: ["resume:76", "resume:0"], diagnostics: [] });
+
+  const stale = await build({ "main.tex": preamble });
+  expect(stale).toMatchObject({ runs: ["resume:75", "start:0"], diagnostics: [] });
+  expect(stale.pdfText).not.toBe(resumed.pdfText);
+
+  // プリアンブルが探すファイルを後から足したときは、75 を待たずに最初から実行する
+  await build({ "main.tex": optional });
+  const added = await build({ "main.tex": optional, "opt.tex": "\\undefinedx\n" });
+  expect(added.runs).toEqual(["start:1"]);
+  expect(added.diagnostics).toContainEqual(expect.objectContaining({ path: "opt.tex" }));
+
+  // イメージを持たない新しい Worker の PDF と一致する
+  for (const [source, pdfText] of [
+    [body, resumed.pdfText],
+    [label, rerun.pdfText],
+    [preamble, stale.pdfText],
+  ]) {
+    await page.reload();
+    const fresh = await build({ "main.tex": source });
+    expect(fresh.runs[0]).toMatch(/^start:/);
+    expect(fresh.pdfText === pdfText).toBe(true);
+  }
+});
+
 test("パッケージを取得できないときは、理由を診断で返す", async ({ page }) => {
   await openBlankPage(page, true, 503);
   const outcome = await compile(page, SOURCE);
