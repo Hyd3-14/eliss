@@ -41,7 +41,9 @@ import {
   type Entry,
   type Files,
 } from "./files";
-import { PdfViewer } from "./pdf-viewer";
+import type { PdfSelection } from "./pdf-selection";
+import { locateSelection } from "./pdf-source";
+import { PdfViewer, type PdfCommenting, type PdfHighlight } from "./pdf-viewer";
 import type { PreflightTarget } from "./preflight";
 import { PreflightDialog } from "./preflight-dialog";
 import {
@@ -59,6 +61,7 @@ import {
   threadPath,
   withResolvedPosition,
   type ReanchorCandidate,
+  type CreateThreadOptions,
   type ResolvedThread,
   type ReviewTags,
   type ReviewThread,
@@ -295,6 +298,12 @@ export function App() {
     if (!all.includes(TEX_MAIN_FILE)) all.push(TEX_MAIN_FILE);
     return all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   });
+  // PDF の文字列に対応する原稿を探すファイル。開いているファイル、対象の順に優先する
+  const sourcePaths = () =>
+    [active(), entry(), ...paths()].filter(
+      (path, i, all) =>
+        engineOf(path) === engine() && Object.hasOwn(files(), path) && all.indexOf(path) === i,
+    );
   const pdfName = () =>
     entry()
       .replace(/^.*\//, "")
@@ -340,6 +349,7 @@ export function App() {
   // focus を false にするのは巡回用。ボタンを続けて押せるようにし、キー入力が選択範囲を上書きしないようにする
   const selectThread = (resolved: ResolvedThread, focus = true) => {
     setSelectedThreadId(resolved.thread.id);
+    setReveal((count) => count + 1);
     if (resolved.range) {
       revealEditor();
       // スマホのシートから選んだときは、キーボードを出さないようフォーカスを移さない
@@ -359,6 +369,20 @@ export function App() {
     });
   };
 
+  const addThread = (options: CreateThreadOptions): string | undefined => {
+    let thread: ReviewThread;
+    try {
+      do thread = createThread(options);
+      while (Object.hasOwn(files(), threadPath(thread.id)));
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    const serialized = serializeThread(thread);
+    setFiles((prev) => ({ ...prev, [threadPath(thread.id)]: serialized }));
+    setSelectedThreadId(thread.id);
+    return undefined;
+  };
+
   // 指定の範囲、無ければエディタの選択範囲かカーソル位置の文を対象に、新しいスレッドを足す
   const addReviewComment = (
     body: string,
@@ -373,35 +397,52 @@ export function App() {
     if (range.start >= range.end || text.slice(range.start, range.end).trim() === "") {
       return "コメントの対象が空です。範囲を選ぶか、文の中にカーソルを置いてください";
     }
-    let thread: ReturnType<typeof createThread>;
-    try {
-      thread = createThread({
-        target: active(),
-        text,
-        start: range.start,
-        end: range.end,
+    return addThread({ target: active(), text, ...range, body, tags });
+  };
+
+  // PDF 上の選択は、対応する原稿の範囲を探してコメントを付ける
+  const locatePdfSelection = ({ text: exact, prefix, suffix }: PdfSelection) =>
+    locateSelection(files(), sourcePaths(), { exact, prefix, suffix });
+  const pdfCommenting: PdfCommenting = {
+    target: (selection) => {
+      const found = locatePdfSelection(selection);
+      return (
+        found && { quote: files()[found.path].slice(found.from, found.to), exact: found.exact }
+      );
+    },
+    onSave: (body, tags, selection) => {
+      const found = locatePdfSelection(selection);
+      if (!found) {
+        return "原稿が変わり、対象が見つかりません。エディタで範囲を選んでください";
+      }
+      const { path, from, to } = found;
+      const problem = addThread({
+        target: path,
+        text: files()[path],
+        start: from,
+        end: to,
         body,
         tags,
       });
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-    let path = threadPath(thread.id);
-    while (Object.hasOwn(files(), path)) {
-      thread = createThread({
-        target: active(),
-        text,
-        start: range.start,
-        end: range.end,
-        body,
-        tags,
-      });
-      path = threadPath(thread.id);
-    }
-    const serialized = serializeThread(thread);
-    setFiles((prev) => ({ ...prev, [path]: serialized }));
-    setSelectedThreadId(thread.id);
-    return undefined;
+      if (problem) return problem;
+      // コメント欄とエディタは、開いているファイルのコメントだけを示す
+      setActive(path);
+      flush();
+      editorJump.jumpToRange(from, to, false);
+      return undefined;
+    },
+    onEditor: () => {
+      revealEditor();
+      editorJump.getView()?.focus();
+    },
+  };
+  // 選択中のコメントを PDF の上でも示す。reveal は、選び直すたびに見える位置へ戻すための番号
+  const [reveal, setReveal] = createSignal(0);
+  const pdfHighlight = (): PdfHighlight | undefined => {
+    const thread = resolvedThreads().find((r) => r.thread.id === selectedThreadId())?.thread;
+    if (!thread || engineOf(thread.target) !== engine()) return undefined;
+    const { exact, prefix, suffix } = thread.anchor;
+    return { exact, prefix, suffix, reveal: reveal() };
   };
 
   const updateThread = (resolved: ResolvedThread, next: ReviewThread) => {
@@ -527,12 +568,9 @@ export function App() {
     setFiles((prev) => ({ ...prev, ...updates }));
   };
 
-  // SyncTeX 相当の対応表は無いため、文字列の一致で探す。開いているファイル、対象の順に優先する
+  // SyncTeX 相当の対応表は無いため、文字列の一致で探す
   const jumpToSource = (text: string) => {
-    const candidates = [active(), entry(), ...paths()].filter(
-      (path, i, all) => engineOf(path) === engine() && all.indexOf(path) === i,
-    );
-    const found = locateText(files(), candidates, text);
+    const found = locateText(files(), sourcePaths(), text);
     if (found) goTo(found.path, found.from, found.to);
   };
 
@@ -811,7 +849,14 @@ export function App() {
               </div>
             }
           >
-            {(current) => <PdfViewer data={current().bytes} onSource={jumpToSource} />}
+            {(current) => (
+              <PdfViewer
+                data={current().bytes}
+                onSource={jumpToSource}
+                commenting={pdfCommenting}
+                highlight={pdfHighlight()}
+              />
+            )}
           </Show>
         </div>
         <Show when={layout().reviewOpen}>

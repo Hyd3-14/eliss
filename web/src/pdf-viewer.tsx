@@ -1,11 +1,31 @@
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
-import type { RegisteredPageHandle } from "textglide";
+import { createEffect, createSignal, flush, onSettled, Show } from "solid-js";
+import type { NormalizedRect, RegisteredPageHandle } from "textglide";
 import "textglide/styles.css";
 import { Icon, type IconName } from "./icons";
+import { PdfComment, type CommentTarget } from "./pdf-comment";
+import { highlightRects, textOf, type TextItems } from "./pdf-highlight";
 import { canCopy, startSelection, type PdfSelection } from "./pdf-selection";
+import { locateInPdf, type PdfRange, type Quote } from "./pdf-source";
 import { readText } from "./pdf-text";
+import type { ReviewTags } from "./review";
+
+/** 原稿の引用を PDF の上で示す */
+export interface PdfHighlight extends Quote {
+  /** 変わるたびに、該当箇所が見えるところまでスクロールする */
+  reveal: number;
+}
+
+/** PDF 上の選択に付けるコメント */
+export interface PdfCommenting {
+  /** 選択に対応する原稿。見つからなければ undefined */
+  target: (selection: PdfSelection) => CommentTarget | undefined;
+  /** 保存する。失敗したら理由の文字列を返す */
+  onSave: (body: string, tags: ReviewTags, selection: PdfSelection) => string | undefined;
+  /** 原稿の側で範囲を選び直す */
+  onEditor: () => void;
+}
 
 /** 倍率。文字列はペインの大きさに合わせ続けるモード */
 export type Zoom = "width" | "page" | number;
@@ -71,6 +91,10 @@ interface Page {
   task?: RenderTask;
   /** 描画済みか描画中の、1pt あたりの画素数 */
   resolution?: number;
+  /** ハイライトする箇所を探すための文字。文字の層より先に、描かないページの分も読む */
+  content?: ReturnType<PDFPageProxy["getTextContent"]>;
+  ranges?: PdfRange[];
+  highlight?: HTMLDivElement;
 }
 
 function createPage(proxy: PDFPageProxy): Page {
@@ -143,11 +167,60 @@ async function drawText(page: Page, factor: number): Promise<void> {
     await layer.render();
     if (page.text !== container) return;
     page.letters = { items: content.items, styles: content.styles, textDivs: layer.textDivs };
+    if (page.ranges?.length) await drawHighlight(page);
   } catch (error) {
     // 読み込みの途中で文書が差し替わった
     if (page.text !== container) return;
     throw error;
   }
+}
+
+/** quote に一致する箇所を探し、見つかったページへ ranges を入れる */
+async function findHighlight(pages: Page[], quote: Quote | undefined): Promise<PdfRange[][]> {
+  if (!quote) return pages.map(() => []);
+  const contents = await Promise.all(
+    pages.map((page) => (page.content ??= page.proxy.getTextContent())),
+  );
+  const ranges = locateInPdf(
+    contents.map(({ items }) => textOf(items as TextItems)),
+    quote,
+  );
+  return pages.map((_, index) => ranges.filter(({ page }) => page === index));
+}
+
+/** 文字の層があればその実寸で、無ければ PDF の文字の大きさで、ハイライトを描き直す */
+async function drawHighlight(page: Page): Promise<NormalizedRect[]> {
+  const { textglide } = await loadPdfjs();
+  const content = await page.content;
+  page.highlight?.remove();
+  page.highlight = undefined;
+  if (!content || !page.ranges?.length) return [];
+  const { proxy, letters, text, element } = page;
+  const measured =
+    letters && text?.offsetWidth
+      ? textglide.measurePageFromDom(proxy.pageNumber, text, element, letters)
+      : undefined;
+  const items = (measured ? letters!.items : content.items) as TextItems;
+  const layout =
+    measured?.layout ??
+    textglide.buildPageLayoutFromTextContent(
+      proxy.pageNumber,
+      content,
+      proxy.getViewport({ scale: 1 }),
+    );
+  const frame = measured && textglide.getPageFrameBounds(text!, element);
+  const rects = page.ranges.flatMap((range) =>
+    highlightRects(textglide, items, layout, range, measured?.dom, frame),
+  );
+  page.highlight = document.createElement("div");
+  page.highlight.className = "pdf-highlight";
+  for (const { x, y, width, height } of rects) {
+    const mark = document.createElement("div");
+    mark.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${width * 100}%;height:${height * 100}%`;
+    page.highlight.append(mark);
+  }
+  element.append(page.highlight);
+  return rects;
 }
 
 /**
@@ -159,6 +232,9 @@ export function PdfViewer(props: {
   onSource?: (text: string) => void;
   /** 選択が決まるか無くなるたびに呼ぶ。コピーを禁じた PDF では選択があっても呼ばない */
   onSelect?: (selection: PdfSelection | null) => void;
+  /** 渡すと、選択した範囲にコメントの入口を出す */
+  commenting?: PdfCommenting;
+  highlight?: PdfHighlight;
 }) {
   let scroller: HTMLDivElement | undefined = undefined;
   let host: HTMLDivElement | undefined = undefined;
@@ -170,6 +246,7 @@ export function PdfViewer(props: {
     setView(state);
   };
 
+  let disposed = false;
   let doc: PDFDocumentProxy | undefined;
   let pages: Page[] = [];
   /** コピーを禁じた PDF では undefined にし、ブラウザの選択のままにする */
@@ -256,6 +333,107 @@ export function PdfViewer(props: {
     });
   };
 
+  let popover: HTMLDivElement | undefined = undefined;
+  let comment: { selection: PdfSelection; open: boolean } | undefined;
+  const [commentView, setCommentView] = createSignal(comment);
+
+  /** 選択の上に置き、入らなければ下に置く。長い選択でも見えている範囲からは出さない */
+  const placeComment = () => {
+    if (!comment || !popover || isHidden()) return;
+    const sheets = comment.selection.pages.map(({ page, rects }) => {
+      const { element } = pages[Math.min(page, pages.length) - 1];
+      const { offsetTop, offsetLeft, offsetWidth, offsetHeight } = element;
+      return {
+        left: offsetLeft + Math.min(...rects.map(({ x }) => x)) * offsetWidth,
+        top: offsetTop + Math.min(...rects.map(({ y }) => y)) * offsetHeight,
+        bottom: offsetTop + Math.max(...rects.map(({ y, height }) => y + height)) * offsetHeight,
+      };
+    });
+    const { offsetWidth, offsetHeight } = popover as HTMLDivElement;
+    const { top, left, width, height } = viewport();
+    const gap = 8;
+    const above = sheets[0].top - offsetHeight - gap;
+    const y = above >= top ? above : sheets[sheets.length - 1].bottom + gap;
+    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+    const { style } = popover as HTMLDivElement;
+    style.top = `${clamp(y, top + gap, top + height - offsetHeight - gap)}px`;
+    style.left = `${clamp(sheets[0].left, left + gap, left + width - offsetWidth - gap)}px`;
+  };
+  const setComment = (next: typeof comment) => {
+    comment = next;
+    setCommentView(next);
+    if (!next) return;
+    flush();
+    placeComment();
+  };
+  const onSelected = (selected: PdfSelection | null) => {
+    props.onSelect?.(selected);
+    // 入力を開いている間は対象を固定する。再コンパイルで選択が消えても下書きを残す
+    if (disposed || !props.commenting || comment?.open) return;
+    const ready = selected?.incompletePages.length === 0 && selected.text.trim() !== "";
+    setComment(ready ? { selection: selected, open: false } : undefined);
+  };
+  const openComment = () => {
+    if (!comment) return;
+    setComment({ ...comment, open: true });
+    (popover as HTMLDivElement | undefined)
+      ?.querySelector<HTMLElement>("textarea, button")
+      ?.focus({ preventScroll: true });
+  };
+  const closeComment = () => {
+    setComment(undefined);
+    selection?.controller.clear();
+    scroller!.focus({ preventScroll: true });
+  };
+
+  let quote: PdfHighlight | undefined;
+  let revealed = 0;
+  /** 選んだ直後の1回だけ、該当箇所が見えるところまで動かす。隠れている間は、表示されるまで待つ */
+  const revealHighlight = () => {
+    if (!quote || quote.reveal === revealed || isHidden() || !pages[0]?.ranges) return;
+    revealed = quote.reveal;
+    const page = pages.find(({ highlight }) => highlight?.firstElementChild);
+    if (!page) return;
+    const mark = page.highlight!.firstElementChild as HTMLElement;
+    const markTop = page.element.offsetTop + mark.offsetTop;
+    const markLeft = page.element.offsetLeft + mark.offsetLeft;
+    const { top, left, width, height } = viewport();
+    if (markTop < top || markTop + mark.offsetHeight > top + height) {
+      scroller!.scrollTop = markTop - height / 3;
+    }
+    if (markLeft < left || markLeft + mark.offsetWidth > left + width) {
+      scroller!.scrollLeft = markLeft - PAGE_MARGIN;
+    }
+    readAnchor();
+    refresh();
+  };
+  const markPages = async (target: Page[], next: PdfHighlight | undefined) => {
+    const ranges = await findHighlight(target, next);
+    // 待つ間に別のコメントが選ばれた。後から始めた方に任せる
+    if (quote !== next) return;
+    target.forEach((page, index) => (page.ranges = ranges[index]));
+    await Promise.all(target.map(drawHighlight));
+  };
+  const updateHighlight = async () => {
+    const target = pages;
+    try {
+      await markPages(target, quote);
+      if (pages === target) revealHighlight();
+    } catch (error) {
+      // 読み込みの途中で文書が差し替わった
+      if (pages === target && !disposed) console.error(error);
+    }
+  };
+  createEffect(
+    () => props.highlight,
+    (next) => {
+      const keys = ["exact", "prefix", "suffix", "reveal"] as const;
+      if (keys.every((key) => next?.[key] === quote?.[key])) return;
+      quote = next;
+      void updateHighlight();
+    },
+  );
+
   const layout = () => {
     if (pages.length === 0 || isHidden()) return;
     const scale = scaleFor(pages);
@@ -266,6 +444,8 @@ export function PdfViewer(props: {
     scroller!.scrollTop = element.offsetTop + anchor.y * element.offsetHeight - height / 2;
     scroller!.scrollLeft = element.offsetLeft + anchor.x * element.offsetWidth - width / 2;
     refresh();
+    revealHighlight();
+    placeComment();
   };
 
   const goTo = (page: number) => {
@@ -282,7 +462,6 @@ export function PdfViewer(props: {
     if (zoom === "page") goTo(state.page);
   };
 
-  let disposed = false;
   const show = async (data: Uint8Array) => {
     const { pdfjs, textglide, worker } = await loadPdfjs();
     // PDF.js は渡したバッファを Worker へ移して空にするため、写しを渡す
@@ -295,6 +474,9 @@ export function PdfViewer(props: {
         )
       ).map(createPage);
       const copyable = canCopy(await nextDoc.getPermissions());
+      const marked = quote;
+      // 差し替えの前に付け、更新のたびにハイライトが点滅しないようにする。付けられなくても PDF は見せる
+      const marking = markPages(next, marked).catch(console.error);
       if (!disposed && !isHidden()) {
         // 見えているページを描き終えてから差し替え、白い画面を挟まない
         const visible = pages.flatMap((page, index) => (visibleRatio(page) > 0 ? [index] : []));
@@ -304,6 +486,7 @@ export function PdfViewer(props: {
         const factor = scaleFor(next) * CSS_PX_PER_PT;
         await Promise.all([...targets].map((index) => drawPage(next[index], factor)));
       }
+      await marking;
       if (disposed) {
         void loading.destroy();
         return;
@@ -321,12 +504,13 @@ export function PdfViewer(props: {
               getTextContent: () => readText(pdfjs, proxy),
               getViewport: (options) => proxy.getViewport(options),
             })),
-            (selected) => props.onSelect?.(selected),
+            onSelected,
           )
         : undefined;
       host!.replaceChildren(...next.map((page) => page.element));
       update({ total: next.length, page: Math.min(state.page, next.length) });
       layout();
+      if (quote !== marked) void updateHighlight();
       void previous?.loadingTask.destroy();
     } catch (error) {
       void loading.destroy();
@@ -405,6 +589,27 @@ export function PdfViewer(props: {
         }}
       >
         <div class="pdf-pages" ref={host} />
+        <Show when={props.commenting && commentView()}>
+          {(current) => (
+            <div class="pdf-comment comment-tooltip" ref={popover}>
+              <PdfComment
+                open={current().open}
+                target={props.commenting?.target(current().selection)}
+                onOpen={openComment}
+                onSave={(body, tags) => {
+                  const problem = props.commenting!.onSave(body, tags, current().selection);
+                  if (!problem) closeComment();
+                  return problem;
+                }}
+                onEditor={() => {
+                  closeComment();
+                  props.commenting!.onEditor();
+                }}
+                onClose={closeComment}
+              />
+            </div>
+          )}
+        </Show>
       </div>
     </div>
   );
