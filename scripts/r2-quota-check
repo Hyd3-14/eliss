@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""R2 の使用量が無料枠の閾値を超えたら、TeX Live ミラーの配信を止めて所有者へ通知する。
+
+使用量は Cloudflare GraphQL Analytics API から読む。手順は docs/operations/tlnet-mirror.md を参照する。
+環境変数 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID が必要。
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENDPOINT = "https://api.cloudflare.com/client/v4/graphql"
+ISSUE_TITLE = "R2 の使用量が閾値を超えたためミラー配信を停止"
+
+# https://developers.cloudflare.com/r2/pricing/ の無料枠（アカウント全体、1か月）。
+FREE_STORAGE_BYTES = 10 * 10**9
+FREE_CLASS_A = 1_000_000
+FREE_CLASS_B = 10_000_000
+CLASS_B = frozenset(
+    "HeadBucket HeadObject GetObject UsageSummary GetBucketEncryption "
+    "GetBucketLocation GetBucketCors GetBucketLifecycleConfiguration".split()
+)
+FREE_ACTIONS = frozenset("DeleteObject DeleteBucket AbortMultipartUpload".split())
+
+QUERY = """
+query($account: string!, $monthStart: Time!, $storageStart: Time!, $now: Time!) {
+  viewer {
+    accounts(filter: {accountTag: $account}) {
+      operations: r2OperationsAdaptiveGroups(
+        limit: 10000, filter: {datetime_geq: $monthStart, datetime_leq: $now}
+      ) { sum { requests } dimensions { actionType } }
+      storage: r2StorageAdaptiveGroups(
+        limit: 10000, filter: {datetime_geq: $storageStart, datetime_leq: $now},
+        orderBy: [datetime_DESC]
+      ) { max { payloadSize metadataSize } dimensions { bucketName datetime } }
+    }
+  }
+}
+"""
+
+
+def fetch_usage(token: str, account: str, now: dt.datetime) -> dict:
+    stamp = "%Y-%m-%dT%H:%M:%SZ"
+    variables = {
+        "account": account,
+        "monthStart": now.replace(day=1, hour=0, minute=0, second=0).strftime(stamp),
+        "storageStart": (now - dt.timedelta(days=2)).strftime(stamp),
+        "now": now.strftime(stamp),
+    }
+    request = urllib.request.Request(
+        ENDPOINT,
+        data=json.dumps({"query": QUERY, "variables": variables}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+def usage_ratios(payload: dict) -> dict[str, float]:
+    """無料枠に対する割合を返す。読めない応答は 0% とみなさず例外にする。"""
+    if payload.get("errors"):
+        raise RuntimeError(f"GraphQL がエラーを返しました: {payload['errors']}")
+    accounts = payload["data"]["viewer"]["accounts"]
+    if not accounts or not accounts[0]["storage"]:
+        raise RuntimeError("R2 の使用量が取得できません。アカウント ID とトークン権限を確認してください")
+    # 保管量はバケットごとの最新値の合計。GB-month（日ごとのピークの月平均）より早めに超える。
+    latest: dict[str, int] = {}
+    for group in accounts[0]["storage"]:  # datetime の降順
+        size = group["max"]["payloadSize"] + group["max"]["metadataSize"]
+        latest.setdefault(group["dimensions"]["bucketName"], size)
+    class_a = class_b = 0
+    for group in accounts[0]["operations"]:
+        action = group["dimensions"]["actionType"]
+        requests = group["sum"]["requests"]
+        if action in CLASS_B:
+            class_b += requests
+        elif action not in FREE_ACTIONS:  # 未知の操作は枠の小さい Class A に数える
+            class_a += requests
+    return {
+        "保管量": sum(latest.values()) / FREE_STORAGE_BYTES,
+        "Class A 操作": class_a / FREE_CLASS_A,
+        "Class B 操作": class_b / FREE_CLASS_B,
+    }
+
+
+def run_command(args: list[str]) -> str:
+    return subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, cwd=ROOT).stdout
+
+
+def notify(body: str, run=run_command) -> None:
+    """同じ件名の Open Issue があればコメントし、無ければ所有者を担当にして起票する。"""
+    found = json.loads(
+        run(["gh", "issue", "list", "--state", "open", "--search", f'"{ISSUE_TITLE}" in:title',
+             "--json", "number,title"])
+    )
+    number = next((str(i["number"]) for i in found if i["title"] == ISSUE_TITLE), None)
+    if number:
+        run(["gh", "issue", "comment", number, "--body", body])
+    else:
+        owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "Hyd3-14")
+        run(["gh", "issue", "create", "--title", ISSUE_TITLE, "--body", body, "--assignee", owner])
+
+
+def guard(ratios: dict[str, float], threshold: float, dry_run: bool, run=run_command) -> bool:
+    """閾値以上の項目があれば停止して通知し、True を返す。"""
+    for name, ratio in ratios.items():
+        print(f"{name}: 無料枠の {ratio:.1%}（閾値 {threshold:.0%}）")
+    over = [f"{name} {ratio:.1%}" for name, ratio in ratios.items() if ratio >= threshold]
+    if not over:
+        return False
+    reason = "r2-quota-check: " + ", ".join(over)
+    disable = [str(ROOT / "scripts" / "tlnet-mirror"), "disable", "--reason", reason]
+    if dry_run:
+        print(run(disable + ["--dry-run"]), end="")
+        print(f"[dry-run] 通知します: {reason}")
+        return True
+    # 停止に失敗しても通知は届ける。失敗は最後に送出して job を失敗にする。
+    failure = None
+    try:
+        run(disable)
+        result = "`/tlnet/` の配信を停止しました。"
+    except subprocess.CalledProcessError as exc:
+        failure = exc
+        result = "**配信の停止に失敗しました。手動で停止してください。**"
+    notify(
+        f"{result}\n\n超過: {', '.join(over)}（閾値 {threshold:.0%}）\n\n"
+        "確認と再開の手順は docs/operations/tlnet-mirror.md を参照してください。",
+        run,
+    )
+    if failure:
+        raise failure
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--threshold", type=float, default=80, help="無料枠に対する割合[%%]（既定: 80）")
+    parser.add_argument("--dry-run", action="store_true", help="使用量は読むが、停止も通知もしない")
+    args = parser.parse_args(argv)
+    token = os.environ.get("CLOUDFLARE_API_TOKEN")
+    account = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+    if not token or not account:
+        print("CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID が必要です", file=sys.stderr)
+        return 2
+    payload = fetch_usage(token, account, dt.datetime.now(dt.timezone.utc))
+    guard(usage_ratios(payload), args.threshold / 100, args.dry_run)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

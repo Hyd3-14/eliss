@@ -2,7 +2,7 @@
 // 設計判断は docs/adr/0004、投入手順は docs/operations/tlnet-mirror.md を参照する。
 // 固定値は constants.ts に置く（このモジュールの名前付きエクスポートは
 // Worker のエントリとして検証されるため、定数を再エクスポートしない）。
-import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "./constants.ts";
+import { TLNET_DISABLED_KEY, TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "./constants.ts";
 
 // 固定日付の不変な内容なので、長期キャッシュを許可する。
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -105,6 +105,21 @@ function ifNoneMatchMatches(header: string, etag: string): boolean {
     .some((part) => part === "*" || part === etag);
 }
 
+// フラグの確認も Class B 操作になるため、isolate 内に短時間だけ保持する。
+// 停止・再開の反映はこの時間だけ遅れる。
+const DISABLED_FLAG_TTL_MS = 60_000;
+const disabledFlags = new WeakMap<TlnetBucket, { disabled: boolean; expiresAt: number }>();
+
+async function isDisabled(bucket: TlnetBucket): Promise<boolean> {
+  const cached = disabledFlags.get(bucket);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.disabled;
+  }
+  const disabled = (await bucket.head(TLNET_DISABLED_KEY)) !== null;
+  disabledFlags.set(bucket, { disabled, expiresAt: Date.now() + DISABLED_FLAG_TTL_MS });
+  return disabled;
+}
+
 async function handleTlnetRequest(request: Request, env: WorkerEnv): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method Not Allowed", {
@@ -122,6 +137,17 @@ async function handleTlnetRequest(request: Request, env: WorkerEnv): Promise<Res
 
   let object: TlnetBucketObjectBody | TlnetBucketObject | null;
   try {
+    if (await isDisabled(env.TLNET_BUCKET)) {
+      const message = "無料枠保護のため、TeX Live ミラーの配信を一時停止しています。";
+      return new Response(request.method === "HEAD" ? null : message, {
+        status: 503,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": "3600",
+        },
+      });
+    }
     object =
       request.method === "HEAD"
         ? await env.TLNET_BUCKET.head(parsed.key)

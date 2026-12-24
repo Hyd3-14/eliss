@@ -12,6 +12,7 @@
 | 配信 URL | `/tlnet/2026-12-24/<path>` |
 | R2 のキー | `2026-12-24/<path>` |
 | バインディング名 | `TLNET_BUCKET` |
+| 停止フラグのキー | `_control/disabled.json` |
 
 日付の根拠: 2026-12-24 に `tools/retex-node/README.md`（Issue #77）で検証した tlnet の取得日です。同じ日に CTAN ミラーから再取得した `tlpkg/texlive.tlpdb.sha512` のハッシュが #77 検証時のもの（`0ae4b592…`）と一致することを確認しています。つまり固定日付の内容は、取得時点の CTAN の tlnet そのものです。
 
@@ -95,4 +96,45 @@ Worker の origin 経由で `tlpkg/texlive.tlpdb.xz` と先頭のパッケージ
 - パストラバーサル（`..`、バックスラッシュ、エンコードされた区切りを含むセグメント、二重エンコード）は 400 で拒否し、R2 への問い合わせ前に弾きます。
 - `/tlnet/` 以外のパスは既存の静的資産配信へ渡されます（SPA ルーティングは従来どおりです）。
 
-配信停止フラグは別 Issue（#81）の範囲です。本書の手順では常時配信します。
+配信停止中は、有効な `/tlnet/` への `GET` / `HEAD` が 503（`Cache-Control: no-store`）と理由を返します。エディタと Typst の表示・コンパイルは影響を受けません。
+
+## 配信の停止と再開
+
+停止フラグはバケットの `_control/disabled.json` です（[ADR 0006](../adr/0006-r2-control-object-kill-switch.md)）。反映は最大60秒遅れます。
+
+```sh
+scripts/tlnet-mirror status
+scripts/tlnet-mirror disable --reason "理由" --dry-run
+scripts/tlnet-mirror disable --reason "理由"
+scripts/tlnet-mirror enable
+```
+
+`disable` と `enable` は書き込み後にフラグを読み直し、反映されていなければ失敗します。失敗した場合は、Cloudflare ダッシュボードでオブジェクト `_control/disabled.json` を直接作成（停止）または削除（再開）してください。
+
+停止で止まるのは、配信による読み取り操作の増加です。保管量は減らないので、保管量が超過した場合はオブジェクトの削除が必要です。ブラウザにキャッシュ済みのファイルは停止後も使われます。
+
+## 無料枠の定期チェック
+
+`.github/workflows/r2-quota-guard.yml` が6時間ごとに `scripts/r2-quota-check` を実行します。R2 の使用量を GraphQL Analytics API で読み、次のいずれかが閾値（既定 80%）以上なら配信を停止し、所有者を担当にした Issue を起票します（同じ件名の Open Issue があればコメントします）。
+
+| 項目 | 無料枠（月） | 集計 |
+| --- | --- | --- |
+| 保管量 | 10 GB-month | 全バケットの現在の合計 |
+| Class A 操作 | 100万回 | 今月（UTC の1日から）のアカウント合計 |
+| Class B 操作 | 1,000万回 | 同上 |
+
+集計は請求の計算そのものではなく、早めに止める側の近似です。超過が続くまま手動で再開しても、次の実行でまた停止します。
+
+### 有効にする（所有者の作業）
+
+1. Cloudflare で API トークンを作成します。権限は Account の `Account Analytics: Read` と `Workers R2 Storage: Edit` です。
+2. GitHub の environment `r2-quota-guard` を作り、deployment branch を `main` に限定して、environment secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録します。required reviewers を付けると定期実行が止まるので付けません。未登録の間、workflow は警告だけを出して監視しません。
+3. Actions の `R2 Quota Guard` を `dry_run` を有効にして手動実行し、割合が表示されることを確認します。
+4. `threshold` を `0` にして手動実行し、Issue の通知が届くことと `/tlnet/` が 503、`/` が表示されることを確認します。
+5. `scripts/tlnet-mirror enable` で再開し、起票された Issue を閉じます。
+
+実行に失敗した場合は GitHub Actions の失敗通知が届きます。public リポジトリでは、60日間活動がないと GitHub が定期実行を無効化するので、その場合は Actions 画面で有効に戻してください。
+
+### 請求額アラートの併用
+
+定期チェックが動かない場合に備え、Cloudflare ダッシュボードの **Manage Account** > **Billing** > **Billable Usage** > **Create budget alert** で、少額（例: 1 USD）の[予算アラート](https://developers.cloudflare.com/billing/manage/budget-alerts/)も設定します。アラートはメール通知だけで、利用は止まりません。届いたら `scripts/tlnet-mirror disable` を実行してください。

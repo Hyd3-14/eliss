@@ -13,6 +13,9 @@ PACKAGES_FILE="${TLNET_PACKAGES_FILE:-$repo_root/scripts/tlnet-packages.txt}"
 ORIGIN="${TLNET_ORIGIN:-}"
 CTAN_BASE="https://mirror.ctan.org/systems/texlive/tlnet"
 DRY_RUN=0
+REASON="manual"
+# web/worker/constants.ts の TLNET_DISABLED_KEY と合わせる。
+FLAG_KEY="_control/disabled.json"
 
 usage() {
   cat <<'EOF'
@@ -25,6 +28,9 @@ Commands:
   create-bucket    cf r2 buckets create でバケットを作成する
   upload           SNAPSHOT_DIR のファイルを R2 へ投入する（再実行時は上書きする）
   verify           Worker の origin 経由で取得し、ローカルとチェックサムを照合する
+  disable          配信を停止する（/tlnet/ が 503 になる。反映は最大60秒）
+  enable           配信を再開する
+  status           配信中か停止中かを表示する
 
 Options:
   --dry-run        実際に書き込まず、実行するコマンドだけを表示する
@@ -32,6 +38,7 @@ Options:
   --bucket NAME              R2 バケット名（既定: eliss-tlnet）
   --dir PATH                 ローカルの取得先（既定: .tlnet-snapshot/<日付>）
   --packages-file PATH       パッケージ一覧（既定: scripts/tlnet-packages.txt）
+  --reason TEXT              disable で停止フラグに残す理由（既定: manual）
   --origin URL               verify の取得元 origin（例: https://eliss-web.<account>.workers.dev）
   -h, --help                 この表示
 
@@ -43,7 +50,7 @@ EOF
 command_name=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    fetch|create-bucket|upload|verify)
+    fetch|create-bucket|upload|verify|disable|enable|status)
       [[ -z "$command_name" ]] || { echo "command は1つだけ指定できます" >&2; exit 2; }
       command_name="$1"
       ;;
@@ -52,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --bucket) BUCKET="${2:?--bucket の値が必要です}"; shift ;;
     --dir) SNAPSHOT_DIR="${2:?--dir の値が必要です}"; shift ;;
     --packages-file) PACKAGES_FILE="${2:?--packages-file の値が必要です}"; shift ;;
+    --reason) REASON="${2:?--reason の値が必要です}"; shift ;;
     --origin) ORIGIN="${2:?--origin の値が必要です}"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -219,7 +227,61 @@ verify_origin() {
   echo "疎通確認が完了しました: $ORIGIN/tlnet/$SNAPSHOT_DATE/"
 }
 
+# 停止フラグがあれば disabled、無ければ enabled を出力する。取得に失敗したら終了する。
+flag_state() {
+  local listing
+  listing="$("$(resolve_cf)" r2 objects list --bucket-name "$BUCKET" --prefix "$FLAG_KEY")" || {
+    echo "R2 の停止フラグを確認できませんでした" >&2
+    exit 1
+  }
+  if [[ "$listing" == *"\"$FLAG_KEY\""* ]]; then
+    echo disabled
+  else
+    echo enabled
+  fi
+}
+
+# $1 = 期待する状態。書き込み後に読み直し、反映されていなければ失敗する。
+confirm_flag() {
+  [[ "$DRY_RUN" -eq 1 ]] && return 0
+  local state
+  state="$(flag_state)"
+  [[ "$state" == "$1" ]] || { echo "停止フラグが反映されていません（現在: $state）" >&2; exit 1; }
+}
+
+disable_distribution() {
+  # JSON を壊す文字は理由から取り除く。
+  local tmp reason="${REASON//[\"\\[:cntrl:]]/ }"
+  tmp="$(mktemp)"
+  # shellcheck disable=SC2064
+  trap "rm -f '$tmp'" EXIT
+  printf '{"disabled_at":"%s","reason":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$reason" > "$tmp"
+  run "$(resolve_cf)" r2 objects put "$FLAG_KEY" --bucket-name "$BUCKET" \
+    --file "$tmp" --content-type application/json
+  confirm_flag disabled
+  [[ "$DRY_RUN" -eq 1 ]] || echo "配信を停止しました（反映は最大60秒）"
+}
+
+enable_distribution() {
+  run "$(resolve_cf)" r2 objects delete "$FLAG_KEY" --bucket-name "$BUCKET" --force
+  confirm_flag enabled
+  [[ "$DRY_RUN" -eq 1 ]] || echo "配信を再開しました（反映は最大60秒）"
+}
+
+show_status() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    run "$(resolve_cf)" r2 objects list --bucket-name "$BUCKET" --prefix "$FLAG_KEY"
+    return 0
+  fi
+  local state
+  state="$(flag_state)"
+  if [[ "$state" == disabled ]]; then echo "停止中"; else echo "配信中"; fi
+}
+
 case "$command_name" in
+  disable) disable_distribution ;;
+  enable) enable_distribution ;;
+  status) show_status ;;
   fetch) fetch_snapshot ;;
   create-bucket) create_bucket ;;
   upload) upload_snapshot ;;
