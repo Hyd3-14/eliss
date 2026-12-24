@@ -26,7 +26,7 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      // tex.spec.ts 用。画面から使われるまで tex.ts はビルド成果物に入らない（#82）
+      // tex.spec.ts 用。画面を通さずに tex.ts を直接 import する
       command: `pnpm dev --port ${DEV_PORT} --host 127.0.0.1 --strictPort`,
       url: DEV_URL,
       reuseExistingServer: !process.env.CI,

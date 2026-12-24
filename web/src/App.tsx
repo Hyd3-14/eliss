@@ -4,7 +4,6 @@ import {
   createMemo,
   createSignal,
   flush,
-  Loading,
   onSettled,
   Show,
 } from "solid-js";
@@ -12,11 +11,14 @@ import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./ed
 import { FileTree } from "./file-tree";
 import { Icon } from "./icons";
 import {
+  entryFor,
   LEGACY_STORAGE_KEY,
   loadProject,
   MAIN_FILE,
   saveProject,
   STORAGE_KEY,
+  TEX_MAIN_FILE,
+  type Entry,
   type Files,
 } from "./files";
 import {
@@ -31,7 +33,9 @@ import {
   type ResolvedThread,
 } from "./review";
 import { ReviewPanel } from "./review-panel";
+import texSampleSource from "./sample.tex?raw";
 import sampleSource from "./sample.typ?raw";
+import { compileTex, type TexProgress } from "./tex";
 import {
   applyTheme,
   loadTheme,
@@ -46,29 +50,21 @@ import "./styles.css";
 
 const DEBOUNCE_MS = 400;
 
-/**
- * コンパイル状態の表示。非同期な outcome を読むのはこの部品だけで、
- * 呼び出し側で <Loading> 境界の中に置く。境界の外で読むと初回マウントが
- * コンパイルの settle まで遅れ、外枠ごと表示が遅くなる（#6）。
- */
-function CompileStatus(props: {
-  outcome: () => CompileOutcome | undefined;
-  compiling: () => boolean;
-}) {
-  // Solid 2.0 では非同期な値は追跡スコープ（JSX や memo）の中で読む。
-  // 部品の本体で直接読むと PENDING_ASYNC_UNTRACKED_READ になるため、
-  // 読み取りは JSX の式の中に置く
-  const statusText = () => {
-    const result = props.outcome();
-    if (!result) return "コンパイラを読み込み中…";
-    if (props.compiling()) return "コンパイル中…";
-    return result.hasError ? "エラーがあります" : "コンパイル成功";
-  };
-  return (
-    <div class={`status${props.outcome()?.hasError ? " status-error" : ""}`} role="status">
-      {statusText()}
-    </div>
-  );
+interface CompileInput {
+  files: Files;
+  entry: Entry;
+}
+
+function progressDetail(progress: TexProgress): string {
+  if (progress.stage === "download") return progress.file?.split("/").pop() ?? "";
+  if (progress.note) return progress.note;
+  return [
+    progress.pass && `${progress.pass}回目`,
+    progress.pages && `${progress.pages}ページ`,
+    progress.file,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function App() {
@@ -95,16 +91,30 @@ export function App() {
   const initialFiles: Files = sample
     ? { ...initial.files, [sample.path]: serializeThread(sample.thread) }
     : initial.files;
-  // 原稿の状態はこの2つだけ。コンパイラ層は files を、エディタは active のファイルを見る
+  // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
   const [files, setFiles] = createSignal<Files>(initialFiles);
   const [active, setActive] = createSignal(initial.active);
-  const [compiledFiles, setCompiledFiles] = createSignal(initialFiles);
+  const [entry, setEntry] = createSignal<Entry>(initial.entry ?? MAIN_FILE);
+  // requested は最新の要求、compileInput は実行中または実行済みの要求
+  let requested: CompileInput = { files: initialFiles, entry: initial.entry ?? MAIN_FILE };
+  const [compileInput, setCompileInput] = createSignal(requested);
+  const running = new Set<Entry>();
   const [selectedThreadId, setSelectedThreadId] = createSignal<string>();
   const [compiling, setCompiling] = createSignal(true);
+  const [progress, setProgress] = createSignal<TexProgress>();
   const [pdfUrl, setPdfUrl] = createSignal<string>();
-  // 診断は outcome（非同期）を消費する effect が通常の signal へ写し、
-  // Editor と診断パネルは非同期値を読まない。これで初回描画を止めない
-  const [diagnostics, setDiagnostics] = createSignal<Diagnostic[]>([]);
+  // outcome（非同期）を消費する effect が通常の signal へ写し、画面は非同期値を読まない。
+  // 画面から直接読むと、初回の描画がコンパイルの完了まで遅れる（#6）
+  const [result, setResult] = createSignal<CompileOutcome>();
+  const diagnostics = () => result()?.diagnostics ?? [];
+  const compileStage = () => {
+    if (progress()?.stage === "download") return "パッケージを取得中…";
+    return result() || progress() ? "コンパイル中…" : "コンパイラを読み込み中…";
+  };
+  const statusText = () => {
+    if (compiling()) return compileStage();
+    return result()?.hasError ? "エラーがあります" : "コンパイル成功";
+  };
   const editorJump = useEditorJump();
 
   // 切り替えの反映先は html の data-theme 属性だけ。色は CSS 変数が拾う
@@ -115,11 +125,17 @@ export function App() {
     },
   );
 
+  // 同じコンパイラが実行中なら待ち、終わったときに最新の要求だけを実行する。
+  // 途中の要求で結果を捨てると、書き続けている間プレビューが更新されないため
+  const startLatest = () => {
+    if (requested !== compileInput() && !running.has(requested.entry)) setCompileInput(requested);
+  };
+
   // 入力を debounce して localStorage 保存と再コンパイルへ流す
   // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
   // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
   createEffect(
-    () => ({ files: files(), active: active() }),
+    () => ({ files: files(), active: active(), entry: entry() }),
     (project) => {
       const timer = setTimeout(() => {
         try {
@@ -128,9 +144,16 @@ export function App() {
           // 容量超過などで保存できなくても、プレビューの更新は止めない
         }
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
-        if (project.files === compiledFiles()) return;
+        if (project.files === requested.files && project.entry === requested.entry) return;
+        if (project.entry !== requested.entry) {
+          // もう一方の原稿の PDF と診断を、切り替え後の結果に見せない
+          setResult(undefined);
+          setProgress(undefined);
+          setPdfUrl(undefined);
+        }
+        requested = { files: project.files, entry: project.entry };
         setCompiling(true);
-        setCompiledFiles(project.files);
+        startLatest();
       }, DEBOUNCE_MS);
       return () => clearTimeout(timer);
     },
@@ -158,15 +181,30 @@ export function App() {
   );
 
   // Solid 2.0 の async な deferred memo。再計算中は直前の結果を保持する
-  const outcome = createDeferred(async (): Promise<CompileOutcome> =>
-    compileToPdf(compiledFiles()),
+  const outcome = createDeferred(
+    async (): Promise<{ input: CompileInput; result: CompileOutcome }> => {
+      const input = compileInput();
+      running.add(input.entry);
+      try {
+        const result =
+          input.entry === TEX_MAIN_FILE
+            ? await compileTex(input.files, {
+                entry: input.entry,
+                onProgress: (next) => {
+                  if (requested.entry === TEX_MAIN_FILE) setProgress(next);
+                },
+              })
+            : await compileToPdf(input.files);
+        return { input, result };
+      } finally {
+        running.delete(input.entry);
+        // 実行中に原稿の種類が変わった結果は下の effect に届かないため、ここで次を始める
+        if (compileInput() !== input) startLatest();
+      }
+    },
   );
 
-  const paths = createMemo(() =>
-    Object.keys(files()).sort((a, b) =>
-      a === MAIN_FILE ? -1 : b === MAIN_FILE ? 1 : a.localeCompare(b),
-    ),
-  );
+  const paths = createMemo(() => Object.keys(files()));
   const activeDiagnostics = createMemo(() => diagnostics().filter((d) => d.path === active()));
 
   // .review/threads/*.json をプロジェクトファイルとして読み、現在の本文で解決し直す。
@@ -232,9 +270,19 @@ export function App() {
     const path = active();
     setFiles((prev) => ({ ...prev, [path]: value }));
   };
-  const addFile = (path: string) => {
-    setFiles((prev) => ({ ...prev, [path]: "" }));
+  const openFile = (path: string) => {
     setActive(path);
+    setEntry(entryFor(path, files(), entry()));
+  };
+  const addFile = (path: string, source = "") => {
+    setFiles((prev) => ({ ...prev, [path]: source }));
+    // openFile が追加後の files を読めるようにする
+    flush();
+    openFile(path);
+  };
+  const switchEntry = (next: Entry) => {
+    if (Object.hasOwn(files(), next)) openFile(next);
+    else addFile(next, texSampleSource);
   };
   const deleteFile = (path: string) => {
     if (path === MAIN_FILE || !confirm(`${path} を削除しますか？`)) return;
@@ -242,7 +290,9 @@ export function App() {
       const { [path]: _removed, ...rest } = prev;
       return rest;
     });
-    if (active() === path) setActive(MAIN_FILE);
+    const nextEntry = path === TEX_MAIN_FILE ? MAIN_FILE : entry();
+    setEntry(nextEntry);
+    if (active() === path) setActive(nextEntry);
   };
   const selectDiagnostic = (d: Diagnostic) => {
     if (d.path !== active()) {
@@ -258,10 +308,14 @@ export function App() {
   let currentUrl: string | undefined;
   createEffect(
     () => outcome(),
-    (result) => {
-      if (!result) return;
-      setCompiling(false);
-      setDiagnostics(result.diagnostics);
+    (settled) => {
+      if (!settled) return;
+      const { input, result } = settled;
+      startLatest();
+      if (input.entry !== requested.entry) return;
+      if (input === requested) setCompiling(false);
+      setProgress(undefined);
+      setResult(result);
       if (result.pdf) {
         const url = URL.createObjectURL(
           new Blob([result.pdf as BlobPart], { type: "application/pdf" }),
@@ -280,17 +334,28 @@ export function App() {
     <div class="app">
       <header class="app-header">
         <div class="app-title">
-          Eliss <span>Typst エディタ</span>
+          Eliss{" "}
+          <select
+            class="entry-select"
+            aria-label="原稿の種類"
+            value={entry()}
+            onChange={(event) => switchEntry(event.currentTarget.value as Entry)}
+          >
+            <option value={MAIN_FILE}>Typst エディタ</option>
+            <option value={TEX_MAIN_FILE}>LaTeX エディタ</option>
+          </select>
         </div>
-        <Loading
-          fallback={
-            <div class="status" role="status">
-              コンパイラを読み込み中…
+        <div class={`status${result()?.hasError ? " status-error" : ""}`} role="status">
+          {statusText()}
+        </div>
+        {/* 数十件続く取得の通知を読み上げさせないよう、role="status" の外に置く */}
+        <Show when={progress()}>
+          {(current) => (
+            <div class="status-detail" aria-hidden="true">
+              {progressDetail(current())}
             </div>
-          }
-        >
-          <CompileStatus outcome={outcome} compiling={compiling} />
-        </Loading>
+          )}
+        </Show>
         <div class="header-actions">
           <button
             class="button theme-toggle"
@@ -316,7 +381,7 @@ export function App() {
         <FileTree
           paths={paths()}
           active={active()}
-          onSelect={setActive}
+          onSelect={openFile}
           onAdd={addFile}
           onDelete={deleteFile}
         />
@@ -344,7 +409,7 @@ export function App() {
             when={pdfUrl()}
             fallback={
               <div class="preview-empty">
-                {compiling() ? "コンパイラを読み込み中…" : "コンパイル結果がここに表示されます"}
+                {compiling() ? compileStage() : "コンパイル結果がここに表示されます"}
               </div>
             }
           >

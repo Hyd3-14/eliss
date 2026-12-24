@@ -222,6 +222,12 @@ function Catalog() {
           <button type="button" class="button theme-toggle" disabled>
             無効な副ボタン
           </button>
+          <select class="entry-select" aria-label="選択欄">
+            <option>Typst エディタ</option>
+            <option>LaTeX エディタ</option>
+          </select>
+          <span class="status">コンパイル中…</span>
+          <span class="status-detail">2回目 3ページ</span>
         </div>
         <div class="harness-row">
           <span class="review-badge">未対応</span>

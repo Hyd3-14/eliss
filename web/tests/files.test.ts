@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  entryFor,
   LEGACY_STORAGE_KEY,
   loadProject,
   normalizePath,
@@ -45,6 +46,24 @@ describe("loadProject", () => {
   it("開いていたファイルが無くなっていれば main.typ を開く", () => {
     saveProject(localStorage, { files: { "main.typ": "m" }, active: "gone.typ" });
     expect(loadProject(localStorage, "default").active).toBe("main.typ");
+  });
+
+  it("LaTeX の原稿は LaTeX として開き、main.tex が無ければ Typst に戻す", () => {
+    const files = { "main.typ": "m", "main.tex": "t" };
+    saveProject(localStorage, { files, active: "main.tex", entry: "main.tex" });
+    expect(loadProject(localStorage, "default").entry).toBe("main.tex");
+    saveProject(localStorage, { files: { "main.typ": "m" }, active: "a.bib", entry: "main.tex" });
+    expect(loadProject(localStorage, "default").entry).toBeUndefined();
+  });
+});
+
+describe("entryFor", () => {
+  it("開いたファイルの種類に合わせ、決められないときは今のエントリを保つ", () => {
+    const files = { "main.typ": "", "main.tex": "" };
+    expect(entryFor("sections/a.tex", files, "main.typ")).toBe("main.tex");
+    expect(entryFor("chapters/a.typ", files, "main.tex")).toBe("main.typ");
+    expect(entryFor("refs.bib", files, "main.tex")).toBe("main.tex");
+    expect(entryFor("sections/a.tex", { "main.typ": "" }, "main.typ")).toBe("main.typ");
   });
 });
 

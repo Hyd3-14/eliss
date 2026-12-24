@@ -5,7 +5,7 @@ import { buildTree, MAIN_FILE, normalizePath, validateNewPath, type TreeNode } f
 /**
  * 原稿のファイル一覧。パスから導くフォルダ階層で並べ、フォルダは開閉できる。
  * 保存形式はパス→内容のままで、フォルダは表示上の派生にすぎない。
- * main.typ はコンパイルのエントリなので削除させない。
+ * main.typ は保存形式の前提なので削除させない。
  */
 export function FileTree(props: {
   paths: string[];
@@ -154,7 +154,7 @@ export function FileTree(props: {
         <input
           ref={input}
           type="text"
-          placeholder="chapter.typ"
+          placeholder={props.active.endsWith(".tex") ? "chapter.tex" : "chapter.typ"}
           aria-label="新しいファイルのパス"
         />
         <button type="submit">

@@ -1,8 +1,10 @@
 # Eliss Web エディタ（v0 試作）
 
-ブラウザだけで動く Typst エディタの試作です。左で原稿を編集すると、ブラウザ内でコンパイルして右に PDF プレビューを出します。原稿をサーバーへ送ることはありません。原稿は localStorage に自動保存されます。
+ブラウザだけで動く Typst と LaTeX のエディタの試作です。左で原稿を編集すると、ブラウザ内でコンパイルして右に PDF プレビューを出します。原稿をサーバーへ送ることはありません。原稿は localStorage に自動保存されます。
 
-原稿は複数ファイルに分けられます。左端のファイル一覧で、ファイルの追加（`chapters/intro.typ` のようにディレクトリを含むパスも可）、切り替え、削除ができます。コンパイルのエントリは常に `main.typ` で、`#import "chapters/intro.typ": ...` や `#include "chapter.typ"` のような相対パスは原稿ルートを基準に解決されます。ファイル名の変更と、画像など文字列でないファイルの追加は未対応です。
+原稿は複数ファイルに分けられます。左端のファイル一覧で、ファイルの追加（`chapters/intro.typ` のようにディレクトリを含むパスも可）、切り替え、削除ができます。`#import "chapters/intro.typ": ...`、`#include "chapter.typ"`、`\input{sections/intro}` のような相対パスは原稿ルートを基準に解決されます。ファイル名の変更と、画像など文字列でないファイルの追加は未対応です。
+
+コンパイルのエントリは、Typst では `main.typ`、LaTeX では `main.tex` です。ヘッダーの「原稿の種類」で切り替え、`main.tex` が無ければサンプルから作ります。`.typ` か `.tex` のファイルを開いたときも、その種類に切り替わります（`main.tex` が無い間は Typst のまま）。`main.typ` は LaTeX の原稿だけを書くときも残り、削除できません。
 
 Git 連携、`.review/` のコメント表示、認証、サーバー側コンパイルは入っていません（後続の PR で扱います）。
 
@@ -17,11 +19,13 @@ Git 連携、`.review/` のコメント表示、認証、サーバー側コン�
 | Cloudflare CLI | cf 1.0.0                              | Workers への配信（cloudflare.config.ts、Build Output v1）   |
 | パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
 
-状態は App.tsx の Signal が持ちます。原稿のファイル群（パス → ソース文字列の1つの値）、開いているファイルのパス、debounce 後のファイル群、コンパイル中かどうか、PDF の URL です。コンパイル層（`src/typst.ts`）はファイル群だけを受け取り、毎回すべてを仮想ファイル空間へ登録し直してコンパイルします。ファイル群の型と保存は `src/files.ts` にあります。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。
+状態は App.tsx の Signal が持ちます。原稿のファイル群（パス → ソース文字列の1つの値）、開いているファイルのパス、エントリ、コンパイル中かどうかと進捗、結果の診断、PDF の URL です。コンパイル層（`src/typst.ts` と `src/tex.ts`）はファイル群を受け取り、毎回すべてを仮想ファイル空間へ登録し直してコンパイルします。ファイル群の型と保存は `src/files.ts` にあります。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。エラーがあっても PDF ができていれば表示し、診断を並べます。
+
+コンパイルはコンパイラごとに1本ずつ実行します。実行中に編集があれば、終わったあとに最新の内容だけをもう1回コンパイルします。途中では打ち切りません。LaTeX の実行中でも、Typst への切り替えは待たせません。
 
 ### 保存の形式
 
-localStorage のキー `eliss-web:project` に、`{ "files": { "main.typ": "...", "chapters/intro.typ": "..." }, "active": "main.typ" }` の JSON を保存します。このキーが無いときは、v0 の単一ファイルの保存（キー `eliss-web:main.typ`）を `main.typ` として読み込みます。v0 のキーは消さずに残します。
+localStorage のキー `eliss-web:project` に、`{ "files": { "main.typ": "...", "chapters/intro.typ": "..." }, "active": "main.typ", "entry": "main.typ" }` の JSON を保存します。`entry` は `main.typ` か `main.tex` で、無ければ `main.typ` とみなします。このキーが無いときは、v0 の単一ファイルの保存（キー `eliss-web:main.typ`）を `main.typ` として読み込みます。v0 のキーは消さずに残します。
 
 ### カーソルと操作可能性
 
@@ -37,9 +41,9 @@ localStorage のキー `eliss-web:project` に、`{ "files": { "main.typ": "..."
 
 初回表示時はこれらの取得とコンパイラ初期化が終わるまでプレビューが出ません。
 
-## LaTeX のコンパイル（画面には未接続）
+## LaTeX のコンパイル
 
-`src/tex.ts` の `compileTex(files, { entry, onProgress })` が、専用の Web Worker で retex 2.11.0 を動かし、`compileToPdf` と同じ形で PDF と診断を返します。画面からはまだ呼びません（[#82](https://github.com/Hyd3-14/eliss/issues/82)）。
+`src/tex.ts` の `compileTex(files, { entry, onProgress })` が、専用の Web Worker で retex 2.11.0 を動かし、`compileToPdf` と同じ形で PDF と診断を返します。Worker と `retex.wasm` は、LaTeX の原稿を初めてコンパイルするときに読み込みます。
 
 - `src/tex-worker.ts`: retex の実行。`retex.wasm`（約 21 MiB）と `wasi.js` は git に入れず、`dev`・`build`・`cf build` の開始時に Vite プラグイン（`scripts/retex-assets.mjs`）が公式アーカイブから `src/vendor/retex/` へ取得し、SHA-256 を照合します。2回目以降は取得しません。
 - `src/tex-fetch.ts`: 同一 origin の `/tlnet/<日付>/` からのパッケージ取得。cross-origin isolated なページでは SharedArrayBuffer、それ以外では同期 XHR を使います（[ADR 0005](../docs/adr/0005-cross-origin-isolation.md)）。
@@ -62,9 +66,9 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 ### 実ブラウザ e2e（Playwright）
 
-`e2e/` の6本です。`editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
+`editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
 
-`tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、進捗の通知、取得失敗時の診断を確認します。TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
+`tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、進捗の通知、取得失敗時の診断を確認します。`tex-editor.spec.ts` は、ビルド済みの画面で LaTeX 原稿の作成、`\input` 先の編集の反映、未定義の命令の診断と PDF の併記を確認します。どちらも TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
 
 この VM のように egress プロキシの都合で Chromium から jsDelivr へ直接出られない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストを curl のキャッシュ（既定は `~/workspace/eliss-diag/cache`、`ELISS_E2E_CACHE_DIR` で変更可）から返すローカル専用の逃がしが効きます。CI では不要です。
 

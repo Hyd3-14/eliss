@@ -45,7 +45,7 @@ function editorTheme(theme: Theme | undefined) {
 const themeCompartment = new Compartment();
 
 /**
- * Typst の診断（1 始まりの行・列）を CodeMirror の lint 診断へ変換する。
+ * コンパイラの診断（1 始まりの行・列）を CodeMirror の lint 診断へ変換する。
  * 位置が無い診断はエディタへ出さず、診断パネル側だけで扱う。
  * 終了位置が無い／範囲が空の診断は、開始位置から行末までを対象にする。
  */
@@ -66,7 +66,7 @@ export function toCmDiagnostics(doc: Text, diagnostics: Diagnostic[]): CmDiagnos
       to,
       severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
       message: d.message,
-      source: "typst",
+      source: d.path.endsWith(".typ") ? "typst" : "latex",
     });
   }
   return result;
