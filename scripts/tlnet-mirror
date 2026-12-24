@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# 固定日付の TeX Live スナップショットを取得し、cf CLI で R2 へ投入・疎通確認する。
+# 手順と既定値の正は docs/operations/tlnet-mirror.md。実投入は所有者がマージ後に行う。
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# 既定値は web/worker/index.ts の TLNET_SNAPSHOT_DATE と合わせる。
+SNAPSHOT_DATE="${TLNET_DATE:-2026-12-24}"
+BUCKET="${TLNET_BUCKET:-eliss-tlnet}"
+SNAPSHOT_DIR="${TLNET_SNAPSHOT_DIR:-$repo_root/.tlnet-snapshot/$SNAPSHOT_DATE}"
+PACKAGES_FILE="${TLNET_PACKAGES_FILE:-$repo_root/scripts/tlnet-packages.txt}"
+ORIGIN="${TLNET_ORIGIN:-}"
+CTAN_BASE="https://mirror.ctan.org/systems/texlive/tlnet"
+DRY_RUN=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/tlnet-mirror <command> [--dry-run] [overrides]
+
+固定日付の TeX Live スナップショットを CTAN から取得し、cf CLI で R2 へ投入する。
+
+Commands:
+  fetch            tlpkg とパッケージ一覧分のアーカイブを SNAPSHOT_DIR へ取得する
+  create-bucket    cf r2 buckets create でバケットを作成する
+  upload           SNAPSHOT_DIR のファイルを R2 へ投入する（再実行時は上書きする）
+  verify           Worker の origin 経由で取得し、ローカルとチェックサムを照合する
+
+Options:
+  --dry-run        実際に書き込まず、実行するコマンドだけを表示する
+  --date YYYY-MM-DD          スナップショットの日付（既定: 2026-12-24）
+  --bucket NAME              R2 バケット名（既定: eliss-tlnet）
+  --dir PATH                 ローカルの取得先（既定: .tlnet-snapshot/<日付>）
+  --packages-file PATH       パッケージ一覧（既定: scripts/tlnet-packages.txt）
+  --origin URL               verify の取得元 origin（例: https://eliss-web.<account>.workers.dev）
+  -h, --help                 この表示
+
+環境変数 TLNET_DATE / TLNET_BUCKET / TLNET_SNAPSHOT_DIR / TLNET_PACKAGES_FILE /
+TLNET_ORIGIN でも同じ項目を指定できる（コマンドライン引数が優先する）。
+EOF
+}
+
+command_name=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    fetch|create-bucket|upload|verify)
+      [[ -z "$command_name" ]] || { echo "command は1つだけ指定できます" >&2; exit 2; }
+      command_name="$1"
+      ;;
+    --dry-run) DRY_RUN=1 ;;
+    --date) SNAPSHOT_DATE="${2:?--date の値が必要です}"; shift ;;
+    --bucket) BUCKET="${2:?--bucket の値が必要です}"; shift ;;
+    --dir) SNAPSHOT_DIR="${2:?--dir の値が必要です}"; shift ;;
+    --packages-file) PACKAGES_FILE="${2:?--packages-file の値が必要です}"; shift ;;
+    --origin) ORIGIN="${2:?--origin の値が必要です}"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+[[ -n "$command_name" ]] || { usage >&2; exit 2; }
+
+# cf は web のローカル依存（cf/config と同じ版）を優先し、無ければ PATH の cf を使う。
+resolve_cf() {
+  if [[ -n "${CF_BIN:-}" ]]; then
+    printf '%s' "$CF_BIN"
+  elif [[ -x "$repo_root/web/node_modules/.bin/cf" ]]; then
+    printf '%s' "$repo_root/web/node_modules/.bin/cf"
+  elif command -v cf >/dev/null 2>&1; then
+    command -v cf
+  else
+    echo "cf CLI が見つかりません。web で pnpm install するか CF_BIN を指定してください" >&2
+    exit 1
+  fi
+}
+
+# dry-run 時はコマンドを表示するだけにし、実投入の代わりに cf へ --dry-run は渡さない。
+run() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '[dry-run]'
+    printf ' %q' "$@"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+
+content_type_for() {
+  case "$1" in
+    *.xz) printf 'application/x-xz' ;;
+    *.sha512|*.asc|*.txt) printf 'text/plain; charset=utf-8' ;;
+    *) printf 'application/octet-stream' ;;
+  esac
+}
+
+download() {
+  # $1 = URL, $2 = 保存先。既に中身があれば再取得しない（中断後の再実行に対応する）。
+  local url="$1" dest="$2"
+  if [[ -s "$dest" ]]; then
+    echo "skip (exists): $dest"
+    return 0
+  fi
+  run curl -fsSL --retry 3 -o "$dest" "$url"
+}
+
+fetch_snapshot() {
+  [[ -f "$PACKAGES_FILE" ]] || { echo "パッケージ一覧がありません: $PACKAGES_FILE" >&2; exit 1; }
+  run mkdir -p "$SNAPSHOT_DIR/tlpkg" "$SNAPSHOT_DIR/archive"
+
+  local f
+  for f in texlive.tlpdb.xz texlive.tlpdb.sha512 texlive.tlpdb.sha512.asc; do
+    download "$CTAN_BASE/tlpkg/$f" "$SNAPSHOT_DIR/tlpkg/$f"
+  done
+
+  local pkg count=0
+  while IFS= read -r pkg || [[ -n "$pkg" ]]; do
+    [[ -n "$pkg" && "$pkg" != \#* ]] || continue
+    download "$CTAN_BASE/archive/$pkg.tar.xz" "$SNAPSHOT_DIR/archive/$pkg.tar.xz"
+    count=$((count + 1))
+  done < "$PACKAGES_FILE"
+  echo "パッケージ ${count} 件を対象にしました: $PACKAGES_FILE"
+
+  [[ "$DRY_RUN" -eq 1 ]] && return 0
+
+  # tlpdb の整合は、展開した texlive.tlpdb の SHA-512 で確かめる
+  # （texlive.tlpdb.sha512 が指すのは .xz ではなく展開後のファイル）。
+  command -v xz >/dev/null 2>&1 || { echo "xz が必要です（tlpdb の照合に使います）" >&2; exit 1; }
+  local expected actual
+  expected="$(awk '{print $1}' "$SNAPSHOT_DIR/tlpkg/texlive.tlpdb.sha512")"
+  actual="$(xz -dc "$SNAPSHOT_DIR/tlpkg/texlive.tlpdb.xz" | sha512sum | awk '{print $1}')"
+  if [[ "$expected" != "$actual" ]]; then
+    echo "tlpdb の SHA-512 が一致しません: expected=$expected actual=$actual" >&2
+    exit 1
+  fi
+  echo "tlpdb の SHA-512 が一致しました"
+
+  # 各パッケージの完全性は SHA512SUMS マニフェストに記録する。
+  # tlpdb の containerchecksum は .tar.xz の SHA-256 と一致しないため照合には使わない
+  # （2026-12-24 の実データで containersize は一致するが SHA-256 は一致しないことを確認済み）。
+  (cd "$SNAPSHOT_DIR" && sha512sum tlpkg/* archive/*.tar.xz > SHA512SUMS)
+  echo "SHA512SUMS を生成しました"
+  local total_bytes
+  total_bytes="$(du -sb "$SNAPSHOT_DIR" | awk '{print $1}')"
+  echo "取得先: $SNAPSHOT_DIR（合計 ${total_bytes} bytes）"
+  # R2 の無料枠は 10 GB-month。1 世代の合計が枠を超えると課金対象になる。
+  if [[ "$total_bytes" -gt 10737418240 ]]; then
+    echo "警告: 合計が 10 GiB を超えています。R2 の無料枠（10 GB-month）に収まりません" >&2
+  fi
+}
+
+create_bucket() {
+  run "$(resolve_cf)" r2 buckets create --name "$BUCKET"
+}
+
+upload_snapshot() {
+  [[ -d "$SNAPSHOT_DIR/tlpkg" && -d "$SNAPSHOT_DIR/archive" ]] || {
+    echo "先に fetch を実行してください: $SNAPSHOT_DIR" >&2
+    exit 1
+  }
+  local cf_bin file rel key count=0
+  cf_bin="$(resolve_cf)"
+  while IFS= read -r file; do
+    rel="${file#"$SNAPSHOT_DIR"/}"
+    key="$SNAPSHOT_DATE/$rel"
+    run "$cf_bin" r2 objects put "$key" --bucket-name "$BUCKET" \
+      --file "$file" --content-type "$(content_type_for "$rel")"
+    count=$((count + 1))
+  done < <(find "$SNAPSHOT_DIR/tlpkg" "$SNAPSHOT_DIR/archive" -type f | LC_ALL=C sort)
+  echo "投入対象 ${count} 件（バケット: $BUCKET、日付: $SNAPSHOT_DATE）"
+}
+
+verify_origin() {
+  [[ -n "$ORIGIN" ]] || {
+    echo "verify には --origin（Worker の URL）が必要です" >&2
+    exit 1
+  }
+  [[ -d "$SNAPSHOT_DIR" ]] || { echo "先に fetch を実行してください: $SNAPSHOT_DIR" >&2; exit 1; }
+
+  local first_pkg
+  first_pkg="$(grep -v '^[[:space:]#]' "$PACKAGES_FILE" | head -n 1)"
+  local keys=("tlpkg/texlive.tlpdb.xz" "archive/$first_pkg.tar.xz")
+
+  local key local_file url
+  for key in "${keys[@]}"; do
+    local_file="$SNAPSHOT_DIR/$key"
+    url="${ORIGIN%/}/tlnet/$SNAPSHOT_DATE/$key"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      run curl -fsSI "$url"
+      run curl -fsSL -o "<tmpfile>" "$url"
+      echo "[dry-run] sha256sum $local_file と遠隔の応答を照合します"
+      continue
+    fi
+    # immutable キャッシュヘッダを確認する。
+    local cache_header
+    cache_header="$(curl -fsSI "$url" | grep -i '^cache-control:' | tr -d '\r' || true)"
+    if [[ "$cache_header" != *"immutable"* ]]; then
+      echo "Cache-Control に immutable がありません: $url" >&2
+      echo "  got: ${cache_header:-<none>}" >&2
+      exit 1
+    fi
+    local tmp local_sha remote_sha
+    tmp="$(mktemp)"
+    # shellcheck disable=SC2064
+    trap "rm -f '$tmp'" EXIT
+    curl -fsSL -o "$tmp" "$url"
+    local_sha="$(sha256sum "$local_file" | awk '{print $1}')"
+    remote_sha="$(sha256sum "$tmp" | awk '{print $1}')"
+    rm -f "$tmp"
+    trap - EXIT
+    if [[ "$local_sha" != "$remote_sha" ]]; then
+      echo "チェックサムが一致しません: $key" >&2
+      echo "  local:  $local_sha" >&2
+      echo "  remote: $remote_sha" >&2
+      exit 1
+    fi
+    echo "ok: $key (sha256 ${local_sha:0:12}...)"
+  done
+  echo "疎通確認が完了しました: $ORIGIN/tlnet/$SNAPSHOT_DATE/"
+}
+
+case "$command_name" in
+  fetch) fetch_snapshot ;;
+  create-bucket) create_bucket ;;
+  upload) upload_snapshot ;;
+  verify) verify_origin ;;
+esac

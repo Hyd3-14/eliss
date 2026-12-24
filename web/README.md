@@ -64,7 +64,7 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 ## デプロイ（Cloudflare Workers）
 
-配信は静的アセットのみで、Worker のエントリポイントはありません（assets-only）。設定は `cloudflare.config.ts` です。
+配信は静的アセットに Worker を足した形です。Worker のエントリは `worker/index.ts` で、設定は `cloudflare.config.ts` です。`/tlnet/<日付>/` へのアクセスだけ Worker が先に処理し（`runWorkerFirst`）、固定日付の TeX Live スナップショットを R2 バケット `eliss-tlnet`（バインディング `TLNET_BUCKET`）から返します。それ以外のパスは従来どおり静的アセットへ渡されます。
 
 ```sh
 pnpm exec cf build    # cf が vp build へ委譲し、Build Output を作る
@@ -72,4 +72,4 @@ pnpm exec cf auth login   # 初回のみ。本人の Cloudflare アカウント�
 pnpm exec cf deploy   # ビルド済みの出力をデプロイする
 ```
 
-`cf deploy` はアカウントへの実書き込みなので、この repo の試作では手順だけを残し、実行は所有者が行います。
+`cf deploy` はアカウントへの実書き込みなので、この repo の試作では手順だけを残し、実行は所有者が行います。TeX Live スナップショットの取得・R2 への投入・疎通確認の手順は [`docs/operations/tlnet-mirror.md`](../docs/operations/tlnet-mirror.md) にあります（バケット作成と投入を先に行ってからデプロイします）。
