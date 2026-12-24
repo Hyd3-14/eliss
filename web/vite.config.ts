@@ -1,7 +1,8 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vite-plus";
+import { retexAssets } from "./scripts/retex-assets.mjs";
 
 export default defineConfig({
-  plugins: [solid(), cloudflare()],
+  plugins: [retexAssets(), solid(), cloudflare()],
 });

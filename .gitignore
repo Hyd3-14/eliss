@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# 公式アーカイブから取得して置く（web/scripts/retex-assets.mjs）
+web/src/vendor/retex/retex.wasm
+web/src/vendor/retex/wasi.js
 .tlnet-snapshot/
 build/
 .next/
