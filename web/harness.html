@@ -109,6 +109,15 @@
         padding-right: 0;
         padding-left: 0;
       }
+      /* 本体で部品が載る面に合わせる */
+      .harness-row:has(.layout-switch),
+      .harness-header {
+        padding: 8px;
+        background: var(--bg);
+      }
+      .harness-wrap .pdf-toolbar {
+        background: var(--preview-bg);
+      }
       /* 本体ではモバイル幅だけに出すため、ここでは幅によらず見せる */
       .harness-tabs .tab-bar {
         display: grid;

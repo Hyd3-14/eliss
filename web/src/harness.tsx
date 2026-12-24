@@ -251,11 +251,21 @@ function Catalog() {
           <CompileStatus state="success" text="コンパイル成功" />
           <CompileStatus state="error" text="エラー 2件" />
         </div>
-        <div class="harness-row" role="group" aria-label="保存状態と未対応コメント数">
+        <div
+          class="harness-row harness-header"
+          role="group"
+          aria-label="保存状態と未対応コメント数、PDFの保存"
+        >
           <SaveStatus state="saved" />
           <SaveStatus state="saving" />
           <SaveStatus state="failed" />
           <OpenCommentsButton count={3} onClick={() => {}} />
+          <div class="header-actions">
+            <a class="button" href="#/harness" download="main.pdf">
+              <Icon name="download" />
+              PDFを保存
+            </a>
+          </div>
         </div>
         <div class="harness-row">
           <span class="review-badge">未対応</span>

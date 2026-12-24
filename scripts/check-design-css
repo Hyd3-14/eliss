@@ -29,6 +29,7 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--muted", "--bg", 4.5),
     ("--muted", "--surface", 4.5),
     ("--muted", "--active-line", 4.5),
+    ("--muted", "--preview-bg", 4.5),
     ("--accent", "--bg", 4.5),
     ("--accent", "--surface", 4.5),
     ("--accent", "--error-bg", 4.5),
