@@ -6,11 +6,19 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 ## 現在地
 
-- Stage 0（Web エディタ）が完成し、公開済みである（https://eliss-web.hyd3-14.workers.dev/）。左にエディタ、右に PDF プレビューを持ち、Typst のコンパイルはブラウザ内で閉じる。原稿はサーバーへ送らない。
-- レビュー形式 v0 の試作が main にマージ済みである（[#19](https://github.com/Hyd3-14/eliss/pull/19)）。仕様（`docs/review-format.md`）、JSON Schema、Python 製の CLI（add／list／reply／resolve／reanchor／migrate／stats／dashboard、全て `--json` 対応）、サンプル原稿とテストまで揃っている。ブラウザへの接続は未実装である。
-- 白画面の修正、ブラウザ内コンパイラの初期化失敗の修正と診断マーカーの追加（[#17](https://github.com/Hyd3-14/eliss/pull/17)）、初回描画の遅れの修正（[#21](https://github.com/Hyd3-14/eliss/pull/21)）は完了している。
-- Web の実ブラウザ e2e（Playwright、[#24](https://github.com/Hyd3-14/eliss/pull/24)）を追加し、必須チェックに加えた（[#25](https://github.com/Hyd3-14/eliss/pull/25)）。CI の静的チェックは `Hyd3-14/ci` の reusable workflow へ移した（[#29](https://github.com/Hyd3-14/eliss/pull/29)）。
-- open の PR は、依存更新の [#30](https://github.com/Hyd3-14/eliss/pull/30)（`jdx/mise-action`）だけである（2026-12-10 時点）。
+2026-12-24 時点。
+
+- Stage 0（Web エディタ）は完成し、公開済みである（https://eliss-web.hyd3-14.workers.dev/）。コンパイルはブラウザ内で閉じ、原稿はサーバーへ送らない。
+- Stage 1（ブラウザ内レビュー表示と複数ファイル）の完了判定は、すべて満たした。レビュー形式 v0（[#19](https://github.com/Hyd3-14/eliss/issues/19)）の表示と追加は、ブラウザに接続済みである（[#52](https://github.com/Hyd3-14/eliss/issues/52)）。
+- 直近のリリースは `v0.2.0` である。それ以降の変更は main にマージ済みで、未リリースである。
+- main で使える主な機能は次のとおり。
+  - コンパイル: Typst と LaTeX（retex、[#77](https://github.com/Hyd3-14/eliss/issues/77), [#79](https://github.com/Hyd3-14/eliss/issues/79), [#80](https://github.com/Hyd3-14/eliss/issues/80), [#82](https://github.com/Hyd3-14/eliss/issues/82), [#83](https://github.com/Hyd3-14/eliss/issues/83), [#84](https://github.com/Hyd3-14/eliss/issues/84)）、コンパイル対象の切替とエンジン状態の表示（[#98](https://github.com/Hyd3-14/eliss/issues/98)）
+  - レビュー: 返信・解決・絞り込み（[#59](https://github.com/Hyd3-14/eliss/issues/59)）、その場コメント入力と未対応の巡回（[#60](https://github.com/Hyd3-14/eliss/issues/60)）、保存状態と未対応件数の常設表示（[#67](https://github.com/Hyd3-14/eliss/issues/67)）
+  - 画面: デザイン基盤（[#58](https://github.com/Hyd3-14/eliss/issues/58), [#75](https://github.com/Hyd3-14/eliss/issues/75), [#86](https://github.com/Hyd3-14/eliss/issues/86), [#93](https://github.com/Hyd3-14/eliss/issues/93)）、ペイン配置の切替（[#66](https://github.com/Hyd3-14/eliss/issues/66)）、専用 PDF.js ビューワ（[#94](https://github.com/Hyd3-14/eliss/issues/94)）、モバイル向けの1カラム画面（[#57](https://github.com/Hyd3-14/eliss/issues/57)）
+  - 編集: ファイルツリー操作（[#97](https://github.com/Hyd3-14/eliss/issues/97)）、画像と `.bib` の素材（[#63](https://github.com/Hyd3-14/eliss/issues/63)）、補完・アウトライン・横断検索置換・VS Code 互換ショートカット（[#62](https://github.com/Hyd3-14/eliss/issues/62)）
+  - CLI と連携: `REVIEW.md` の書き出し（[#65](https://github.com/Hyd3-14/eliss/issues/65)）、AI エージェント向けの `context --json` と stdio MCP サーバー（[#106](https://github.com/Hyd3-14/eliss/issues/106)）
+  - CI: Web の e2e は、web に影響する変更のときだけ実行する（[#27](https://github.com/Hyd3-14/eliss/issues/27)）
+- open の PR は、0.3.0 のリリース（[#91](https://github.com/Hyd3-14/eliss/issues/91)）と依存更新（[#73](https://github.com/Hyd3-14/eliss/issues/73)）である。
 
 ## ゴール
 
@@ -20,6 +28,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 - LaTeX のコンパイル基盤（TeX Live、latexmk の複数周実行、他人の .tex の隔離実行）は無料ホストでは成立しにくい。Typst は単一バイナリで軽く、ブラウザ内コンパイルが可能で、エラー表示と linter が設計上まともに効く。
 - そのため当面の対応対象は Typst のみとする。LaTeX は「提出時だけの片道書き出し」の逃がし道としてのみ扱い、コンパイルとレビューの対象にはしない。
+- 上の決定のあと、retex の WebAssembly 版で `.tex` をブラウザ内でコンパイルできるようになった（[#71](https://github.com/Hyd3-14/eliss/issues/71)）。LaTeX のコンパイルについては、この節の記述は現状と異なる。
 - エディタのスタックは Solid 2.0、Vite+、Cloudflare CLI（cf）、pnpm、typst.ts（ブラウザ内コンパイル）に確定した。UI は Monaco ではなく CodeMirror を使う。
 
 
@@ -28,7 +37,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 段階の呼び方とリリース版の表記が混ざらないよう、段階は Stage で呼び、SemVer の版はリリース専用とする（2026-12-12 に決定。それまでの段階表記 `v0`〜`v4` は Stage 0〜4 と読み替える）。
 
 - リリース版は Semantic Versioning（`MAJOR.MINOR.PATCH`）で付け、基準は Git タグ（`v0.1.0` の形）に置く。版の現在値は `.release-please-manifest.json` が持ち、root の `package.json` と `web/package.json` の `version` はタグと揃える
-- 現在の版は `0.1.0`（Web エディタ公開と複数ファイル対応まで）
+- 現在の版は `0.2.0`
 - 1.0.0 未満の間は、Stage の完了とレビュー形式の互換を壊す変更で MINOR を上げ、修正だけの変更で PATCH を上げる
 - 1.0.0 の判定は、Stage 2（Git 連携）が入り、自分の論文 repo でレビュー往復が実際に回ったときとする
 - リリースは release-please で自動化する（設定は `release-please-config.json`）。Conventional Commits から次の版と `CHANGELOG.md` を計算し、版上げと CHANGELOG 追記を含むリリース PR を作る。その PR をマージすると、タグと GitHub Release が自動で作られる。人間が担うのはリリース PR のマージ判断だけとする
@@ -62,8 +71,8 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 完了判定:
 
 - [x] 複数ファイルの原稿で、相対 import が解決されてコンパイルできる
-- [ ] `.review/` のコメントがアンカー位置に表示され、本文を編集しても引用文で追従する
-- [ ] ブラウザで追加したコメントが sidecar の形式で書き出せる
+- [x] `.review/` のコメントがアンカー位置に表示され、本文を編集しても引用文で追従する
+- [x] ブラウザで追加したコメントが sidecar の形式で書き出せる
 
 ### Stage 2: Git 連携
 
@@ -104,7 +113,7 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 対象外
 
-- LaTeX のコンパイルとレビュー対応（当面。書き出しだけを逃がし道として残す）
+- LaTeX 向けのレビュー対応と入力支援（当面。`.tex` のコンパイルは [#71](https://github.com/Hyd3-14/eliss/issues/71) で追加した）
 - 同時編集（リアルタイム同期）の自作。個人開発の範囲を超えるため、ゴールに入れない
 - アカウント基盤の自作
 - Word 対応
@@ -120,13 +129,32 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 次の一手
 
-実施順は各 Issue の「位置づけ」に従う（2026-12-10 時点）。実施順の番号を持つのは #7、#8 の2件である（#14 はレビュー形式の決定を仕様と CLI に反映して完了）。
+open の Issue は次のとおり（2026-12-24 時点）。実施順と依存は各 Issue を参照する。
 
-- [#7](https://github.com/Hyd3-14/eliss/issues/7): Web エディタの複数ファイル対応（4番目。Stage 1 の前半で、#8 と #9 の前提）
-- [#8](https://github.com/Hyd3-14/eliss/issues/8): ブラウザで `.review/` のコメントを表示・追加する（5番目。Stage 1 の後半。#7 に依存）
-- [#23](https://github.com/Hyd3-14/eliss/issues/23): e2e フレームワーク e2e の試行（#7 の後。試行であり、Playwright の置き換えではない）
+Git 連携・認証・配布:
 
-それ以外の open の Issue:
+- [#9](https://github.com/Hyd3-14/eliss/issues/9): Git 連携（Stage 2 の本体）
+- [#10](https://github.com/Hyd3-14/eliss/issues/10): Cloudflare Access による認証
+- [#61](https://github.com/Hyd3-14/eliss/issues/61): プロジェクト一覧と入り口画面
+- [#64](https://github.com/Hyd3-14/eliss/issues/64): Git の履歴と差分の閲覧（#9 に依存）
+- [#12](https://github.com/Hyd3-14/eliss/issues/12): テンプレからの配布・回収（Stage 3）
+- [#11](https://github.com/Hyd3-14/eliss/issues/11): レビュー待ち横断ダッシュボード（Stage 4）
 
-- [#9](https://github.com/Hyd3-14/eliss/issues/9)（Stage 2。#7 に依存）、[#11](https://github.com/Hyd3-14/eliss/issues/11)（Stage 4。依存の #14・#15 は完了済み）、[#12](https://github.com/Hyd3-14/eliss/issues/12)（Stage 3。#9・#11 に依存）
-- [#10](https://github.com/Hyd3-14/eliss/issues/10)（Cloudflare Access による認証）、[#13](https://github.com/Hyd3-14/eliss/issues/13)（Typst から LaTeX への書き出し）: 他の Issue に依存せず、いつでも着手できる
+差別化の機能:
+
+- [#102](https://github.com/Hyd3-14/eliss/issues/102): PDF 上の選択からコメントを作成
+- [#103](https://github.com/Hyd3-14/eliss/issues/103): 修正案の採用
+- [#104](https://github.com/Hyd3-14/eliss/issues/104): 孤児コメントの再アンカー支援
+- [#105](https://github.com/Hyd3-14/eliss/issues/105): 指摘種別とブロッカー属性
+- [#107](https://github.com/Hyd3-14/eliss/issues/107): 修正対照表の生成と提出前検査
+- [#108](https://github.com/Hyd3-14/eliss/issues/108): 画面の磨き上げ
+- [#109](https://github.com/Hyd3-14/eliss/issues/109): 目的別モード切替
+- [#88](https://github.com/Hyd3-14/eliss/issues/88): PDF プレビューの段落単位の選択とコピー
+
+そのほか:
+
+- [#13](https://github.com/Hyd3-14/eliss/issues/13): Typst から LaTeX への書き出し
+- [#23](https://github.com/Hyd3-14/eliss/issues/23): e2e フレームワークの試行
+- [#37](https://github.com/Hyd3-14/eliss/issues/37): ファイル単体のプレビュー
+- [#71](https://github.com/Hyd3-14/eliss/issues/71): LaTeX 原稿のコンパイル（子 Issue はマージ済みで、親は open）
+- [#81](https://github.com/Hyd3-14/eliss/issues/81): R2 の無料枠超過の通知と配信停止（手動設定が残る）
