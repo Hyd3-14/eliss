@@ -265,12 +265,12 @@ export function replaceInFiles(
 }
 
 /** 空白と記法の記号を除き、残した文字が元のどこかを覚えておく */
-function normalize(text: string): { value: string; at: number[] } {
+export function normalize(text: string): { value: string; at: number[] } {
   let value = "";
   const at: number[] = [];
   let index = 0;
   for (const char of text) {
-    const kept = char.normalize("NFKC").replace(/[\s*_#$`"'“”‘’{}~\\-]/g, "");
+    const kept = char.normalize("NFKC").replace(/[\s*_#$`"'“”‘’{}~\\–—-]/g, "");
     for (let i = 0; i < kept.length; i++) at.push(index);
     value += kept;
     index += char.length;

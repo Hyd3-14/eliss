@@ -109,6 +109,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
 | 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
+| PDFの選択へのコメント入力 | `.pdf-comment`、`.comment-note` | PDF の選択の上（入らなければ下）に、原稿と同じ入口と入力を出す。面 `--surface`＋`--border`。原稿と一致しないときだけ、断りと対象の段落を入力欄の上に示す。対応する原稿が無ければ「エディタで選ぶ」を出す |
 | 未対応の巡回 | `.review-nav` の `.icon-button` | レビューパネル見出しの「前の未対応へ／次の未対応へ」。原稿の出現順に一周し、未対応が無ければ `disabled` |
 | アウトライン | `.outline`、`.outline-item` | ファイル一覧の下に置く。見出しの深さは字下げで示し、枠は付けない。見出しが無ければ出さない |
 | 全ファイル検索 | `.search-panel`（`.search-file`、`.search-hit`） | ファイル一覧と入れ替えて出す。ヒットは行番号と抜粋で、一致は `--selection-bg` |
@@ -118,6 +119,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
 | PDFの操作バー | `.pdf-toolbar`（`.pdf-toolbar-group`、`.pdf-page-count`、`.pdf-zoom`） | 左にページ移動と `2 / 5`、右に縮小・倍率・拡大・幅に合わせる・ページ全体。ボタンは `.icon-button` で、ホバーの面だけ `--bg` にする。選択中の合わせ方は `aria-pressed="true"`（面 `--selected-bg`）、動かせない方向は `disabled`。狭いペインでは2段に折り返す |
 | PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、間隔と余白 16px で縦に並べる。影と罫は付けない。文字の選択は、選んだ行をまとめた1つの輪郭を `--accent`（不透明度 0.3）で塗る |
+| PDFのコメント箇所 | `.pdf-highlight` | 選択中のコメントの箇所を、行ごとに `--review-bg` と `--accent` の下線で示す。紙の色は3テーマとも白で、乗算で重ねて文字の濃さを保つ。出現とスクロールに動きは付けない |
 | ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
 | ペインの境界 | `.resize-handle` | 幅4px の `role="separator"`。普段は `--bg` で目立たせず、ホバー・フォーカス・ドラッグ中だけ `--accent`。カーソルは `col-resize`。ドラッグと左右キー／Home／End で大きさを変える |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |

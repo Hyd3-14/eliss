@@ -1,16 +1,21 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 import type {
+  DocCaret,
   DocumentSelection,
   NormalizedRect,
   PageLayout,
   RegisteredPageHandle,
   Utf16Interval,
 } from "textglide";
+import { CONTEXT_LEN } from "./review";
 
 /** PDF 上で選択している範囲。位置はどれも表示倍率に依存しない */
 export interface PdfSelection {
   /** コピーされる文字列。行の折り返しと行末のハイフンはつながっている */
   text: string;
+  /** 同じページで直前にある文字列。同じ文字列が原稿に複数あるときに見分ける */
+  prefix: string;
+  suffix: string;
   pages: {
     /** 1 始まり */
     page: number;
@@ -85,12 +90,22 @@ export function startSelection(
   /** 登録の途中で届いた変更。段落を分け終えるまで本文を読まない */
   let held = false;
   let registering = false;
+  const textAround = ({ page, runIndex, offset }: DocCaret, side: "before" | "after") => {
+    const texts = controller.getPageLayout(page)?.runs.map((run) => run.text) ?? [];
+    const split = texts.slice(0, runIndex).join("").length + offset;
+    const text = texts.join("");
+    return side === "before"
+      ? text.slice(0, split).slice(-CONTEXT_LEN)
+      : text.slice(split, split + CONTEXT_LEN);
+  };
   const notify = (selection: DocumentSelection | null) => {
     if (registering) held = true;
     if (registering || selection?.isDragging) return;
     onSelect(
       selection && {
         text: joinJapanese(selection.text),
+        prefix: textAround(selection.start, "before"),
+        suffix: textAround(selection.end, "after"),
         pages: selection.pages.map(({ page, rects, utf16Ranges }) => ({
           page,
           rects,
@@ -112,6 +127,8 @@ export function startSelection(
       );
     },
     onChange: notify,
+    // コメントの入力を押しても、対象の選択を消さない
+    shouldIgnoreTarget: (target) => target instanceof Element && !!target.closest(".pdf-comment"),
   });
   const registerPage = (
     handle: RegisteredPageHandle & Required<Pick<RegisteredPageHandle, "items" | "styles">>,

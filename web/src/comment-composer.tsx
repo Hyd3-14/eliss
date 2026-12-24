@@ -1,6 +1,6 @@
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, keymap, showTooltip, type Tooltip } from "@codemirror/view";
-import { render } from "@solidjs/web";
+import { render, type JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import { Icon } from "./icons";
 import { KIND_LABEL, type ReviewKind, type ReviewTags } from "./review";
@@ -54,6 +54,8 @@ export function CommentComposer(props: {
   /** 保存する。失敗したら理由の文字列を返す */
   onSave: (body: string, tags: ReviewTags) => string | undefined;
   onClose: () => void;
+  /** 対象についての断り。入力欄の上に出す */
+  note?: JSX.Element;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
@@ -80,6 +82,7 @@ export function CommentComposer(props: {
         props.onClose();
       }}
     >
+      {props.note}
       <textarea
         aria-label="コメント本文"
         rows={3}

@@ -1105,6 +1105,10 @@ button.preflight-item:hover {
   border-color: var(--accent);
 }
 
+.comment-note {
+  margin: 0;
+}
+
 .review-panel h2 {
   margin: 0;
   font-size: var(--font-small);
@@ -1533,6 +1537,35 @@ button.preflight-item:hover {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* 選んだコメントの箇所。紙の上に重ねても文字が薄れないよう乗算にする */
+.pdf-highlight {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.pdf-highlight > div {
+  position: absolute;
+  background: var(--review-bg);
+  box-shadow: 0 1px 0 var(--accent);
+}
+
+/* ページの中の層より手前に出す */
+.pdf-comment {
+  position: absolute;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.pdf-comment .review-quote-text {
+  max-height: 96px;
+  margin: 0;
+  overflow: auto;
 }
 
 /* PDF.js の TextLayer が前提にする指定（pdfjs-dist/web/pdf_viewer.css から写した最小限） */
