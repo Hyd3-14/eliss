@@ -135,7 +135,11 @@ async function drawText(page: Page, factor: number): Promise<void> {
 /**
  * PDF.js で canvas に描くプレビュー。data が差し替わっても、見ている位置と倍率を保つ。
  */
-export function PdfViewer(props: { data: Uint8Array }) {
+export function PdfViewer(props: {
+  data: Uint8Array;
+  /** Alt+クリックした文字列から原稿へ戻る */
+  onSource?: (text: string) => void;
+}) {
   let scroller: HTMLDivElement | undefined = undefined;
   let host: HTMLDivElement | undefined = undefined;
   let state: PdfView = { page: 1, total: 0, scale: 1, zoom: "width" };
@@ -331,6 +335,12 @@ export function PdfViewer(props: { data: Uint8Array }) {
         tabindex={0}
         hidden={failed()}
         ref={scroller}
+        onClick={(event) => {
+          // クリックと範囲選択は文字のコピーに使うため、Alt を押したときだけ原稿へ戻る
+          if (!event.altKey) return;
+          const span = (event.target as Element).closest(".textLayer span");
+          if (span?.textContent) props.onSource?.(span.textContent);
+        }}
         onScroll={() => {
           if (pages.length === 0 || isHidden()) return;
           readAnchor();

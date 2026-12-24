@@ -107,6 +107,9 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
 | 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
 | 未対応の巡回 | `.review-nav` の `.icon-button` | レビューパネル見出しの「前の未対応へ／次の未対応へ」。原稿の出現順に一周し、未対応が無ければ `disabled` |
+| アウトライン | `.outline`、`.outline-item` | ファイル一覧の下に置く。見出しの深さは字下げで示し、枠は付けない。見出しが無ければ出さない |
+| 全ファイル検索 | `.search-panel`（`.search-file`、`.search-hit`） | ファイル一覧と入れ替えて出す。ヒットは行番号と抜粋で、一致は `--selection-bg` |
+| コマンドパレット | `.command-palette`（`.command-input`、`.command-item`） | ネイティブの `dialog`。面 `--surface`＋`--border`、選択中の項目は `--selected-bg` |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
 | 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
@@ -164,6 +167,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `move-horizontal` / `maximize` | PDFを幅に合わせる／ページ全体を表示する |
 | `panel-left-close` / `panel-left-open` / `panel-right-close` / `panel-right-open` | サイドバーの開閉（置かれている側に合わせる） |
 | `arrow-left-right` | サイドバーの左右入れ替え |
+| `search` / `command` | ヘッダーの全ファイル検索／コマンドパレット |
+| `replace` | 検索結果のファイル別置換 |
 
 テーマ切り替えボタンは現在のテーマ名を表示し、切り替え先は `aria-label` で伝える。
 
