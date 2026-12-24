@@ -60,6 +60,13 @@
 python3 tools/eliss_review.py --project examples/sample-paper export --out REVIEW.md
 ```
 
+投稿や提出の前には、基準にする commit かタグより後の修正対照表を作り、提出前検査を通す。
+
+```sh
+python3 tools/eliss_review.py --project <論文repo> report --since <tag> --format typ
+python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8
+```
+
 ## AI エージェントからの利用（MCP）
 
 `context` は、1スレッドのコメント、本文の前後、同じファイルの他の未対応スレッドをまとめて返す。

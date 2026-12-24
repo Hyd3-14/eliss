@@ -43,6 +43,15 @@
 import type { JSX } from "@solidjs/web";
 
 const ICONS = {
+  "list-checks": () => (
+    <>
+      <path d="M13 5h8" />
+      <path d="M13 12h8" />
+      <path d="M13 19h8" />
+      <path d="m3 17 2 2 4-4" />
+      <path d="m3 7 2 2 4-4" />
+    </>
+  ),
   sun: () => (
     <>
       <circle cx="12" cy="12" r="4" />

@@ -160,13 +160,16 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 - `context <thread-id> [--lines N]` は、1スレッドに対応するために要る情報を1回で返す（「文脈パック」を参照）。
 - CLI と MCP サーバーは、対象ファイルと `.review/` 内のファイルが `--project` のルート外（`..`、絶対パス、symlink の先）になる操作を拒否する。`export --out` と `dashboard --out` の出力先は利用者の指定どおりで、MCP サーバーはこの2つを公開しない。
 - MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`、`review_reanchor_candidates`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
-- コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
+- コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`report`、`preflight`、`dashboard`。
 - `reanchor --suggest-candidates [--thread <id>]` は孤児の再アンカー候補を出すだけで、書き換えない。`reanchor --thread <id> --candidate <番号>` は候補（1始まり）へ、`reanchor --thread <id> --start <n> --end <n>` は指定の文字オフセット（Unicode のコードポイント数）の範囲へ付け直す。どちらも孤児でないスレッドは拒否する。`reanchor` の `--json` はサブコマンドの後にも置ける。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--kind <種別>` と `--blocking` で指摘の分類を付けられる（どちらも任意）。`list` は同じ2つの指定と `--status` で絞り込める（例 `--json list --status open --kind typo`）。MCP の `review_add`、`review_list` も `kind`、`blocking` を受け付ける。`review_list` の `blocking: false` はブロッカー以外だけを返す。
 - `reply` は `--suggestion <置き換え案>` で修正案を付けられる（MCP の `review_reply` は `suggestion`）。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
 - `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
+
+- `report --since <commit|tag> [--format md|typ|tex|json]` は、基準点より後に解決されたスレッドの修正対照表（指摘内容 / 対応・修正内容 / 対象ファイル・節）を標準出力へ出す。「後に解決された」は、基準点の commit の `.review/` でそのスレッドが未作成か未解決であること（解決済みでもコメントが増えていれば含める）。対応・修正内容は返信コメントと、引用箇所に重なる `git diff` の行を並べる。`tex` 形式は `longtable` パッケージが要る。
+- `preflight [--max-pages N] [--pdf <path>] [--json]` は、未対応コメント（ブロッカー件数つき）、孤児コメント、未解決参照、ページ数（`--max-pages` を指定したときだけ）を検査し、NG が1つでもあれば終了コード 1 を返す。`.review/` は書き換えない。コンパイルはしないため、未解決参照は原稿の参照とラベル・文献キーの突き合わせ、本文の `??`、LaTeX の `.log` で調べる。ページ数は `--pdf`（既定は `main.pdf`）から数えるので、先にコンパイルしておく。
 
 ## 文脈パック
 

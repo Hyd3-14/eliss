@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import uuid
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -817,6 +818,332 @@ def cmd_export(args):
     return 0
 
 
+def git(project, *args):
+    """git の標準出力を返す。失敗したら None。外部 diff などの設定は使わない。"""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(project), *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    return result.stdout.decode("utf-8", "replace") if result.returncode == 0 else None
+
+
+HEADING_RE = {
+    ".typ": re.compile(r"^\s*=+\s+(.*?)(?:\s*<[^<>\s]+>)?\s*$"),
+    ".tex": re.compile(r"^[^%]*\\(?:chapter|(?:sub)*section)\*?(?:\[[^\]]*\])?\{([^}]*)\}"),
+}
+DIFF_LINES = 6
+
+
+def section_of(text, line, suffix):
+    """line 行目を含む節の見出し。無ければ空文字。"""
+    pattern = HEADING_RE.get(suffix)
+    if pattern:
+        for row in reversed(text.split("\n")[:line]):
+            found = pattern.match(row)
+            if found:
+                return found.group(1)
+    return ""
+
+
+def line_span(text, anchor, position):
+    """アンカーが text で占める (最初の行, 最後の行)。引き直せなければ None。"""
+    found = locate(text, anchor, position)
+    if not found:
+        return None
+    first = make_position(text, *found)["line"]
+    return first, first + text[found[0]:found[1]].rstrip("\n").count("\n")
+
+
+def hunks_touching(diff, span, side):
+    """`git diff -U0` のうち、side（0 は旧、1 は新）の行範囲が span に重なる hunk の行を返す。"""
+    changed, keep, in_hunk = [], False, False
+    for row in diff.split("\n"):
+        header = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", row)
+        if header:
+            start = int(header.group(1 + side * 2))
+            count = int(header.group(2 + side * 2) or 1)
+            # 行数 0 は「この行の直後への挿入・削除」
+            end = start + count - 1 if count else start + 1
+            keep, in_hunk = start <= span[1] and end >= span[0], True
+        elif in_hunk and keep and row[:1] in ("-", "+"):
+            body = row[1:].strip()
+            if body:
+                if len(body) > SUMMARY_LEN:
+                    body = body[:SUMMARY_LEN] + "…"
+                changed.append("{} {}".format(row[0], body))
+    return changed
+
+
+def rebuttal_rows(project, since):
+    """基準点 since より後に解決されたスレッドの、修正対照表の行を返す。
+
+    「後に解決された」は、since の時点のスレッドが未作成か未解決であること。
+    since の時点で解決済みでも、コメントが増えていれば開き直して解決し直したとみなす。
+    """
+    commit = git(project, "rev-parse", "--verify", "--quiet", "--end-of-options", since + "^{commit}")
+    if commit is None:
+        raise SystemExit("基準点が Git の commit として解決できない: {}".format(since))
+    commit = commit.strip()
+    rows = []
+    for thread in load_threads(project):
+        if thread["status"] != "resolved":
+            continue
+        before = git(project, "show", "{}:./.review/threads/{}.json".format(commit, thread["id"]))
+        if before is not None:
+            before = json.loads(before)
+            if before["status"] == "resolved" and len(before["comments"]) == len(thread["comments"]):
+                continue
+        target = thread["target"]
+        path = inside_project(project, target)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        relative = "./" + path.relative_to(Path(project).resolve()).as_posix()
+        old = git(project, "show", "{}:{}".format(commit, relative))
+        diff = git(project, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-U0",
+                   commit, "--", relative) or ""
+        position = thread["position"]
+        old_span = old is not None and line_span(old, thread["anchor"], position)
+        new_span = line_span(text, thread["anchor"], position)
+        if old_span:
+            changed = hunks_touching(diff, old_span, 0)
+        else:
+            changed = hunks_touching(diff, new_span or (position["line"], position["line"]), 1)
+        line = new_span[0] if new_span else position["line"]
+        section = section_of(text, line, path.suffix)
+        if not section and old_span:
+            section = section_of(old, old_span[0], path.suffix)
+        first, *replies = thread["comments"]
+        rows.append(
+            {
+                "id": thread["id"],
+                "target": target,
+                "section": section,
+                "line": line,
+                "start": position["start"],
+                "quote": thread["anchor"]["exact"],
+                "comment": first["body"],
+                "author": first["author"],
+                "replies": [{"author": c["author"], "body": c["body"]} for c in replies],
+                "changes": changed[:DIFF_LINES],
+                "omitted_changes": max(0, len(changed) - DIFF_LINES),
+            }
+        )
+    return sorted(rows, key=lambda r: (r["target"], r["start"], r["id"]))
+
+
+REPORT_HEAD = ("指摘内容", "対応・修正内容", "対象ファイル・節")
+
+
+def report_cells(row):
+    """1行分の3列。各列は文字列の行のリスト。"""
+    issue = row["comment"].strip().splitlines() + ["引用: " + " ".join(row["quote"].split())]
+    action = [line for r in row["replies"] for line in r["body"].strip().splitlines()]
+    action += row["changes"] or ["該当箇所の差分なし"]
+    if row["omitted_changes"]:
+        action.append("ほか {} 行の変更".format(row["omitted_changes"]))
+    where = [row["target"]]
+    if row["section"]:
+        where.append(row["section"])
+    where.append("{}行目".format(row["line"]))
+    return issue, action, where
+
+
+def typst_string(text):
+    return json.dumps(re.sub(r"[\x00-\x1f]", " ", text), ensure_ascii=False)
+
+
+LATEX_SPECIAL = {
+    "\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+    **{c: "\\" + c for c in "&%$#_{}"},
+}
+
+
+def escape_latex(text):
+    # 行頭の - や + は \newline 直後でも文字のまま出る
+    return "".join(LATEX_SPECIAL.get(c, c) for c in text)
+
+
+def render_report(rows, fmt, since):
+    title = "修正対照表（{} 以降）".format(since)
+    table = [report_cells(row) for row in rows]
+    empty = "基準点以降に解決されたコメントはありません。"
+    if fmt == "md":
+        out = ["# " + escape_markdown(title), ""]
+        if not table:
+            return "\n".join(out + [empty]) + "\n"
+        out += ["| " + " | ".join(REPORT_HEAD) + " |", "| --- | --- | --- |"]
+        for cells in table:
+            out.append("| " + " | ".join(
+                "<br>".join(escape_markdown(line) for line in cell) for cell in cells) + " |")
+    elif fmt == "typ":
+        out = ["#heading({})".format(typst_string(title)), ""]
+        if not table:
+            return "\n".join(out + [empty]) + "\n"
+        out += ["#table(", "  columns: (2fr, 3fr, 1fr),",
+                "  table.header({}),".format(", ".join("[*{}*]".format(h) for h in REPORT_HEAD))]
+        for cells in table:
+            out.append("  " + " ".join(
+                "[{}],".format(" \\ ".join("#" + typst_string(line) for line in cell))
+                for cell in cells))
+        out.append(")")
+    else:
+        out = ["% \\usepackage{longtable} が必要", "\\section*{{{}}}".format(escape_latex(title))]
+        if not table:
+            return "\n".join(out + [empty]) + "\n"
+        out += [r"\begin{longtable}{|p{0.32\linewidth}|p{0.40\linewidth}|p{0.18\linewidth}|}", r"\hline",
+                " & ".join(REPORT_HEAD) + r" \\ \hline \endhead"]
+        for cells in table:
+            out.append(" & ".join(
+                r" \newline ".join(escape_latex(line) for line in cell) for cell in cells)
+                + r" \\ \hline")
+        out.append(r"\end{longtable}")
+    return "\n".join(out) + "\n"
+
+
+def cmd_report(args):
+    rows = rebuttal_rows(args.project, args.since)
+    fmt = "json" if args.json else args.format
+    if fmt == "json":
+        print(json.dumps({"since": args.since, "rows": rows}, ensure_ascii=False, indent=2))
+    else:
+        print(render_report(rows, fmt, args.since), end="")
+    return 0
+
+
+def source_files(project, *suffixes):
+    """プロジェクト内の原稿など。隠しディレクトリとルート外への symlink は見ない。"""
+    root = Path(project).resolve()
+    for path in sorted(root.rglob("*")):
+        parts = path.relative_to(root).parts
+        if any(p.startswith(".") or p == "node_modules" for p in parts) or path.suffix not in suffixes:
+            continue
+        if path.is_file() and path.resolve().is_relative_to(root):
+            yield path.relative_to(root).as_posix(), path.read_text(encoding="utf-8", errors="replace")
+
+
+def blank(match):
+    """行番号がずれないよう、改行だけを残して消す。"""
+    return "\n" * match.group(0).count("\n")
+
+
+def unresolved_references(project):
+    """コンパイルせずに分かる未解決参照。原稿の参照とラベル・文献キーの突き合わせと、LaTeX の log を見る。"""
+    # shortcut: 静的な突き合わせなので、マクロが作るラベルは知らない。誤検知が出るならコンパイラの診断に切り替える
+    keys = set()
+    for _, text in source_files(project, ".bib"):
+        keys.update(re.findall(r"@\w+\s*\{\s*([^,\s]+)\s*,", text))
+    for _, text in source_files(project, ".yml", ".yaml"):
+        keys.update(re.findall(r"^([\w.:-]+):\s*$", text, re.M))
+    typst, latex = [], []
+    typst_labels, latex_labels = set(keys), set()
+    for name, text in source_files(project, ".typ", ".tex"):
+        if name.endswith(".typ"):
+            text = re.sub(r"```.*?```|`[^`\n]*`|/\*.*?\*/|(?<!:)//[^\n]*", blank, text, flags=re.S)
+            typst_labels.update(re.findall(r"<([\w.:-]+)>", text))
+            typst.append((name, text))
+        else:
+            text = re.sub(r"\\begin\{(verbatim|lstlisting)\}.*?\\end\{\1\}", blank, text, flags=re.S)
+            text = re.sub(r"(?<!\\)%[^\n]*", "", text)
+            latex_labels.update(re.findall(r"\\label\{([^}]*)\}", text))
+            keys.update(re.findall(r"\\bibitem(?:\[[^\]]*\])?\{([^}]*)\}", text))
+            latex.append((name, text))
+
+    found = []
+
+    def add(name, text, start, what):
+        found.append({"file": name, "line": text.count("\n", 0, start) + 1, "reference": what})
+
+    for name, text in typst:
+        for m in re.finditer(r'(?<![A-Za-z0-9_\\@/."])@(\w[\w.:-]*)', text):
+            if m.group(1).rstrip(".:") not in typst_labels:
+                add(name, text, m.start(), "@" + m.group(1).rstrip(".:"))
+    for name, text in latex:
+        for m in re.finditer(r"\\((?:eq|auto|page|c|C)?ref|[a-z]*cite[a-z]*)\*?(?:\[[^\]]*\])*\{([^}#]*)\}", text):
+            known = keys if "cite" in m.group(1) else latex_labels
+            for key in (k.strip() for k in m.group(2).split(",")):
+                if key and key != "*" and key not in known:
+                    add(name, text, m.start(), "\\{}{{{}}}".format(m.group(1), key))
+    for name, text in typst + latex:
+        for m in re.finditer(r"\?\?", text):
+            add(name, text, m.start(), "??")
+    stems = {name[:-4] for name, _ in latex}
+    for name, text in source_files(project, ".log"):
+        if name[:-4] in stems:
+            for m in re.finditer(r"(?:Reference|Citation) [`']([^']+)' [^\n]*?undefined", text):
+                add(name, text, m.start(), m.group(0))
+    return found
+
+
+def pdf_page_count(data):
+    """PDF のページ数。圧縮されたオブジェクトストリームも展開して数える。数えられなければ 0。"""
+    # shortcut: 追記保存や暗号化された PDF は正しく数えられない。必要になったら PDF ライブラリを使う
+    chunks = [data]
+    for stream in re.findall(rb"stream\r?\n(.*?)endstream", data, re.S):
+        try:
+            chunks.append(zlib.decompressobj().decompress(stream, 10_000_000))
+        except zlib.error:
+            pass
+    return sum(len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", chunk)) for chunk in chunks)
+
+
+def preflight(project, max_pages=None, pdf=None):
+    threads = load_threads(project)
+    orphaned, open_threads = [], []
+    for thread in threads:
+        if thread["status"] == "resolved":
+            continue
+        missing = not inside_project(project, thread["target"]).is_file()
+        lost = missing or thread["status"] == "orphaned" or orphaned_text(project, thread) is not None
+        (orphaned if lost else open_threads).append(thread)
+
+    def described(t):
+        return "{} {}:{}{} {}".format(
+            t["id"], t["target"], t["position"]["line"],
+            " [ブロッカー]" if t.get("blocking") is True else "", t["anchor"]["exact"])
+
+    checks = []
+
+    def check(ident, label, ok, detail, items=()):
+        checks.append({"id": ident, "label": label, "ok": ok, "detail": detail, "items": list(items)})
+
+    blocking = sum(1 for t in open_threads if t.get("blocking") is True)
+    check("open", "未対応コメント", not open_threads,
+          "{}件（ブロッカー {}件）".format(len(open_threads), blocking),
+          [described(t) for t in open_threads])
+    check("orphaned", "孤児コメント", not orphaned, "{}件".format(len(orphaned)),
+          [described(t) for t in orphaned])
+    refs = unresolved_references(project)
+    check("references", "未解決参照", not refs, "{}件".format(len(refs)),
+          ["{}:{} {}".format(r["file"], r["line"], r["reference"]) for r in refs])
+    if max_pages is not None:
+        if pdf:
+            path = Path(pdf)
+        else:
+            path = Path(project) / "main.pdf"
+        pages = pdf_page_count(path.read_bytes()) if path.is_file() else 0
+        if pages:
+            check("pages", "ページ数", pages <= max_pages,
+                  "{}ページ（上限 {}、{}）".format(pages, max_pages, path.name))
+        else:
+            check("pages", "ページ数", False, "PDF のページ数を確認できない（--pdf で指定する）")
+    return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
+def cmd_preflight(args):
+    result = preflight(args.project, args.max_pages, args.pdf)
+    human = "\n".join(
+        "{} {}: {}".format("OK" if c["ok"] else "NG", c["label"], c["detail"])
+        + "".join("\n  - " + item for item in c["items"])
+        for c in result["checks"]
+    )
+    emit(args, result, human)
+    return 0 if result["ok"] else 1
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Eliss レビュー CLI（試作 v0）")
     parser.add_argument("--project", default=".", help="プロジェクトのルート（既定はカレントディレクトリ）")
@@ -876,7 +1203,19 @@ def build_parser():
     p.add_argument("--out", help="出力先（例 REVIEW.md。省くと標準出力）")
     p.set_defaults(func=cmd_export)
 
-    p = sub.add_parser("dashboard", help="複数プロジェクトの静的 HTML を生成する")
+    p = sub.add_parser("report", help="基準点以降に解決したコメントの修正対照表を作る")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="--format json と同じ")
+    p.add_argument("--since", required=True, help="基準点の commit かタグ")
+    p.add_argument("--format", choices=("md", "typ", "tex", "json"), default="md")
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("preflight", help="提出前検査。NG があれば終了コード 1")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="出力を JSON にする")
+    p.add_argument("--max-pages", type=int, help="ページ数の上限")
+    p.add_argument("--pdf", help="ページ数を数える PDF（既定はプロジェクトの main.pdf）")
+    p.set_defaults(func=cmd_preflight)
+
+    p = sub.add_parser("dashboard",help="複数プロジェクトの静的 HTML を生成する")
     p.add_argument("--out", required=True, help="出力先 HTML ファイル")
     p.add_argument("projects", nargs="+", help="プロジェクトのルート（複数可）")
     p.set_defaults(func=cmd_dashboard)
