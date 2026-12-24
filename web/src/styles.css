@@ -376,14 +376,16 @@ body {
   min-height: 0;
 }
 
-.sidebar.collapsed {
-  flex: none;
-  min-width: 0;
-}
+@media (min-width: 761px) {
+  .sidebar.collapsed {
+    flex: none;
+    min-width: 0;
+  }
 
-.sidebar.collapsed > :not(.sidebar-head),
-.sidebar.collapsed .sidebar-swap {
-  display: none;
+  .sidebar.collapsed > :not(.sidebar-head),
+  .sidebar.collapsed .sidebar-swap {
+    display: none;
+  }
 }
 
 .sidebar-head {
@@ -463,10 +465,16 @@ body {
   }
 }
 
-.panes.mode-editor .preview-pane,
-.panes.mode-editor .handle-split,
-.panes.mode-preview .editor-column,
-.panes.mode-preview .handle-split {
+@media (min-width: 761px) {
+  .panes.mode-editor .preview-pane,
+  .panes.mode-editor .handle-split,
+  .panes.mode-preview .editor-column,
+  .panes.mode-preview .handle-split {
+    display: none;
+  }
+}
+
+.tab-bar {
   display: none;
 }
 
@@ -1204,13 +1212,39 @@ body {
   }
 }
 
-/* 狭い画面ではファイル一覧を上の横帯にし、エディタとプレビューを縦に積む */
+/* 狭い画面は1カラムにし、下部タブで選んだ画面だけを出す。
+   文字サイズは指で読める大きさに上げ、入力欄は iOS の自動拡大を避けて 16px にする（#57） */
 @media (max-width: 760px) {
+  :root {
+    --font-caption: 12px;
+    --font-small: 14px;
+    --font-body: 15px;
+    --font-editor: 16px;
+    --font-title: 18px;
+  }
+
+  .app {
+    height: 100dvh;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
   .app-header {
     flex-wrap: wrap;
-    gap: 8px 16px;
+    gap: 4px;
     height: auto;
-    padding: 8px 16px;
+    padding: max(4px, env(safe-area-inset-top)) 8px 4px;
+  }
+
+  .app-title,
+  .theme-name,
+  .layout-switch,
+  .resize-handle,
+  .sidebar-head {
+    display: none;
+  }
+
+  .theme-toggle .icon {
+    margin-right: 0;
   }
 
   .compile-target {
@@ -1219,60 +1253,139 @@ body {
   }
 
   .header-actions {
+    flex: 1;
     flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .header-actions .button {
+    padding: 6px 8px;
+  }
+
+  .button,
+  .icon-button,
+  .entry-select,
+  .file-tree .file-name,
+  .file-tree .folder-name,
+  .file-tree .folder-toggle,
+  .file-tree .file-action,
+  .file-add input,
+  .file-add button,
+  .file-rename input,
+  .review-item-head,
+  .diagnostics li button {
+    min-height: 44px;
+  }
+
+  .button {
+    align-content: center;
+  }
+
+  .icon-button,
+  .file-tree .folder-toggle,
+  .file-tree .file-action {
+    min-width: 44px;
+  }
+
+  .entry-select,
+  .file-add input,
+  .file-rename input,
+  .review-add textarea,
+  .review-reply textarea,
+  .comment-composer textarea {
+    font-size: var(--font-editor);
+  }
+
+  /* 44px の操作ボタンを 375px 幅の1段に収める */
+  .pdf-toolbar {
+    padding: 4px;
+  }
+
+  .pdf-toolbar .pdf-toolbar-group {
+    gap: 0;
+  }
+
+  .pdf-page-count,
+  .pdf-zoom {
+    min-width: 32px;
   }
 
   .panes {
     flex-direction: column;
   }
 
-  /* 左右の概念がないため、並びは ファイル・エディタ・コメント・PDF で固定する */
-  .panes .sidebar {
-    order: 0;
-    flex: none;
-    min-width: 0;
-  }
-
-  .panes .sidebar-review {
-    order: 1;
-    max-height: min(296px, 30vh);
-  }
-
-  .panes .preview-pane {
-    order: 2;
-  }
-
-  .panes .editor-column,
-  .panes .preview-pane {
-    min-width: 0;
-    min-height: 120px;
-    flex: 1 1 0;
-  }
-
-  .resize-handle,
-  .sidebar-swap {
+  .panes > * {
     display: none;
   }
 
-  .file-tree {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .file-tree ul {
+  .app[data-tab="files"] .sidebar-tree,
+  .app[data-tab="edit"] .editor-column,
+  .app[data-tab="comments"] .editor-column,
+  .app[data-tab="comments"] .sidebar-review {
     display: flex;
-    flex-wrap: wrap;
-    padding: 0;
   }
 
-  .file-add {
-    border-top: 0;
+  .app[data-tab="preview"] .preview-pane {
+    display: block;
   }
 
-  .editor-pane {
-    border-right: 0;
+  .panes .sidebar,
+  .panes .editor-column,
+  .panes .preview-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
   }
+
+  /* コメントはボトムシート。上に原稿を残し、選んだコメントの範囲が見えるようにする */
+  .panes .sidebar-review {
+    flex: 0 0 65%;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .diagnostics {
+    max-height: 30dvh;
+  }
+
+  .app[data-tab="files"] .diagnostics,
+  .app[data-tab="comments"] .diagnostics,
+  .diagnostics:not(:has(li)) {
+    display: none;
+  }
+
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+  }
+}
+
+.tab-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 4px 0;
+  border: 0;
+  border-top: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.tab-button .icon {
+  font-size: var(--font-title);
+}
+
+.tab-button[aria-current="page"] {
+  border-top-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .harness-row.harness-handles {

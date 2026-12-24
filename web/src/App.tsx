@@ -16,9 +16,12 @@ import {
   LayoutSwitch,
   LIMITS,
   loadLayout,
+  MOBILE_QUERY,
   ResizeHandle,
   SidebarToggle,
+  TabBar,
   type Layout,
+  type Tab,
 } from "./layout";
 import {
   engineOf,
@@ -126,10 +129,13 @@ export function App() {
   let previewPane: HTMLDivElement | undefined = undefined;
   const percentPx = () =>
     ((editorColumn?.offsetWidth ?? 0) + (previewPane?.offsetWidth ?? 0)) / 100;
-  // エディタへ移動する操作は、PDFのみの表示では先に分割へ戻す
+  const [tab, setTab] = createSignal<Tab>("edit");
+  const isMobile = () => window.matchMedia?.(MOBILE_QUERY).matches ?? false;
+  // エディタへ移動する操作は、エディタが見えない表示では先に見える状態へ戻す。
+  // コメントタブはシートの上にエディタが見えるので切り替えない
   const revealEditor = () => {
-    if (layout().mode !== "preview") return;
-    updateLayout({ mode: "split" });
+    if (layout().mode === "preview") updateLayout({ mode: "split" });
+    if (tab() === "files" || tab() === "preview") setTab("edit");
     flush();
   };
 
@@ -296,6 +302,7 @@ export function App() {
   const openCount = createMemo(() => resolvedThreads().filter((r) => r.status === "open").length);
   let reviewSidebar: HTMLDivElement | undefined = undefined;
   const showReview = () => {
+    setTab("comments");
     updateLayout({ reviewOpen: true });
     flush();
     // focus は画面外（狭い画面の縦積み）ならそこまでスクロールもする
@@ -318,14 +325,21 @@ export function App() {
     setSelectedThreadId(resolved.thread.id);
     if (resolved.range) {
       revealEditor();
-      editorJump.jumpToRange(resolved.range.start, resolved.range.end, focus);
+      // スマホのシートから選んだときは、キーボードを出さないようフォーカスを移さない
+      const keepFocus = tab() === "comments" && isMobile();
+      editorJump.jumpToRange(resolved.range.start, resolved.range.end, focus && !keepFocus);
     }
   };
   const selectThreadById = (threadId: string) => {
     const resolved = activeThreads().find((r) => r.thread.id === threadId);
     if (!resolved) return;
+    setTab("comments");
     updateLayout({ reviewOpen: true });
     selectThread(resolved);
+    flush();
+    reviewSidebar?.querySelector(`[data-thread-id="${threadId}"]`)?.scrollIntoView?.({
+      block: "nearest",
+    });
   };
 
   // 指定の範囲、無ければエディタの選択範囲かカーソル位置の文を対象に、新しいスレッドを足す
@@ -374,6 +388,7 @@ export function App() {
   const openFile = (path: string) => {
     setActive(path);
     setEntry(entryFor(path, files(), entry()));
+    setTab("edit");
   };
   const addFile = (path: string, source = "") => {
     setFiles((prev) => ({ ...prev, [path]: source }));
@@ -446,7 +461,7 @@ export function App() {
   });
 
   return (
-    <div class="app">
+    <div class="app" data-tab={tab()}>
       <header class="app-header">
         <div class="app-title">Eliss</div>
         <div class="compile-target">
@@ -482,7 +497,7 @@ export function App() {
             aria-label={`テーマ: ${THEME_LABEL[theme()]}（${THEME_LABEL[nextTheme(theme())]}に切り替え）`}
           >
             <Icon name={THEME_ICON[theme()]} />
-            {THEME_LABEL[theme()]}
+            <span class="theme-name">{THEME_LABEL[theme()]}</span>
           </button>
           <a
             class="button"
@@ -611,6 +626,7 @@ export function App() {
         </div>
       </main>
       <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
+      <TabBar tab={tab()} onChange={setTab} />
     </div>
   );
 }

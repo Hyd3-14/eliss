@@ -6,7 +6,14 @@ import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
 import { CompileStatus, EngineBadge, OpenCommentsButton, SaveStatus } from "./status";
-import { LayoutSwitch, ResizeHandle, SidebarToggle, type ViewMode } from "./layout";
+import {
+  LayoutSwitch,
+  ResizeHandle,
+  SidebarToggle,
+  TabBar,
+  type Tab,
+  type ViewMode,
+} from "./layout";
 import { PdfToolbar } from "./pdf-viewer";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
@@ -131,6 +138,7 @@ function Catalog() {
   const [theme, setTheme] = createSignal<Theme>(initial);
   const [playing, setPlaying] = createSignal(false);
   const [mode, setMode] = createSignal<ViewMode>("split");
+  const [tab, setTab] = createSignal<Tab>("edit");
   const [width, setWidth] = createSignal(180);
 
   const applyThemeParam = (next: Theme) => {
@@ -330,6 +338,13 @@ function Catalog() {
             direction={1}
             onChange={setWidth}
           />
+        </div>
+      </section>
+
+      <section class="harness-section" aria-label="下部タブ">
+        <h2 class="harness-heading">下部タブ（760px 以下）</h2>
+        <div class="harness-tabs">
+          <TabBar tab={tab()} onChange={setTab} />
         </div>
       </section>
 

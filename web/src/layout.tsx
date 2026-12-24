@@ -1,5 +1,37 @@
 import { For } from "solid-js";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
+
+/** 760px 以下の1カラムで表示する画面（#57）。CSS が `.app[data-tab]` で切り替える */
+export type Tab = "files" | "edit" | "preview" | "comments";
+
+export const MOBILE_QUERY = "(max-width: 760px)";
+
+const TABS: ReadonlyArray<{ tab: Tab; label: string; icon: IconName }> = [
+  { tab: "files", label: "ファイル", icon: "folder" },
+  { tab: "edit", label: "編集", icon: "pencil" },
+  { tab: "preview", label: "プレビュー", icon: "eye" },
+  { tab: "comments", label: "コメント", icon: "message-square" },
+];
+
+export function TabBar(props: { tab: Tab; onChange: (tab: Tab) => void }) {
+  return (
+    <nav class="tab-bar" aria-label="画面の切り替え">
+      <For each={TABS}>
+        {(item) => (
+          <button
+            type="button"
+            class="tab-button"
+            aria-current={props.tab === item.tab ? "page" : undefined}
+            onClick={() => props.onChange(item.tab)}
+          >
+            <Icon name={item.icon} />
+            {item.label}
+          </button>
+        )}
+      </For>
+    </nav>
+  );
+}
 
 /**
  * デスクトップのペイン配置（#66）。表示モード・サイドバーの左右と開閉・ペイン幅を

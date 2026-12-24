@@ -33,13 +33,3 @@ test("表示モードと左右入れ替えが画面の並びに反映される",
   expect(review.x).toBe(0);
   expect(tree.x + tree.width).toBe(1280);
 });
-
-test("狭い画面では縦積みになり、横にはみ出さない", async ({ page }) => {
-  await page.getByRole("button", { name: "サイドバーの左右を入れ替える" }).click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  const top = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
-  expect(await top(".sidebar-tree")).toBeLessThan(await top(".editor-column"));
-  expect(await top(".editor-column")).toBeLessThan(await top(".sidebar-review"));
-  expect(await top(".sidebar-review")).toBeLessThan(await top(".preview-pane"));
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-});

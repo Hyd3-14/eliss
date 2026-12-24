@@ -79,7 +79,9 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 ## ペイン配置
 
-デスクトップ幅（761px 以上）は、ファイル一覧・エディタ・プレビュー・コメント欄の順に横へ並べる。左右を入れ替えるとファイル一覧とコメント欄の位置だけが交換され、エディタとプレビューの順は変わらない。幅・左右・開閉・表示モードは `localStorage` の `eliss-web:layout` に保存する。760px 以下は縦積み（ファイル一覧、エディタ、コメント欄、PDF）で、幅の調整と左右の入れ替えは出さない。
+デスクトップ幅（761px 以上）は、ファイル一覧・エディタ・プレビュー・コメント欄の順に横へ並べる。左右を入れ替えるとファイル一覧とコメント欄の位置だけが交換され、エディタとプレビューの順は変わらない。幅・左右・開閉・表示モードは `localStorage` の `eliss-web:layout` に保存する。760px 以下は 1 カラムで、下部タブ（ファイル／編集／プレビュー／コメント）で選んだ画面だけを出す。コメントは原稿の下 65% のボトムシートにする。幅の調整、開閉、左右の入れ替え、表示モード切替は出さず、その保存値も効かせない。診断パネルは編集とプレビューのタブで、診断があるときだけ出す。下部タブは `env(safe-area-inset-bottom)` の余白を持つ（`index.html` の `viewport-fit=cover`）。
+
+760px 以下では文字サイズのトークンを上げる（caption 12px、small 14px、body 15px、editor 16px、title 18px）。入力欄は iOS の自動拡大を避けて `--font-editor`（16px）にし、押せる部品は 44px 以上にする。
 
 ## 部品カタログ
 
@@ -105,6 +107,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 未対応の巡回 | `.review-nav` の `.icon-button` | レビューパネル見出しの「前の未対応へ／次の未対応へ」。原稿の出現順に一周し、未対応が無ければ `disabled` |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
+| 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
 | PDFの操作バー | `.pdf-toolbar`（`.pdf-toolbar-group`、`.pdf-page-count`、`.pdf-zoom`） | 左にページ移動と `2 / 5`、右に縮小・倍率・拡大・幅に合わせる・ページ全体。ボタンは `.icon-button` で、ホバーの面だけ `--bg` にする。選択中の合わせ方は `aria-pressed="true"`（面 `--selected-bg`）、動かせない方向は `disabled`。狭いペインでは2段に折り返す |
 | PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、間隔と余白 16px で縦に並べる。影と罫は付けない。文字の選択は `--review-bg` |
 | ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
@@ -151,7 +154,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `pencil` | ファイル名の変更 |
 | `x` | ファイルの削除 |
 | `chevron-down` / `chevron-right` | フォルダの開閉 |
-| `message-square` | ヘッダーの未対応コメント数 |
+| `message-square` | ヘッダーの未対応コメント数、下部タブの「コメント」 |
+| `folder` / `pencil` / `eye` | 下部タブの「ファイル」／「編集」／「プレビュー」 |
 | `message-square-plus` | コメントを付ける |
 | `chevron-up` / `chevron-down` | 未対応コメントの前へ／次へ、PDFの前のページ／次のページ |
 | `minus` / `plus` | PDFの縮小／拡大 |
