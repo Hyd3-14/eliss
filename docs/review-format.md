@@ -134,7 +134,23 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 ## CLI の取り決め（試作）
 
 - 全コマンドが `--json` で機械可読な出力を返す。AI エージェントと MCP の変換層はこの出力に乗る。
-- コマンドは `add`、`list`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
+- `context <thread-id> [--lines N]` は、1スレッドに対応するために要る情報を1回で返す（「文脈パック」を参照）。
+- CLI と MCP サーバーは、対象ファイルと `.review/` 内のファイルが `--project` のルート外（`..`、絶対パス、symlink の先）になる操作を拒否する。`export --out` と `dashboard --out` の出力先は利用者の指定どおりで、MCP サーバーはこの2つを公開しない。
+- MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
+- コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
 - `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
+
+## 文脈パック
+
+`python3 tools/eliss_review.py --project <dir> --json context <thread-id> [--lines N]` は次を返す。
+
+| キー | 内容 |
+| --- | --- |
+| `thread` | スレッド本体。全コメントを含む |
+| `current_position` | 現在の本文にアンカーを引き直した位置。引き直せなければ `null` |
+| `excerpt` | 対象行の前後 N 行（既定 20）。`start_line`、`end_line`、`lines`（`line` と `text`）、`text` |
+| `other_open_threads` | 同じファイルの他の `open` スレッドの要約（`id`、`line`、`exact`、`author`、`summary`、`comment_count`） |
+
+`context` は `.review/` を書き換えない。`current_position` が `null` のときの抜粋は、保存済みの `position` の行が基準になる。

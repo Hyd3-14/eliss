@@ -8,6 +8,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -468,6 +469,152 @@ class TestAuthor(ProjectCase):
         self.with_email("x@example.com")
         with self.assertRaises(SystemExit):
             eliss.resolve_author(self.project, None)
+
+
+class TestContext(ProjectCase):
+    def pack(self, thread_id, *extra):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            eliss.main(["--project", str(self.project), "--json", "context", thread_id, *extra])
+        return json.loads(out.getvalue())
+
+    def test_pack_has_thread_excerpt_and_other_open_threads(self):
+        first = self.add_thread()
+        eliss.reply_thread(self.project, first["id"], "追記します", author="author")
+        other = self.add_thread(quote="まとめの文章。", body="結論が\n弱い")
+        done = self.add_thread(quote="次の行は別の内容である。")
+        eliss.resolve_thread(self.project, done["id"])
+        (self.project / "main.typ").write_text("挿入\n" + PAPER, encoding="utf-8")
+
+        pack = self.pack(first["id"], "--lines", "1")
+
+        self.assertEqual([c["body"] for c in pack["thread"]["comments"]], ["この文の根拠を示してください", "追記します"])
+        self.assertEqual(pack["thread"]["position"]["line"], 5)
+        self.assertEqual(pack["current_position"]["line"], 6)
+        excerpt = pack["excerpt"]
+        self.assertEqual((excerpt["start_line"], excerpt["end_line"]), (5, 7))
+        self.assertEqual(excerpt["text"], "\n対象の文章はここにある。\n次の行は別の内容である。")
+        self.assertEqual(excerpt["lines"][1], {"line": 6, "text": "対象の文章はここにある。"})
+        self.assertEqual(
+            [(o["id"], o["line"], o["summary"]) for o in pack["other_open_threads"]],
+            [(other["id"], 11, "結論が 弱い")],
+        )
+
+    def test_orphaned_quote_is_reported_without_current_position(self):
+        thread = self.add_thread()
+        (self.project / "main.typ").write_text("書き換えた。\n", encoding="utf-8")
+        pack = self.pack(thread["id"])
+        self.assertIsNone(pack["current_position"])
+        self.assertEqual(pack["excerpt"]["text"], "書き換えた。")
+
+    def test_errors(self):
+        thread = self.add_thread()
+        for argv in (["thr-000000000000"], [thread["id"], "--lines", "-1"]):
+            with self.assertRaises(SystemExit):
+                self.pack(*argv)
+        (self.project / "main.typ").unlink()
+        with self.assertRaisesRegex(SystemExit, "対象ファイルが見つからない"):
+            self.pack(thread["id"])
+
+
+class TestProjectBoundary(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        self.outside = Path(outside.name)
+        self.secret = self.outside / "secret.typ"
+        self.secret.write_text("対象の文章はここにある。\n", encoding="utf-8")
+
+    def test_paths_outside_project_are_rejected(self):
+        (self.project / "link.typ").symlink_to(self.secret)
+        relative = "../{}/secret.typ".format(self.outside.name)
+        for file in (relative, str(self.secret), "link.typ"):
+            with self.assertRaisesRegex(SystemExit, "プロジェクトルートの外"):
+                eliss.add_thread(self.project, file, "本文", quote="対象の文章", author="a")
+
+    def test_tampered_thread_cannot_read_or_write_outside(self):
+        thread = self.add_thread()
+        path = eliss.review_dir(self.project) / (thread["id"] + ".json")
+        path.write_text(json.dumps(dict(thread, target=str(self.secret))), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "プロジェクトルートの外"):
+            eliss.context_pack(self.project, thread["id"])
+        path.write_text(json.dumps(dict(thread, id="../../escaped")), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "スレッド ID が不正"):
+            eliss.resolve_thread(self.project, "../../escaped")
+        self.assertFalse((self.project / "escaped.json").exists())
+
+    def test_review_directory_symlinked_outside_is_rejected(self):
+        (self.project / ".review").symlink_to(self.outside, target_is_directory=True)
+        with self.assertRaisesRegex(SystemExit, "プロジェクトルートの外"):
+            eliss.add_thread(self.project, "main.typ", "本文", quote="まとめの文章。", author="a")
+        self.assertFalse((self.outside / "threads").exists())
+
+
+class TestMcpServer(ProjectCase):
+    def rpc(self, *messages):
+        """サーバーを子プロセスで起動し、改行区切り JSON-RPC を流して応答を返す。"""
+        lines = [m if isinstance(m, str) else json.dumps(m, ensure_ascii=False) for m in messages]
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "eliss_review_mcp.py"), "--project", str(self.project)],
+            input="".join(line + "\n" for line in lines).encode("utf-8"),
+            capture_output=True,
+            timeout=30,
+            check=True,
+        )
+        return [json.loads(line) for line in result.stdout.decode("utf-8").splitlines()]
+
+    def request(self, id_, method, **params):
+        return {"jsonrpc": "2.0", "id": id_, "method": method, "params": params}
+
+    def call(self, id_, tool, **arguments):
+        return self.request(id_, "tools/call", name=tool, arguments=arguments)
+
+    def test_session(self):
+        tid = self.add_thread()["id"]
+        responses = self.rpc(
+            self.request(1, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={}),
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            self.request(2, "tools/list"),
+            self.call(3, "review_list", status="open"),
+            self.call(4, "review_context", thread_id=tid, lines=1),
+            self.call(5, "review_reply", thread_id=tid, body="直しました", author="agent"),
+            self.call(6, "review_resolve", thread_id=tid),
+            self.call(7, "review_add", file="main.typ", quote="まとめの文章。", body="弱い", author="agent"),
+        )
+        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(responses[0]["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(
+            [t["name"] for t in responses[1]["result"]["tools"]],
+            ["review_list", "review_context", "review_add", "review_reply", "review_resolve"],
+        )
+        results = [r["result"] for r in responses[2:]]
+        self.assertFalse(any(r["isError"] for r in results))
+        data = [json.loads(r["content"][0]["text"]) for r in results]
+        self.assertEqual(data[0][0]["id"], tid)
+        self.assertEqual(data[1]["excerpt"]["start_line"], 4)
+        self.assertEqual(data[2]["comments"][-1]["body"], "直しました")
+        self.assertEqual(data[3]["status"], "resolved")
+        self.assertEqual(len(eliss.load_threads(self.project)), 2)
+
+    def test_errors_do_not_stop_the_server(self):
+        responses = self.rpc(
+            self.call(1, "review_add", file="../x.typ", quote="x", body="b", author="a"),
+            self.call(2, "review_add", file="/etc/hostname", quote="x", body="b", author="a"),
+            self.call(3, "review_context", thread_id="thr-000000000000"),
+            self.call(4, "review_context", thread_id="x", lines="3"),
+            self.call(5, "unknown"),
+            self.request(6, "unknown/method"),
+            "{broken",
+            self.request(7, "ping"),
+        )
+        for response in responses[:2]:
+            self.assertTrue(response["result"]["isError"])
+            self.assertIn("プロジェクトルートの外", response["result"]["content"][0]["text"])
+        self.assertTrue(responses[2]["result"]["isError"])
+        self.assertTrue(responses[3]["result"]["isError"])
+        self.assertEqual([r["error"]["code"] for r in responses[4:7]], [-32602, -32601, -32700])
+        self.assertEqual(responses[7]["result"], {})
 
 
 class ExportTest(unittest.TestCase):
