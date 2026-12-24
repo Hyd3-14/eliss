@@ -293,11 +293,12 @@ export function App() {
       })),
   );
 
-  const selectThread = (resolved: ResolvedThread) => {
+  // focus を false にするのは巡回用。ボタンを続けて押せるようにし、キー入力が選択範囲を上書きしないようにする
+  const selectThread = (resolved: ResolvedThread, focus = true) => {
     setSelectedThreadId(resolved.thread.id);
     if (resolved.range) {
       revealEditor();
-      editorJump.jumpToRange(resolved.range.start, resolved.range.end);
+      editorJump.jumpToRange(resolved.range.start, resolved.range.end, focus);
     }
   };
   const selectThreadById = (threadId: string) => {
@@ -307,12 +308,15 @@ export function App() {
     selectThread(resolved);
   };
 
-  // エディタの選択範囲（無ければカーソル位置の文）を対象に、新しいスレッドを足す
-  const addReviewComment = (body: string): string | undefined => {
+  // 指定の範囲、無ければエディタの選択範囲かカーソル位置の文を対象に、新しいスレッドを足す
+  const addReviewComment = (
+    body: string,
+    target?: { from: number; to: number },
+  ): string | undefined => {
     const view = editorJump.getView();
     if (!view) return "エディタがまだ準備できていません";
     const text = view.state.doc.toString();
-    const { from, to } = getSelectionRange(view);
+    const { from, to } = target ?? getSelectionRange(view);
     const range = selectionOrSentenceRange(text, from, to);
     if (range.start >= range.end || text.slice(range.start, range.end).trim() === "") {
       return "コメントの対象が空です。範囲を選ぶか、文の中にカーソルを置いてください";
@@ -527,6 +531,7 @@ export function App() {
             onChange={updateActiveFile}
             onReady={editorJump.setView}
             onReviewRangeClick={selectThreadById}
+            onComment={addReviewComment}
           />
         </div>
         <ResizeHandle

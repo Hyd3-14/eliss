@@ -35,7 +35,8 @@ export function ReviewPanel(props: {
   /** 他のファイルを対象にするスレッドの件数 */
   otherCount: number;
   selectedId?: string;
-  onSelect: (resolved: ResolvedThread) => void;
+  /** focus が false なら、エディタへフォーカスを移さずに示す */
+  onSelect: (resolved: ResolvedThread, focus?: boolean) => void;
   /** コメントを追加する。失敗したら理由の文字列を返す */
   onAdd: (body: string) => string | undefined;
   onReply: (resolved: ResolvedThread, body: string) => void;
@@ -48,6 +49,25 @@ export function ReviewPanel(props: {
   const [replies, setReplies] = createSignal<Record<string, string>>({});
   const visible = () =>
     openOnly() ? props.threads.filter((r) => r.status !== "resolved") : props.threads;
+
+  // 未対応の巡回は原稿の出現順。末尾の次は先頭、先頭の前は末尾に戻る
+  const openThreads = () =>
+    props.threads
+      .filter((r) => r.status === "open")
+      .sort((a, b) => a.position.start - b.position.start);
+  let list: HTMLUListElement | undefined = undefined;
+  const step = (delta: 1 | -1) => {
+    const open = openThreads();
+    const current = open.findIndex((r) => r.thread.id === props.selectedId);
+    const index =
+      current === -1 ? (delta === 1 ? 0 : open.length - 1) : current + delta + open.length;
+    const next = open[index % open.length];
+    if (!next) return;
+    props.onSelect(next, false);
+    list
+      ?.querySelector(`[data-thread-id="${next.thread.id}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  };
 
   const submitReply = (event: SubmitEvent, resolved: ResolvedThread) => {
     event.preventDefault();
@@ -74,6 +94,28 @@ export function ReviewPanel(props: {
     <section class="review-panel" aria-label="レビューコメント">
       <div class="review-head">
         <h2>コメント（{visible().length}件）</h2>
+        <div class="review-nav">
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="前の未対応へ"
+            title="前の未対応へ"
+            disabled={openThreads().length === 0}
+            onClick={() => step(-1)}
+          >
+            <Icon name="chevron-up" />
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="次の未対応へ"
+            title="次の未対応へ"
+            disabled={openThreads().length === 0}
+            onClick={() => step(1)}
+          >
+            <Icon name="chevron-down" />
+          </button>
+        </div>
         <button
           type="button"
           class="button review-filter"
@@ -94,7 +136,7 @@ export function ReviewPanel(props: {
           </p>
         }
       >
-        <ul class="review-list">
+        <ul class="review-list" ref={list}>
           <For each={visible()} keyed={(r) => r.thread.id}>
             {(item) => (
               <li

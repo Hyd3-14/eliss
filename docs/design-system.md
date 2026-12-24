@@ -99,6 +99,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
+| 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
+| 未対応の巡回 | `.review-nav` の `.icon-button` | レビューパネル見出しの「前の未対応へ／次の未対応へ」。原稿の出現順に一周し、未対応が無ければ `disabled` |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
 | ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
@@ -146,6 +148,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `x` | ファイルの削除 |
 | `chevron-down` / `chevron-right` | フォルダの開閉 |
 | `message-square-plus` | コメントを付ける |
+| `chevron-up` / `chevron-down` | 未対応コメントの前へ／次へ |
 | `panel-left-close` / `panel-left-open` / `panel-right-close` / `panel-right-open` | サイドバーの開閉（置かれている側に合わせる） |
 | `arrow-left-right` | サイドバーの左右入れ替え |
 

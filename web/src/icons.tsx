@@ -18,7 +18,7 @@
  * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *
- * The MIT License (MIT) (for chevron-down, chevron-right, clock, download, moon, rotate-ccw, target, x)
+ * The MIT License (MIT) (for chevron-down, chevron-right, chevron-up, clock, download, moon, rotate-ccw, target, x)
  *
  * Copyright (c) 2013-present Cole Bemis
  *
@@ -124,6 +124,7 @@ const ICONS = {
     </>
   ),
   "chevron-down": () => <path d="m6 9 6 6 6-6" />,
+  "chevron-up": () => <path d="m18 15-6-6-6 6" />,
   "chevron-right": () => <path d="m9 18 6-6-6-6" />,
   "message-square-plus": () => (
     <>
