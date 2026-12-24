@@ -54,6 +54,10 @@ async function pageCount(page: Page): Promise<number> {
 }
 
 test("LaTeX に切り替えると main.tex ができ、進捗のあとに PDF が出る", async ({ page }) => {
+  const tlnetRequestTypes = new Set<string>();
+  page.on("request", (request) => {
+    if (request.url().includes(TLNET_URL)) tlnetRequestTypes.add(request.resourceType());
+  });
   await page.goto("/");
   await page.getByLabel("原稿の種類").selectOption({ label: "LaTeX エディタ" });
   await expect(page.getByRole("button", { name: "main.tex", exact: true })).toHaveAttribute(
@@ -65,6 +69,8 @@ test("LaTeX に切り替えると main.tex ができ、進捗のあとに PDF �
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   await expect(page.locator(".diagnostics li")).toHaveCount(0);
   expect(await pageCount(page)).toBe(1);
+  // SharedArrayBuffer 経路はメインスレッドの fetch、フォールバックは Worker の同期 XHR で取得する
+  expect([...tlnetRequestTypes]).toEqual(["fetch"]);
 
   // 再読み込み後も LaTeX の原稿として開く
   await page.reload();

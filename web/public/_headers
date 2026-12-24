@@ -1,0 +1,4 @@
+# docs/adr/0005。Worker が返す /tlnet/ には効かないため、worker/index.ts でも同じ値を付ける
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

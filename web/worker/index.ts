@@ -191,6 +191,10 @@ export default {
       // ミラー以外のパスは既存の静的資産配信へそのまま渡す。
       return env.ASSETS.fetch(request);
     }
-    return handleTlnetRequest(request, env);
+    const response = await handleTlnetRequest(request, env);
+    // public/_headers は Worker の応答に効かない（https://developers.cloudflare.com/workers/static-assets/headers/）
+    response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    response.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+    return response;
   },
 };
