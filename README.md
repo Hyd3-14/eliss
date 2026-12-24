@@ -60,6 +60,39 @@
 python3 tools/eliss_review.py --project examples/sample-paper export --out REVIEW.md
 ```
 
+## AI エージェントからの利用（MCP）
+
+`context` は、1スレッドのコメント、本文の前後、同じファイルの他の未対応スレッドをまとめて返す。
+
+```sh
+python3 tools/eliss_review.py --project <論文repo> --json context <thread-id> --lines 20
+```
+
+stdio の MCP サーバーは `tools/eliss_review_mcp.py` で、`--project` に指定した論文 repo だけを読み書きする。Python 3.9 以上が必要で、追加の依存は無い。下の例のパスは絶対パスに置き換える。
+
+Claude Code（論文 repo の `.mcp.json`）と Antigravity（`~/.gemini/config/mcp_config.json`）は同じ形で書く。
+
+```json
+{
+  "mcpServers": {
+    "eliss-review": {
+      "command": "python3",
+      "args": ["/path/to/eliss/tools/eliss_review_mcp.py", "--project", "/path/to/paper"]
+    }
+  }
+}
+```
+
+Codex の設定は JSON ではなく TOML（`~/.codex/config.toml`）で書く。
+
+```toml
+[mcp_servers.eliss-review]
+command = "python3"
+args = ["/path/to/eliss/tools/eliss_review_mcp.py", "--project", "/path/to/paper"]
+```
+
+返信と追加の `author` を省くと、`git config user.email` を `.review/authors.json` で引く（[レビュー形式の仕様](docs/review-format.md)）。
+
 ## Baseline
 
 このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は `docs/operations/repo-baseline.md` を基準にし、リポジトリ固有の手順はこの README と `docs/` へ追記する。

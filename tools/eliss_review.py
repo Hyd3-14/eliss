@@ -18,6 +18,8 @@ from pathlib import Path
 
 FORMAT_VERSION = 1
 CONTEXT_LEN = 32
+CONTEXT_LINES = 20
+SUMMARY_LEN = 80
 STATUSES = ("open", "resolved", "orphaned")
 # 版を上げたときに、旧版 N のスレッドを版 N+1 へ書き換える関数を置く（今は v1 だけなので空）
 MIGRATIONS = {}
@@ -45,6 +47,22 @@ def authors_path(project):
     return Path(project) / ".review" / "authors.json"
 
 
+def inside_project(project, relative):
+    """プロジェクトルートからの相対パスを解決する。`..`、絶対パス、symlink でのルート外は拒否する。"""
+    root = Path(project).resolve()
+    path = (root / relative).resolve()
+    if Path(relative).is_absolute() or not path.is_relative_to(root):
+        raise SystemExit("プロジェクトルートの外は扱えない: {}".format(relative))
+    return path
+
+
+def read_target(project, relative):
+    path = inside_project(project, relative)
+    if not path.is_file():
+        raise SystemExit("対象ファイルが見つからない: {}".format(relative))
+    return path.read_text(encoding="utf-8")
+
+
 def load_threads(project, check_version=True):
     """スレッドを読む。知らない version は拒否する（check_version=False は migrate 専用）。
 
@@ -55,6 +73,7 @@ def load_threads(project, check_version=True):
     if not directory.is_dir():
         return threads
     for path in sorted(directory.glob("*.json")):
+        inside_project(project, path.relative_to(project))
         with path.open(encoding="utf-8") as fh:
             thread = json.load(fh)
         version = thread.get("version")
@@ -69,8 +88,11 @@ def load_threads(project, check_version=True):
 
 def save_thread(project, thread):
     directory = review_dir(project)
-    directory.mkdir(parents=True, exist_ok=True)
     path = directory / (thread["id"] + ".json")
+    resolved_dir = inside_project(project, directory.relative_to(project))
+    if inside_project(project, path.relative_to(project)).parent != resolved_dir:
+        raise SystemExit("スレッド ID が不正: {}".format(thread["id"]))
+    directory.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
         json.dump(thread, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
@@ -181,6 +203,7 @@ def git_email(project):
     try:
         result = subprocess.run(
             ["git", "-C", str(project), "config", "user.email"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -195,6 +218,7 @@ def resolve_author(project, explicit):
     if explicit:
         return explicit
     path = authors_path(project)
+    inside_project(project, path.relative_to(project))
     email = git_email(project)
     if email and path.is_file():
         try:
@@ -226,35 +250,32 @@ def emit(args, data, human):
         print(human)
 
 
-def cmd_add(args):
-    project = Path(args.project)
-    target_path = project / args.file
-    text = target_path.read_text(encoding="utf-8")
-    label = args.label
+def add_thread(project, file, body, quote=None, label=None, author=None, prefix=None, suffix=None):
+    text = read_target(project, file)
     if label and not LABEL_RE.fullmatch(label):
         raise SystemExit("ラベル名に空白と山括弧は使えない: {}".format(label))
-    if not (args.quote or label):
+    if not (quote or label):
         raise SystemExit("--quote か --label のどちらかが要る")
     label_range = None
     if label:
         label_range = locate(text, {"exact": label_token(label), "prefix": "", "suffix": ""})
         if label_range is None:
             raise SystemExit("ラベルが対象ファイル内で一意に見つからない: {}".format(label_token(label)))
-    if args.quote:
-        probe = {"exact": args.quote, "prefix": args.prefix or "", "suffix": args.suffix or ""}
+    if quote:
+        probe = {"exact": quote, "prefix": prefix or "", "suffix": suffix or ""}
         quote_range = locate(text, probe)
         if quote_range is None and label_range:
-            quote_range = nearest_to_label(text, args.quote, label_range[0])
+            quote_range = nearest_to_label(text, quote, label_range[0])
         if quote_range is None:
-            raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(args.quote))
+            raise SystemExit("引用文が対象ファイル内で一意に見つからない: {}".format(quote))
     else:
         quote_range = label_range
     start, end = label_range or quote_range
-    author = resolve_author(project, args.author)
+    author = resolve_author(project, author)
     thread = {
         "version": FORMAT_VERSION,
         "id": new_id("thr"),
-        "target": args.file,
+        "target": file,
         "anchor": build_anchor(text, *quote_range, label=label),
         "position": make_position(text, start, end),
         "status": "open",
@@ -265,19 +286,150 @@ def cmd_add(args):
                 "id": new_id("cmt"),
                 "author": author,
                 "created_at": now_iso(),
-                "body": args.body,
+                "body": body,
             }
         ],
     }
-    path = save_thread(project, thread)
+    save_thread(project, thread)
+    return thread
+
+
+def list_threads(project, status=None):
+    threads = load_threads(project)
+    if status:
+        threads = [t for t in threads if t["status"] == status]
+    return threads
+
+
+def reply_thread(project, thread_id, body, author=None):
+    thread = find_thread(project, thread_id)
+    thread["comments"].append(
+        {
+            "id": new_id("cmt"),
+            "author": resolve_author(project, author),
+            "created_at": now_iso(),
+            "body": body,
+        }
+    )
+    if thread["status"] == "resolved":
+        thread["status"] = "open"
+    thread["updated_at"] = now_iso()
+    save_thread(project, thread)
+    return thread
+
+
+def resolve_thread(project, thread_id):
+    thread = find_thread(project, thread_id)
+    thread["status"] = "resolved"
+    thread["updated_at"] = now_iso()
+    save_thread(project, thread)
+    return thread
+
+
+def context_pack(project, thread_id, lines=CONTEXT_LINES):
+    """1スレッドに対応するために要る情報をまとめる。`.review/` は書き換えない。
+
+    抜粋と行番号は現在の本文にアンカーを引き直した位置が基準。引き直せなければ
+    current_position を None にして、保存済みの position の行を使う。
+    """
+    if lines < 0:
+        raise SystemExit("lines は 0 以上にする: {}".format(lines))
+    threads = load_threads(project)
+    thread = next((t for t in threads if t["id"] == thread_id), None)
+    if thread is None:
+        raise SystemExit("スレッドが見つからない: {}".format(thread_id))
+    target = inside_project(project, thread["target"])
+    text = read_target(project, thread["target"])
+    body = text.split("\n")
+    if body[-1] == "":
+        body.pop()
+
+    def current(t):
+        found = locate(text, t["anchor"], t.get("position"))
+        return make_position(text, *found) if found else None
+
+    position = current(thread)
+    first = last = (position or thread["position"])["line"]
+    if position:
+        last += text[position["start"]:position["end"]].rstrip("\n").count("\n")
+    begin = max(1, min(first, len(body)) - lines)
+    end = min(len(body), last + lines)
+    excerpt = body[begin - 1:end]
+
+    others = []
+    for other in threads:
+        if other["id"] == thread_id or other["status"] != "open":
+            continue
+        if inside_project(project, other["target"]) != target:
+            continue
+        comment = other["comments"][0]
+        summary = " ".join(comment["body"].split())
+        others.append(
+            {
+                "id": other["id"],
+                "line": (current(other) or other["position"])["line"],
+                "exact": other["anchor"]["exact"],
+                "author": comment["author"],
+                "summary": summary if len(summary) <= SUMMARY_LEN else summary[:SUMMARY_LEN] + "…",
+                "comment_count": len(other["comments"]),
+            }
+        )
+    return {
+        "thread": thread,
+        "current_position": position,
+        "excerpt": {
+            "start_line": begin,
+            "end_line": end,
+            "lines": [{"line": n, "text": line} for n, line in enumerate(excerpt, begin)],
+            "text": "\n".join(excerpt),
+        },
+        "other_open_threads": sorted(others, key=lambda o: (o["line"], o["id"])),
+    }
+
+
+def render_context(pack):
+    thread = pack["thread"]
+    position = pack["current_position"]
+    if position:
+        where = "{}行目".format(position["line"])
+    else:
+        where = "現在の本文に見つからない（以前は{}行目）".format(thread["position"]["line"])
+    out = [
+        "{} [{}] {} {}".format(thread["id"], thread["status"], thread["target"], where),
+        "引用: {}".format(thread["anchor"]["exact"]),
+        "",
+        "## コメント",
+    ]
+    for comment in thread["comments"]:
+        out.append("- {} ({}): {}".format(comment["author"], comment["created_at"], comment["body"]))
+    excerpt = pack["excerpt"]
+    out += ["", "## 本文（{}〜{}行目）".format(excerpt["start_line"], excerpt["end_line"])]
+    out += ["{:>5} | {}".format(row["line"], row["text"]) for row in excerpt["lines"]]
+    out += ["", "## 同じファイルの他の未対応スレッド"]
+    out += [
+        "- {id} {line}行目「{exact}」{author}: {summary}".format(**o) for o in pack["other_open_threads"]
+    ] or ["なし"]
+    return "\n".join(out)
+
+
+def cmd_add(args):
+    thread = add_thread(
+        args.project, args.file, args.body, quote=args.quote, label=args.label,
+        author=args.author, prefix=args.prefix, suffix=args.suffix,
+    )
+    path = review_dir(args.project) / (thread["id"] + ".json")
     emit(args, thread, "作成した: {} ({})".format(thread["id"], path))
     return 0
 
 
+def cmd_context(args):
+    pack = context_pack(args.project, args.thread, args.lines)
+    emit(args, pack, render_context(pack))
+    return 0
+
+
 def cmd_list(args):
-    threads = load_threads(args.project)
-    if args.status:
-        threads = [t for t in threads if t["status"] == args.status]
+    threads = list_threads(args.project, args.status)
     human = "\n".join(
         "{} [{}] {} : {}".format(t["id"], t["status"], t["target"], t["anchor"]["exact"])
         for t in threads
@@ -287,28 +439,13 @@ def cmd_list(args):
 
 
 def cmd_reply(args):
-    thread = find_thread(args.project, args.thread)
-    thread["comments"].append(
-        {
-            "id": new_id("cmt"),
-            "author": resolve_author(args.project, args.author),
-            "created_at": now_iso(),
-            "body": args.body,
-        }
-    )
-    if thread["status"] == "resolved":
-        thread["status"] = "open"
-    thread["updated_at"] = now_iso()
-    save_thread(args.project, thread)
+    thread = reply_thread(args.project, args.thread, args.body, author=args.author)
     emit(args, thread, "返信を追加した: {}".format(thread["id"]))
     return 0
 
 
 def cmd_resolve(args):
-    thread = find_thread(args.project, args.thread)
-    thread["status"] = "resolved"
-    thread["updated_at"] = now_iso()
-    save_thread(args.project, thread)
+    thread = resolve_thread(args.project, args.thread)
     emit(args, thread, "解決にした: {}".format(thread["id"]))
     return 0
 
@@ -317,7 +454,7 @@ def cmd_reanchor(args):
     project = Path(args.project)
     results = []
     for thread in load_threads(project):
-        target_path = project / thread["target"]
+        target_path = inside_project(project, thread["target"])
         if not target_path.is_file():
             found = None
         else:
@@ -534,7 +671,12 @@ def build_parser():
     p.add_argument("--status", choices=STATUSES)
     p.set_defaults(func=cmd_list)
 
-    p = sub.add_parser("reply", help="スレッドへ返信する")
+    p = sub.add_parser("context", help="1スレッドの対応に要る文脈をまとめて出す")
+    p.add_argument("thread", help="スレッド ID")
+    p.add_argument("--lines", type=int, default=CONTEXT_LINES, help="対象行の前後に含める行数（既定 20）")
+    p.set_defaults(func=cmd_context)
+
+    p = sub.add_parser("reply",help="スレッドへ返信する")
     p.add_argument("--thread", required=True)
     p.add_argument("--author", help="著者の ID（省くと git config user.email を .review/authors.json で引く）")
     p.add_argument("--body", required=True)
