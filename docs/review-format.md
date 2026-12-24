@@ -134,6 +134,7 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 ## CLI の取り決め（試作）
 
 - 全コマンドが `--json` で機械可読な出力を返す。AI エージェントと MCP の変換層はこの出力に乗る。
-- コマンドは `add`、`list`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`dashboard`。
+- コマンドは `add`、`list`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
+- `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
 - `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
