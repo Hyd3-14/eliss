@@ -48,6 +48,7 @@ localStorage のキー `eliss-web:project` に、`{ "files": { "main.typ": "..."
 `src/tex.ts` の `compileTex(files, { entry, onProgress })` が、専用の Web Worker で retex 2.11.0 を動かし、`compileToPdf` と同じ形で PDF と診断を返します。Worker と `retex.wasm` は、LaTeX の原稿を初めてコンパイルするときに読み込みます。
 
 - `src/tex-worker.ts`: retex の実行。`retex.wasm`（約 21 MiB）と `wasi.js` は git に入れず、`dev`・`build`・`cf build` の開始時に Vite プラグイン（`scripts/retex-assets.mjs`）が公式アーカイブから `src/vendor/retex/` へ取得し、SHA-256 を照合します。2回目以降は取得しません。
+- `src/preamble-image.ts`: プリアンブルイメージの照合と、再開・やり直しの判断（[ADR 0007](../docs/adr/0007-keep-preamble-image-in-worker-memory.md)）。本文だけを編集したときは、プリアンブルを読み終えた時点から再開します。イメージは Worker のメモリに約 306〜546 MiB を使い、再読み込みで消えます。
 - `src/tex-fetch.ts`: 同一 origin の `/tlnet/<日付>/` からのパッケージ取得。cross-origin isolated なページでは SharedArrayBuffer、それ以外では同期 XHR を使います（[ADR 0005](../docs/adr/0005-cross-origin-isolation.md)）。
 - `src/tex-cache.ts`: 取得したパッケージと format の OPFS への保存（[ADR 0002](../docs/adr/0002-opfs-for-retex-cache.md)）。OPFS が使えないときは Worker のメモリにだけ残します。
 
@@ -70,7 +71,7 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 `editor.spec.ts` はコンパイラの初期化完了とエディタの操作可否、既定の原稿でのコンパイル成功と PDF プレビューの表示、壊れた原稿での診断マーカーとエラー表示を確認します。`multi-file.spec.ts` は、サブディレクトリのファイルの相対 import の解決、ファイルを切り替えたときと再読み込み後の内容の保持、v0 の保存からの移行を確認します。`isolation.spec.ts` は、応答の COOP と COEP、ページの `crossOriginIsolated`、その状態での Typst のコンパイル成功を確認します。`test:mount`（happy-dom）では WASM とフォントの実取得を通らないため、初期化の失敗やマウントの失敗といった実ブラウザでしか起きない回帰はこの e2e で捕まえます。ブラウザは Chromium のみで、`pnpm exec playwright install chromium` で取得します（CI でも同じ手順）。
 
-`tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、進捗の通知、取得失敗時の診断を確認します。`tex-editor.spec.ts` は、ビルド済みの画面で LaTeX 原稿の作成、`\input` 先の編集の反映、未定義の命令の診断と PDF の併記を確認します。どちらも TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
+`tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、プリアンブルイメージからの再開とやり直し、進捗の通知、取得失敗時の診断を確認します。`tex-editor.spec.ts` は、ビルド済みの画面で LaTeX 原稿の作成、`\input` 先の編集の反映、未定義の命令の診断と PDF の併記を確認します。どちらも TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
 
 この VM のように egress プロキシの都合で Chromium から jsDelivr へ直接出られない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストを curl のキャッシュ（既定は `~/workspace/eliss-diag/cache`、`ELISS_E2E_CACHE_DIR` で変更可）から返すローカル専用の逃がしが効きます。CI では不要です。
 
