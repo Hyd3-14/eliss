@@ -1188,6 +1188,62 @@ body {
   word-break: break-word;
 }
 
+/* 修正案の差分。行頭の記号と打ち消し線で、色に頼らず前後を区別する */
+.review-suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.review-suggestion del,
+.review-suggestion ins {
+  align-self: stretch;
+  padding: 4px 10px 4px 22px;
+  text-indent: -12px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: var(--font-small);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.review-suggestion del {
+  background: var(--error-bg);
+}
+
+.review-suggestion ins {
+  background: var(--selected-bg);
+  text-decoration: none;
+}
+
+/* inline-block にすると、記号に打ち消し線がかからない */
+.review-suggestion del::before,
+.review-suggestion ins::before {
+  display: inline-block;
+  width: 12px;
+  text-indent: 0;
+}
+
+.review-suggestion del::before {
+  content: "−";
+}
+
+.review-suggestion ins::before {
+  content: "+";
+}
+
+.review-suggestion-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.review-accept:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .review-add,
 .review-reply {
   display: flex;

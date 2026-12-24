@@ -51,6 +51,7 @@ TOOLS = {
     "review_reply": tool(
         review.reply_thread, "スレッドへ返信する",
         required=["thread_id", "body"], thread_id=STRING, body=STRING, author=STRING,
+        suggestion={"type": "string", "description": "引用文の置き換え案（空文字は削除の提案）"},
     ),
     "review_resolve": tool(review.resolve_thread, "スレッドを解決にする", required=["thread_id"], thread_id=STRING),
 }

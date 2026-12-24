@@ -1,7 +1,13 @@
 import { createSignal, For, Show } from "solid-js";
 import { TagFields } from "./comment-composer";
 import { Icon } from "./icons";
-import { KIND_LABEL, type ResolvedThread, type ReviewStatus, type ReviewTags } from "./review";
+import {
+  KIND_LABEL,
+  suggestionRange,
+  type ResolvedThread,
+  type ReviewStatus,
+  type ReviewTags,
+} from "./review";
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
   open: "未対応",
@@ -33,6 +39,8 @@ function formatDateTime(iso: string): string {
 export function ReviewPanel(props: {
   /** 開いているファイルを対象にするスレッド（解決し直した結果つき） */
   threads: ResolvedThread[];
+  /** 開いているファイルの本文。修正案を採用できるかの判定に使う */
+  text: string;
   /** 他のファイルを対象にするスレッドの件数 */
   otherCount: number;
   selectedId?: string;
@@ -42,6 +50,7 @@ export function ReviewPanel(props: {
   onAdd: (body: string, tags: ReviewTags) => string | undefined;
   onReply: (resolved: ResolvedThread, body: string) => void;
   onStatusChange: (resolved: ResolvedThread, status: "open" | "resolved") => void;
+  onAccept: (resolved: ResolvedThread, suggestion: string) => void;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
@@ -225,6 +234,35 @@ export function ReviewPanel(props: {
                           </time>
                         </div>
                         <p class="review-body">{comment.body}</p>
+                        <Show when={comment.suggestion !== undefined}>
+                          <div class="review-suggestion" role="group" aria-label="修正案">
+                            <del>{item().thread.anchor.exact}</del>
+                            <Show
+                              when={comment.suggestion !== ""}
+                              fallback={<p class="review-suggestion-empty">削除</p>}
+                            >
+                              <ins>{comment.suggestion}</ins>
+                            </Show>
+                            <Show when={item().status !== "resolved"}>
+                              <button
+                                type="button"
+                                class="button review-accept"
+                                disabled={!suggestionRange(item(), props.text)}
+                                onClick={() => props.onAccept(item(), comment.suggestion!)}
+                              >
+                                <Icon name="circle-check" />
+                                採用
+                              </button>
+                              <Show when={!suggestionRange(item(), props.text)}>
+                                <p class="review-orphaned-note">
+                                  {item().status === "orphaned"
+                                    ? "原稿が変わったため採用できません。"
+                                    : "引用文の位置を一意に特定できないため採用できません。"}
+                                </p>
+                              </Show>
+                            </Show>
+                          </div>
+                        </Show>
                       </li>
                     )}
                   </For>

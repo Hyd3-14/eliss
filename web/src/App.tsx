@@ -43,6 +43,7 @@ import {
 } from "./files";
 import { PdfViewer } from "./pdf-viewer";
 import {
+  acceptSuggestion,
   addReply,
   createThread,
   loadThreads,
@@ -406,6 +407,17 @@ export function App() {
     updateThread(resolved, addReply(resolved.thread, body));
   const changeThreadStatus = (resolved: ResolvedThread, status: "open" | "resolved") =>
     updateThread(resolved, setThreadStatus(resolved.thread, status));
+  // 本文の置換と解決を1回の更新にする。再コンパイルは files の変化で走る
+  const acceptThreadSuggestion = (resolved: ResolvedThread, suggestion: string) => {
+    const target = resolved.thread.target;
+    const accepted = acceptSuggestion(resolved, files()[target] ?? "", suggestion);
+    if (!accepted) return;
+    setFiles((prev) => ({
+      ...prev,
+      [target]: accepted.text,
+      [resolved.path]: serializeThread(accepted.thread),
+    }));
+  };
 
   const updateActiveFile = (value: string) => {
     const path = active();
@@ -767,6 +779,8 @@ export function App() {
           </div>
           <ReviewPanel
             threads={activeThreads()}
+            text={editorText()}
+            onAccept={acceptThreadSuggestion}
             otherCount={otherThreadCount()}
             selectedId={selectedThreadId()}
             onSelect={selectThread}

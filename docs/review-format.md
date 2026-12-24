@@ -29,6 +29,17 @@ Eliss のレビューコメントを、アプリのデータベースではな�
 
 コメント1件は `id`（`cmt-` + 16進数12桁）、`author`（短い ID。「author と Git identity」を参照）、`created_at`、`body`（プレーンテキスト）を持つ。解決はスレッド側の状態で表し、解決したコメント自体は消さない。解決済みスレッドへ返信すると、状態は `open` に戻る。
 
+### 修正案（suggestion）
+
+コメントは任意で `suggestion`（文字列）を持てる。引用文 `anchor.exact` をまるごと置き換える案で、空文字は削除の提案である。任意フィールドの追加なので `version` は `1` のままで、無いスレッドはそのまま読める。
+
+ツールが修正案を採用するときは、次の順で行う。
+
+1. 本文の中の引用文そのものを `suggestion` に置き換える。
+2. スレッドを `resolved` にし、`position` を置き換えた範囲にする。`anchor` は指摘した元の文の記録として変えない。
+
+引用文を指せないとき（スレッドが `orphaned`、または `label` アンカーで引用文の位置が一意に決まらない）は採用しない。`label` はラベルの位置を指すので、置き換える範囲には使わない。
+
 ## アンカー
 
 アンカーは W3C Web Annotation Data Model の TextQuoteSelector に倣う。
@@ -142,6 +153,7 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 - コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--kind <種別>` と `--blocking` で指摘の分類を付けられる（どちらも任意）。`list` は同じ2つの指定と `--status` で絞り込める（例 `--json list --status open --kind typo`）。MCP の `review_add`、`review_list` も `kind`、`blocking` を受け付ける。`review_list` の `blocking: false` はブロッカー以外だけを返す。
+- `reply` は `--suggestion <置き換え案>` で修正案を付けられる（MCP の `review_reply` は `suggestion`）。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
 - `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
 

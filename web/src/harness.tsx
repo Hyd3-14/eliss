@@ -575,6 +575,8 @@ function Catalog() {
           <div>
             <ReviewPanel
               threads={threads}
+              text="検証する文"
+              onAccept={() => {}}
               otherCount={0}
               selectedId="thr-000000000001"
               onSelect={() => {}}
