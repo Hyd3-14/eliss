@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
+import { TagFields } from "./comment-composer";
 import { Icon } from "./icons";
-import type { ResolvedThread, ReviewStatus } from "./review";
+import { KIND_LABEL, type ResolvedThread, type ReviewStatus, type ReviewTags } from "./review";
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
   open: "未対応",
@@ -38,21 +39,33 @@ export function ReviewPanel(props: {
   /** focus が false なら、エディタへフォーカスを移さずに示す */
   onSelect: (resolved: ResolvedThread, focus?: boolean) => void;
   /** コメントを追加する。失敗したら理由の文字列を返す */
-  onAdd: (body: string) => string | undefined;
+  onAdd: (body: string, tags: ReviewTags) => string | undefined;
   onReply: (resolved: ResolvedThread, body: string) => void;
   onStatusChange: (resolved: ResolvedThread, status: "open" | "resolved") => void;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
   const [openOnly, setOpenOnly] = createSignal(false);
+  const [blockingOnly, setBlockingOnly] = createSignal(false);
+  const [kindFilter, setKindFilter] = createSignal("");
+  const [tags, setTags] = createSignal<ReviewTags>({});
   // 返信の下書きはスレッドごとにパネルで持つ（選択を移しても消さない）
   const [replies, setReplies] = createSignal<Record<string, string>>({});
   const visible = () =>
-    openOnly() ? props.threads.filter((r) => r.status !== "resolved") : props.threads;
+    props.threads.filter(
+      (r) =>
+        (!openOnly() || r.status !== "resolved") &&
+        (!blockingOnly() || r.thread.blocking === true) &&
+        (kindFilter() === "" || r.thread.kind === kindFilter()),
+    );
+  const kindLabel = (kind: string | undefined) =>
+    kind && Object.hasOwn(KIND_LABEL, kind)
+      ? KIND_LABEL[kind as keyof typeof KIND_LABEL]
+      : undefined;
 
   // 未対応の巡回は原稿の出現順。末尾の次は先頭、先頭の前は末尾に戻る
   const openThreads = () =>
-    props.threads
+    visible()
       .filter((r) => r.status === "open")
       .sort((a, b) => a.position.start - b.position.start);
   let list: HTMLUListElement | undefined = undefined;
@@ -85,9 +98,12 @@ export function ReviewPanel(props: {
       setError("コメント本文を入力してください");
       return;
     }
-    const problem = props.onAdd(body);
+    const problem = props.onAdd(body, tags());
     setError(problem);
-    if (!problem) setDraft("");
+    if (!problem) {
+      setDraft("");
+      setTags({});
+    }
   };
 
   return (
@@ -126,13 +142,37 @@ export function ReviewPanel(props: {
           未対応のみ
         </button>
       </div>
+      <div class="review-filters">
+        <select
+          class="review-select"
+          aria-label="種別で絞り込む"
+          value={kindFilter()}
+          onChange={(event) => setKindFilter(event.currentTarget.value)}
+        >
+          <option value="">すべての種別</option>
+          <For each={Object.entries(KIND_LABEL)}>
+            {([value, label]) => <option value={value}>{label}</option>}
+          </For>
+        </select>
+        <button
+          type="button"
+          class="button review-filter review-filter-blocking"
+          aria-pressed={blockingOnly() ? "true" : "false"}
+          onClick={() => setBlockingOnly(!blockingOnly())}
+        >
+          <Icon name="list-filter" />
+          ブロッカーのみ
+        </button>
+      </div>
       <Show
         when={visible().length > 0}
         fallback={
           <p class="review-empty">
-            {props.threads.length > 0
-              ? "未対応のコメントはありません。"
-              : "このファイルへのコメントはまだありません。"}
+            {props.threads.length === 0
+              ? "このファイルへのコメントはまだありません。"
+              : blockingOnly() || kindFilter() !== ""
+                ? "条件に合うコメントはありません。"
+                : "未対応のコメントはありません。"}
           </p>
         }
       >
@@ -154,6 +194,12 @@ export function ReviewPanel(props: {
                   <span class={`review-badge badge-${item().status}`}>
                     {STATUS_LABEL[item().status]}
                   </span>
+                  <Show when={item().thread.blocking === true}>
+                    <span class="review-tag review-tag-blocking">ブロッカー</span>
+                  </Show>
+                  <Show when={kindLabel(item().thread.kind)}>
+                    <span class="review-tag">{kindLabel(item().thread.kind)}</span>
+                  </Show>
                   <span class="review-meta">
                     {item().position.line}行目 · コメント{item().thread.comments.length}件 ·{" "}
                     {formatDateTime(item().thread.created_at)}
@@ -237,6 +283,7 @@ export function ReviewPanel(props: {
           placeholder="選択した範囲（無ければカーソルのある文）へのコメント"
           onInput={(event) => setDraft(event.currentTarget.value)}
         />
+        <TagFields tags={tags()} onChange={setTags} />
         <button type="submit" class="button">
           <Icon name="message-square-plus" />
           コメントを付ける

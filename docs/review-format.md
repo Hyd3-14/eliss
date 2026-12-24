@@ -24,6 +24,8 @@ Eliss のレビューコメントを、アプリのデータベースではな�
 | `status` | `open`（未対応）、`resolved`（解決）、`orphaned`（引用文が原稿から見つからない） |
 | `created_at` / `updated_at` | UTC の ISO 8601 |
 | `comments` | コメントの配列。先頭がスレッドを開いたコメントで、以降が返信 |
+| `kind` | 任意。指摘の種別。`typo`（誤字）、`phrasing`（表現）、`logic`（論理）、`citation`（引用・出典）、`question`（質問） |
+| `blocking` | 任意。提出前に必ず直すブロッカー指摘なら `true`。無ければブロッカーではない |
 
 コメント1件は `id`（`cmt-` + 16進数12桁）、`author`（短い ID。「author と Git identity」を参照）、`created_at`、`body`（プレーンテキスト）を持つ。解決はスレッド側の状態で表し、解決したコメント自体は消さない。解決済みスレッドへ返信すると、状態は `open` に戻る。
 
@@ -139,6 +141,7 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 - MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
 - コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
+- `add` は `--kind <種別>` と `--blocking` で指摘の分類を付けられる（どちらも任意）。`list` は同じ2つの指定と `--status` で絞り込める（例 `--json list --status open --kind typo`）。MCP の `review_add`、`review_list` も `kind`、`blocking` を受け付ける。`review_list` の `blocking: false` はブロッカー以外だけを返す。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
 - `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
 

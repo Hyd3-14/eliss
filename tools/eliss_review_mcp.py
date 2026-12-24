@@ -17,6 +17,8 @@ import eliss_review as review
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2024-11-05")
 
 STRING = {"type": "string"}
+BOOLEAN = {"type": "boolean"}
+KIND = {"type": "string", "enum": list(review.KINDS)}
 
 
 def tool(func, description, required=(), **properties):
@@ -32,7 +34,7 @@ def tool(func, description, required=(), **properties):
 TOOLS = {
     "review_list": tool(
         review.list_threads, "レビュースレッドを一覧する",
-        status={"type": "string", "enum": list(review.STATUSES)},
+        status={"type": "string", "enum": list(review.STATUSES)}, kind=KIND, blocking=BOOLEAN,
     ),
     "review_context": tool(
         review.context_pack, "1スレッドのコメント、本文の前後、同じファイルの他の未対応スレッドを返す",
@@ -44,6 +46,7 @@ TOOLS = {
         review.add_thread, "スレッドを作成する。quote か label のどちらかが要る",
         required=["file", "body"],
         file=STRING, body=STRING, quote=STRING, label=STRING, author=STRING, prefix=STRING, suffix=STRING,
+        kind=KIND, blocking=BOOLEAN,
     ),
     "review_reply": tool(
         review.reply_thread, "スレッドへ返信する",
@@ -69,7 +72,7 @@ def check_arguments(schema, arguments):
         spec = schema["properties"].get(key)
         if spec is None:
             raise ValueError("知らない引数: {}".format(key))
-        if type(value) is not {"string": str, "integer": int}[spec["type"]]:
+        if type(value) is not {"string": str, "integer": int, "boolean": bool}[spec["type"]]:
             raise ValueError("引数の型が違う: {} は {}".format(key, spec["type"]))
         if "enum" in spec and value not in spec["enum"]:
             raise ValueError("引数の値が違う: {} は {}".format(key, ", ".join(spec["enum"])))
