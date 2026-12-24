@@ -43,6 +43,11 @@ describe("buildTree", () => {
     ]);
   });
 
+  it("ルートの main.tex は main.typ の次に並べる", () => {
+    const names = buildTree(["a.tex", "main.tex", "main.typ"]).map((node) => node.name);
+    expect(names).toEqual(["main.typ", "main.tex", "a.tex"]);
+  });
+
   it("空配列では空の木になる", () => {
     expect(buildTree([])).toEqual([]);
   });

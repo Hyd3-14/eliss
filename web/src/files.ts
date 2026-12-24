@@ -2,10 +2,15 @@
  * 原稿のファイル群（仮想ファイル空間）と、その localStorage への保存。
  *
  * パスは原稿ルートからの相対パス（"main.typ"、"chapters/intro.typ"）で持ち、
- * コンパイラへ渡すときに先頭へ "/" を付ける。エントリは常に MAIN_FILE。
+ * Typst へ渡すときに先頭へ "/" を付ける。MAIN_FILE は必ずあり、
+ * TEX_MAIN_FILE は LaTeX 原稿を作ったときだけある。
  */
 
 export const MAIN_FILE = "main.typ";
+export const TEX_MAIN_FILE = "main.tex";
+
+/** コンパイルで最初に読むファイル。どちらのコンパイラを使うかもこれで決まる */
+export type Entry = typeof MAIN_FILE | typeof TEX_MAIN_FILE;
 
 /** パス → ソース文字列。原稿の状態はこの1つの値に集める */
 export type Files = Record<string, string>;
@@ -14,6 +19,15 @@ export interface Project {
   files: Files;
   /** エディタで開いているファイルのパス */
   active: string;
+  /** 無ければ MAIN_FILE（LaTeX 対応より前の保存） */
+  entry?: Entry;
+}
+
+/** path を開いたときのエントリ。どちらの原稿か決められないファイルでは current のまま */
+export function entryFor(path: string, files: Files, current: Entry): Entry {
+  if (path.endsWith(".typ")) return MAIN_FILE;
+  if (path.endsWith(".tex") && Object.hasOwn(files, TEX_MAIN_FILE)) return TEX_MAIN_FILE;
+  return current;
 }
 
 export const STORAGE_KEY = "eliss-web:project";
@@ -48,7 +62,7 @@ export type TreeNode =
 /**
  * パス一覧からフォルダ階層の木を作る。中間要素をフォルダ、末尾をファイルにする。
  * 各階層ではフォルダを先に、次にファイルを並べ（名前の localeCompare 順）、
- * ルートのファイルだけは main.typ を先頭にする。
+ * ルートのファイルだけは main.typ、main.tex を先頭にする。
  */
 export function buildTree(paths: readonly string[]): TreeNode[] {
   const root: TreeNode[] = [];
@@ -78,8 +92,10 @@ export function buildTree(paths: readonly string[]): TreeNode[] {
     level.sort((a, b) => {
       if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
       if (isRoot && a.kind === "file" && b.kind === "file") {
-        if (a.path === MAIN_FILE) return -1;
-        if (b.path === MAIN_FILE) return 1;
+        for (const entry of [MAIN_FILE, TEX_MAIN_FILE]) {
+          if (a.path === entry) return -1;
+          if (b.path === entry) return 1;
+        }
       }
       return a.name.localeCompare(b.name);
     });
@@ -110,7 +126,8 @@ export function loadProject(storage: Storage, defaultMain: string): Project {
       const parsed: unknown = JSON.parse(raw);
       if (isProject(parsed)) {
         const active = Object.hasOwn(parsed.files, parsed.active) ? parsed.active : MAIN_FILE;
-        return { files: parsed.files, active };
+        const isTex = parsed.entry === TEX_MAIN_FILE && Object.hasOwn(parsed.files, TEX_MAIN_FILE);
+        return { files: parsed.files, active, entry: isTex ? TEX_MAIN_FILE : undefined };
       }
     } catch {
       // 壊れた保存は下の移行・既定へ落とす

@@ -88,6 +88,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（レビューは `--bg`、診断は `--surface`）。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
+| 選択欄 | `.entry-select` | 原稿の種類の切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
+| 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
 | 状態の静的再現 | `.state-hover`、`.state-active`、`.state-focus`、`.state-disabled` | 通常／ホバー／押下／フォーカス／無効を静止画でも再現するクラス。実セレクタ（`:hover`、`:active`、`:focus-visible`、`aria-disabled`）と同じ見た目を共有する |
 | モーション確認枠 | `.motion-demo`、`.motion-demo-box` | ハーネス専用。色変化は常時、移動・透明度は `no-preference` のみ（上記モーション節） |

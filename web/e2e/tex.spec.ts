@@ -1,17 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type * as Tex from "../src/tex";
-import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants";
 import { DEV_URL } from "../playwright.config";
+import { fulfillTlnet, TLNET_DIR, TLNET_URL } from "./tlnet";
 
-// tex.ts はまだ画面から使われず（#82）、ビルド成果物に入らない。
-// そのため開発サーバーの空ページで直接 import して、Worker・OPFS・取得経路を通しで確かめる。
-const TLNET_DIR =
-  process.env.ELISS_E2E_TLNET_DIR ??
-  fileURLToPath(new URL(`../../.tlnet-snapshot/${TLNET_SNAPSHOT_DATE}`, import.meta.url));
-const TLNET_URL = `${TLNET_PATH_PREFIX}${TLNET_SNAPSHOT_DATE}/`;
+// 開発サーバーの空ページで tex.ts を直接 import して、Worker・OPFS・取得経路を通しで確かめる。
+// 画面からの操作は tex-editor.spec.ts で確かめる。
 const PAGE_URL = `${DEV_URL}/tex-e2e-blank`;
 
 const SOURCE = readFileSync(
@@ -36,10 +30,8 @@ async function openBlankPage(page: Page, isolated: boolean, tlnetStatus = 200) {
     }
     if (pathname.startsWith(TLNET_URL)) {
       fetched.push(pathname.slice(TLNET_URL.length));
-      const file = join(TLNET_DIR, pathname.slice(TLNET_URL.length));
       if (tlnetStatus !== 200) return route.fulfill({ status: tlnetStatus });
-      if (!existsSync(file)) return route.fulfill({ status: 404 });
-      return route.fulfill({ body: readFileSync(file) });
+      return fulfillTlnet(route);
     }
     const response = await route.fetch();
     return route.fulfill({ response, headers: { ...response.headers(), ...headers } });
