@@ -728,8 +728,57 @@ body {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   margin: 4px 0 8px;
+}
+
+.review-nav {
+  display: flex;
+  margin-left: auto;
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.cm-comment-target {
+  background: var(--selection-bg);
+}
+
+/* 選択範囲の上の入力。面と枠は .cm-tooltip（エディタのテーマ）に任せる */
+.comment-tooltip {
+  border-radius: var(--radius);
+  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  font-size: var(--font-body);
+}
+
+.harness-composer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.comment-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(300px, 80vw);
+  padding: 8px;
+}
+
+.comment-composer textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.comment-composer textarea:hover,
+.comment-composer textarea:focus {
+  border-color: var(--accent);
 }
 
 .review-panel h2 {

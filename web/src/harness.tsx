@@ -1,6 +1,7 @@
 import { createSignal, For } from "solid-js";
 import { render } from "@solidjs/web";
 import "./styles.css";
+import { CommentComposer, CommentTrigger } from "./comment-composer";
 import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
@@ -275,6 +276,14 @@ function Catalog() {
           <div class="review-add">
             <label for="harness-form-draft">コメントを付ける（フォーム例）</label>
             <textarea id="harness-form-draft" rows={2} placeholder="フォーム入力の例" />
+          </div>
+        </div>
+        <div class="harness-row" role="group" aria-label="選択範囲へのコメント入力">
+          <div class="comment-tooltip">
+            <CommentTrigger onOpen={() => {}} />
+          </div>
+          <div class="comment-tooltip harness-composer">
+            <CommentComposer onSave={() => undefined} onClose={() => {}} />
           </div>
         </div>
         <p class="harness-note">

@@ -8,6 +8,7 @@ import { Compartment, EditorState, StateEffect, StateField, type Text } from "@c
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
+import { commentComposer } from "./comment-composer";
 import type { ReviewStatus } from "./review";
 import { isDarkTheme, type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
@@ -127,6 +128,8 @@ export function Editor(props: {
   onReady: (view: EditorView) => void;
   /** ハイライトされた範囲がクリックされたときに、そのスレッドを通知する */
   onReviewRangeClick?: (threadId: string) => void;
+  /** 選択範囲の上の入力から保存する。失敗したら理由の文字列を返す */
+  onComment?: (body: string, range: { from: number; to: number }) => string | undefined;
 }) {
   let host: HTMLDivElement | undefined = undefined;
   let view: EditorView | undefined = undefined;
@@ -142,6 +145,7 @@ export function Editor(props: {
     linter(null),
     lintGutter(),
     reviewMarksField,
+    commentComposer((body, range) => props.onComment?.(body, range)),
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
     EditorView.updateListener.of((update) => {
@@ -236,7 +240,7 @@ export function jumpToDiagnostic(view: EditorView, diagnostic: Diagnostic): void
 }
 
 /** 範囲を選択してスクロールする（レビューコメントを開くとき） */
-export function jumpToRange(view: EditorView, from: number, to: number): void {
+export function jumpToRange(view: EditorView, from: number, to: number, focus = true): void {
   const doc = view.state.doc;
   const start = Math.max(0, Math.min(from, doc.length));
   const end = Math.max(start, Math.min(to, doc.length));
@@ -244,7 +248,7 @@ export function jumpToRange(view: EditorView, from: number, to: number): void {
     selection: { anchor: start, head: end },
     scrollIntoView: true,
   });
-  view.focus();
+  if (focus) view.focus();
 }
 
 /** 現在の主選択範囲を返す。選択が無ければ from === to（カーソル位置） */
@@ -263,8 +267,8 @@ export function useEditorJump() {
     jump: (d: Diagnostic) => {
       if (view) jumpToDiagnostic(view, d);
     },
-    jumpToRange: (from: number, to: number) => {
-      if (view) jumpToRange(view, from, to);
+    jumpToRange: (from: number, to: number, focus?: boolean) => {
+      if (view) jumpToRange(view, from, to, focus);
     },
   };
 }

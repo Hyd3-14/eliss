@@ -1,0 +1,182 @@
+import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, keymap, showTooltip, type Tooltip } from "@codemirror/view";
+import { render } from "@solidjs/web";
+import { createSignal, Show } from "solid-js";
+import { Icon } from "./icons";
+
+/** 選択範囲の上に出す「コメントを付ける」ボタン */
+export function CommentTrigger(props: { onOpen: () => void }) {
+  return (
+    <button type="button" class="button comment-trigger" onClick={() => props.onOpen()}>
+      <Icon name="message-square-plus" />
+      コメントを付ける
+    </button>
+  );
+}
+
+/** 原稿の上で本文を入力する小さなフォーム。Escape で閉じる */
+export function CommentComposer(props: {
+  /** 保存する。失敗したら理由の文字列を返す */
+  onSave: (body: string) => string | undefined;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = createSignal("");
+  const [error, setError] = createSignal<string>();
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (draft().trim() === "") {
+      setError("コメント本文を入力してください");
+      return;
+    }
+    setError(props.onSave(draft()));
+  };
+
+  return (
+    <form
+      class="comment-composer"
+      aria-label="選択範囲へのコメント"
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        // IME の変換を取り消す Escape では閉じない
+        if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        props.onClose();
+      }}
+    >
+      <textarea
+        aria-label="コメント本文"
+        rows={3}
+        value={draft()}
+        onInput={(event) => setDraft(event.currentTarget.value)}
+      />
+      <div class="review-actions">
+        <button type="submit" class="button">
+          <Icon name="message-square-plus" />
+          保存
+        </button>
+        <button type="button" class="icon-button" aria-label="閉じる" onClick={props.onClose}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <Show when={error()}>
+        <p class="review-error" role="alert">
+          {error()}
+        </p>
+      </Show>
+    </form>
+  );
+}
+
+interface Target {
+  from: number;
+  to: number;
+  open: boolean;
+}
+
+const targetMark = Decoration.mark({ class: "cm-comment-target" });
+const openComposer = StateEffect.define<null>();
+const closeComposer = StateEffect.define<null>();
+
+/**
+ * 利用者が選んだ範囲にだけ入力の入口を出す CodeMirror 拡張。
+ * スレッドへの移動などプログラムからの選択では出さない。
+ * 入力を開いている間は対象範囲を固定し、下書きを消さない。
+ */
+export function commentComposer(
+  onSave: (body: string, range: { from: number; to: number }) => string | undefined,
+): Extension {
+  const close = (view: EditorView) => {
+    view.dispatch({ effects: closeComposer.of(null) });
+    view.focus();
+  };
+
+  const tooltipView = (content: () => ReturnType<typeof CommentTrigger>) => {
+    const dom = document.createElement("div");
+    dom.className = "comment-tooltip";
+    let dispose: (() => void) | undefined;
+    let destroyed = false;
+    // render は Solid の保留中の effect も流す。CodeMirror の更新中に流れると
+    // そこからの dispatch が例外になるため、更新が終わってから描画する
+    queueMicrotask(() => {
+      if (destroyed) return;
+      dispose = render(content, dom);
+      dom.querySelector("textarea")?.focus();
+    });
+    return {
+      dom,
+      destroy: () => {
+        destroyed = true;
+        // 閉じる操作は CodeMirror の更新中に届くため、破棄も後で行う
+        queueMicrotask(() => dispose?.());
+      },
+    };
+  };
+  const createTrigger = (view: EditorView) =>
+    tooltipView(() => (
+      <CommentTrigger onOpen={() => view.dispatch({ effects: openComposer.of(null) })} />
+    ));
+  const createComposer = (view: EditorView) =>
+    tooltipView(() => (
+      <CommentComposer
+        onSave={(body) => {
+          const target = view.state.field(field);
+          if (!target) return undefined;
+          const problem = onSave(body, target);
+          if (!problem) close(view);
+          return problem;
+        }}
+        onClose={() => close(view)}
+      />
+    ));
+
+  const field: StateField<Target | null> = StateField.define<Target | null>({
+    create: () => null,
+    update(value, tr) {
+      if (tr.effects.some((e) => e.is(closeComposer))) return null;
+      if (value && tr.effects.some((e) => e.is(openComposer))) return { ...value, open: true };
+      if (value?.open) {
+        if (!tr.docChanged) return value;
+        const from = tr.changes.mapPos(value.from, 1);
+        const to = tr.changes.mapPos(value.to, -1);
+        return from < to ? { from, to, open: true } : null;
+      }
+      if (!tr.selection && !tr.docChanged) return value;
+      const { from, to } = tr.state.selection.main;
+      if (!tr.isUserEvent("select") || tr.state.sliceDoc(from, to).trim() === "") return null;
+      return { from, to, open: false };
+    },
+    // 行の背景（.cm-activeLine）は選択の層より手前に塗られるため、対象は文字側にも示す
+    provide: (f) => [
+      EditorView.decorations.from(f, (target) =>
+        target ? Decoration.set(targetMark.range(target.from, target.to)) : Decoration.none,
+      ),
+      showTooltip.from(f, (target): Tooltip | null =>
+        target
+          ? {
+              pos: target.from,
+              end: target.to,
+              above: true,
+              create: target.open ? createComposer : createTrigger,
+            }
+          : null,
+      ),
+    ],
+  });
+
+  return [
+    field,
+    Prec.high(
+      keymap.of([
+        {
+          key: "Escape",
+          run: (view) => {
+            if (!view.state.field(field)) return false;
+            close(view);
+            return true;
+          },
+        },
+      ]),
+    ),
+  ];
+}
