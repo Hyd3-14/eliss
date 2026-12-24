@@ -47,6 +47,7 @@ import {
   addReply,
   createThread,
   loadThreads,
+  reanchorThread,
   renameFile,
   resolveThreads,
   sampleThread,
@@ -55,6 +56,7 @@ import {
   setThreadStatus,
   threadPath,
   withResolvedPosition,
+  type ReanchorCandidate,
   type ResolvedThread,
   type ReviewTags,
   type ReviewThread,
@@ -407,6 +409,24 @@ export function App() {
     updateThread(resolved, addReply(resolved.thread, body));
   const changeThreadStatus = (resolved: ResolvedThread, status: "open" | "resolved") =>
     updateThread(resolved, setThreadStatus(resolved.thread, status));
+  const reanchor = (resolved: ResolvedThread, candidate?: ReanchorCandidate) => {
+    const view = editorJump.getView();
+    if (!view) return "エディタがまだ準備できていません";
+    const text = view.state.doc.toString();
+    const { from, to } = candidate
+      ? { from: candidate.start, to: candidate.end }
+      : getSelectionRange(view);
+    const quote = text.slice(from, to);
+    // 表示後に原稿が変わった候補へは付け直さない
+    if (candidate && quote !== candidate.text)
+      return "原稿が変わりました。候補を選び直してください";
+    if (quote.trim() === "") return "付け直す範囲を原稿で選択してください";
+    const next = reanchorThread(resolved.thread, text, from, to);
+    updateThread(resolved, next);
+    flush();
+    selectThread({ ...resolved, thread: next, status: "open", range: { start: from, end: to } });
+    return undefined;
+  };
   // 本文の置換と解決を1回の更新にする。再コンパイルは files の変化で走る
   const acceptThreadSuggestion = (resolved: ResolvedThread, suggestion: string) => {
     const target = resolved.thread.target;
@@ -787,6 +807,7 @@ export function App() {
             onAdd={(body, tags) => addReviewComment(body, undefined, tags)}
             onReply={replyToThread}
             onStatusChange={changeThreadStatus}
+            onReanchor={reanchor}
           />
         </div>
       </main>

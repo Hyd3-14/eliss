@@ -74,6 +74,16 @@ Eliss のレビューコメントを、アプリのデータベースではな�
 4. なお複数件残る（文脈が一致する候補が複数、または文脈の一致が無い）ときは、`position` の開始位置に一番近い候補を採る。同じ距離の候補が並ぶときは決めない。
 5. 見つからない、または決められないときは、そのスレッドを孤児（`orphaned`）とする。コメントは消さず、最後に解決できた `position` を残す。引用文が書き戻れば、次の再アンカーで `open` に戻る。
 
+### 孤児の再アンカー支援
+
+引用文が書き換えられて孤児になったスレッドには、似た箇所を候補として示し、人が選んで付け直す。ツールが自動で付け直すことはしない。
+
+- 候補は、対象ファイルの部分文字列のうち `exact` との類似度（1 − 編集距離 ÷ 長いほうの長さ）が 0.6 以上のもの。重ならないように類似度の高い順で10件まで選び、`0.8 × 類似度 + 0.2 × 前後文脈の類似度` の順に上位3件を返す。
+- 同点は、以前の `position` に近いほうを先にする。
+- `exact` が4文字未満（前後の空白を除く）なら候補を出さない。条件を満たす箇所が無ければ、候補は空にする。
+- 付け直すと、`anchor` の `exact`、`prefix`、`suffix` と `position` を新しい範囲にし、`label` を外し、`status` を `open` に戻す。未知のフィールドは残す。
+- 付け直し前の修正案は元の引用文への案なので、コメントに `suggestion_for`（元の `exact`）を記録する。`suggestion_for` が現在の `anchor.exact` と違う修正案は採用しない。任意フィールドの追加なので `version` は `1` のままにする。
+
 スレッドの新規作成時は `position` が無いので、手順4は使わず、一意に決まらなければ作成を断る（`prefix` と `suffix` で絞る）。
 
 ## 版と互換性
@@ -149,8 +159,9 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 - 全コマンドが `--json` で機械可読な出力を返す。AI エージェントと MCP の変換層はこの出力に乗る。
 - `context <thread-id> [--lines N]` は、1スレッドに対応するために要る情報を1回で返す（「文脈パック」を参照）。
 - CLI と MCP サーバーは、対象ファイルと `.review/` 内のファイルが `--project` のルート外（`..`、絶対パス、symlink の先）になる操作を拒否する。`export --out` と `dashboard --out` の出力先は利用者の指定どおりで、MCP サーバーはこの2つを公開しない。
-- MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
+- MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`、`review_reanchor_candidates`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
 - コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`dashboard`。
+- `reanchor --suggest-candidates [--thread <id>]` は孤児の再アンカー候補を出すだけで、書き換えない。`reanchor --thread <id> --candidate <番号>` は候補（1始まり）へ、`reanchor --thread <id> --start <n> --end <n>` は指定の文字オフセット（Unicode のコードポイント数）の範囲へ付け直す。どちらも孤児でないスレッドは拒否する。`reanchor` の `--json` はサブコマンドの後にも置ける。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--kind <種別>` と `--blocking` で指摘の分類を付けられる（どちらも任意）。`list` は同じ2つの指定と `--status` で絞り込める（例 `--json list --status open --kind typo`）。MCP の `review_add`、`review_list` も `kind`、`blocking` を受け付ける。`review_list` の `blocking: false` はブロッカー以外だけを返す。
 - `reply` は `--suggestion <置き換え案>` で修正案を付けられる（MCP の `review_reply` は `suggestion`）。

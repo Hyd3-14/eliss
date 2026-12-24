@@ -105,13 +105,8 @@ class TestAddAndSchema(ProjectCase):
 
 class TestReanchor(ProjectCase):
     def reanchor(self):
-        class Args:
-            pass
-
-        args = Args()
-        args.project = str(self.project)
-        args.json = True
-        eliss.cmd_reanchor(args)
+        eliss.cmd_reanchor(
+            eliss.build_parser().parse_args(["--project", str(self.project), "--json", "reanchor"]))
         return eliss.load_threads(self.project)[0]
 
     def test_follows_inserted_lines(self):
@@ -323,7 +318,8 @@ class TestVersion(ProjectCase):
 
 class TestAnchorResolution(ProjectCase):
     def reanchor(self):
-        eliss.cmd_reanchor(Args(project=str(self.project), json=True))
+        eliss.cmd_reanchor(
+            eliss.build_parser().parse_args(["--project", str(self.project), "--json", "reanchor"]))
         return eliss.load_threads(self.project)[0]
 
     def test_locate_picks_closest_to_position(self):
@@ -368,7 +364,8 @@ class TestLabelAnchor(ProjectCase):
         (self.project / "main.typ").write_text(self.TABLE, encoding="utf-8")
 
     def reanchor(self):
-        eliss.cmd_reanchor(Args(project=str(self.project), json=True))
+        eliss.cmd_reanchor(
+            eliss.build_parser().parse_args(["--project", str(self.project), "--json", "reanchor"]))
         return eliss.load_threads(self.project)[0]
 
     def test_label_anchor_is_stored_and_schema_valid(self):
@@ -624,7 +621,8 @@ class TestMcpServer(ProjectCase):
         self.assertEqual(responses[0]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual(
             [t["name"] for t in responses[1]["result"]["tools"]],
-            ["review_list", "review_context", "review_add", "review_reply", "review_resolve"],
+            ["review_list", "review_context", "review_reanchor_candidates", "review_add",
+             "review_reply", "review_resolve"],
         )
         results = [r["result"] for r in responses[2:]]
         self.assertFalse(any(r["isError"] for r in results))
@@ -684,6 +682,56 @@ class TestSuggestion(ProjectCase):
         self.cli("reply", "--thread", tid, "--author", "a", "--body", "削除", "--suggestion", "")
         self.assertEqual(eliss.find_thread(self.project, tid)["comments"][1]["suggestion"], "")
         self.assertIn("修正案: 削除", self.cli("export"))
+
+
+class TestReanchorCandidates(ProjectCase):
+    QUOTE = "対象の文章はここにある。"
+    REWRITTEN = "対象の文章はそこに在る。"
+
+    def orphan(self):
+        thread = eliss.add_thread(
+            str(self.project), "main.typ", "直して", quote=self.QUOTE, author="reviewer")
+        eliss.reply_thread(str(self.project), thread["id"], "案", author="a", suggestion="新しい文。")
+        path = self.project / "main.typ"
+        path.write_text(PAPER.replace(self.QUOTE, self.REWRITTEN), encoding="utf-8")
+        return thread["id"]
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            eliss.main(["--project", str(self.project), *argv])
+        return json.loads(out.getvalue())
+
+    def test_suggests_the_rewritten_sentence_without_writing(self):
+        thread_id = self.orphan()
+        before = eliss.find_thread(str(self.project), thread_id)
+        [result] = self.run_cli("reanchor", "--suggest-candidates", "--json")
+        self.assertEqual(result["candidates"][0]["text"], self.REWRITTEN)
+        self.assertLessEqual(len(result["candidates"]), 3)
+        self.assertEqual(eliss.find_thread(str(self.project), thread_id), before)
+
+    def test_no_candidate_below_threshold_or_for_short_quote(self):
+        anchor = {"exact": "全く無関係な実験条件の記述", "prefix": "", "suffix": ""}
+        self.assertEqual(eliss.reanchor_candidates(PAPER, anchor), [])
+        self.assertEqual(eliss.reanchor_candidates(PAPER, {**anchor, "exact": "文章"}), [])
+
+    def test_reanchor_by_candidate_reopens_and_keeps_old_suggestion_apart(self):
+        thread_id = self.orphan()
+        thread = self.run_cli("--json", "reanchor", "--thread", thread_id, "--candidate", "1")
+        self.assertEqual(thread["status"], "open")
+        self.assertEqual(thread["anchor"]["exact"], self.REWRITTEN)
+        self.assertEqual(thread["comments"][1]["suggestion_for"], self.QUOTE)
+        self.assertEqual(validate_against_schema(thread), [])
+
+    def test_reanchor_by_range_and_rejects_bad_input(self):
+        thread_id = self.orphan()
+        for argv in (["--candidate", "9"], ["--start", "5", "--end", "5"], []):
+            with self.assertRaises(SystemExit):
+                self.run_cli("reanchor", "--thread", thread_id, *argv)
+        thread = self.run_cli("--json", "reanchor", "--thread", thread_id, "--start", "0", "--end", "4")
+        self.assertEqual(thread["anchor"]["exact"], PAPER[0:4])
+        with self.assertRaises(SystemExit):
+            self.run_cli("reanchor", "--thread", thread_id, "--candidate", "1")
 
 
 class ExportTest(unittest.TestCase):

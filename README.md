@@ -91,7 +91,7 @@ command = "python3"
 args = ["/path/to/eliss/tools/eliss_review_mcp.py", "--project", "/path/to/paper"]
 ```
 
-返信と追加の `author` を省くと、`git config user.email` を `.review/authors.json` で引く（[レビュー形式の仕様](docs/review-format.md)）。
+孤児の再アンカー候補は `review_reanchor_candidates` で取得できる（付け直しは CLI の `reanchor`）。返信と追加の `author` を省くと、`git config user.email` を `.review/authors.json` で引く（[レビュー形式の仕様](docs/review-format.md)）。
 
 ## Baseline
 

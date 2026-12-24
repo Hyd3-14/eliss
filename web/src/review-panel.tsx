@@ -2,8 +2,11 @@ import { createSignal, For, Show } from "solid-js";
 import { TagFields } from "./comment-composer";
 import { Icon } from "./icons";
 import {
+  isStaleSuggestion,
   KIND_LABEL,
+  reanchorCandidates,
   suggestionRange,
+  type ReanchorCandidate,
   type ResolvedThread,
   type ReviewStatus,
   type ReviewTags,
@@ -51,6 +54,8 @@ export function ReviewPanel(props: {
   onReply: (resolved: ResolvedThread, body: string) => void;
   onStatusChange: (resolved: ResolvedThread, status: "open" | "resolved") => void;
   onAccept: (resolved: ResolvedThread, suggestion: string) => void;
+  /** 孤児を候補の範囲へ付け直す。候補を省くとエディタの選択範囲へ付け直し、失敗したら理由を返す */
+  onReanchor: (resolved: ResolvedThread, candidate?: ReanchorCandidate) => string | undefined;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
@@ -58,6 +63,7 @@ export function ReviewPanel(props: {
   const [blockingOnly, setBlockingOnly] = createSignal(false);
   const [kindFilter, setKindFilter] = createSignal("");
   const [tags, setTags] = createSignal<ReviewTags>({});
+  const [reanchorError, setReanchorError] = createSignal<string>();
   // 返信の下書きはスレッドごとにパネルで持つ（選択を移しても消さない）
   const [replies, setReplies] = createSignal<Record<string, string>>({});
   const visible = () =>
@@ -223,6 +229,44 @@ export function ReviewPanel(props: {
                     行目付近です）。
                   </p>
                 </Show>
+                <Show when={item().status === "orphaned" && props.selectedId === item().thread.id}>
+                  <div class="review-candidates" role="group" aria-label="再アンカー候補">
+                    <For
+                      each={reanchorCandidates(props.text, item().thread.anchor, item().position)}
+                      fallback={
+                        <p class="review-candidates-empty">
+                          似た箇所がありません。原稿を選択して付け直すか、解決してください。
+                        </p>
+                      }
+                    >
+                      {(candidate) => (
+                        <div class="review-candidate">
+                          <span class="review-meta">{candidate.line}行目</span>
+                          <blockquote class="review-quote-text">{candidate.text}</blockquote>
+                          <button
+                            type="button"
+                            class="button review-accept"
+                            onClick={() => setReanchorError(props.onReanchor(item(), candidate))}
+                          >
+                            ここに再アンカー
+                          </button>
+                        </div>
+                      )}
+                    </For>
+                    <button
+                      type="button"
+                      class="button review-status"
+                      onClick={() => setReanchorError(props.onReanchor(item()))}
+                    >
+                      選択範囲に再アンカー
+                    </button>
+                    <Show when={reanchorError()}>
+                      <p class="review-error" role="alert">
+                        {reanchorError()}
+                      </p>
+                    </Show>
+                  </div>
+                </Show>
                 <ul class="review-comments">
                   <For each={item().thread.comments}>
                     {(comment) => (
@@ -236,7 +280,7 @@ export function ReviewPanel(props: {
                         <p class="review-body">{comment.body}</p>
                         <Show when={comment.suggestion !== undefined}>
                           <div class="review-suggestion" role="group" aria-label="修正案">
-                            <del>{item().thread.anchor.exact}</del>
+                            <del>{comment.suggestion_for ?? item().thread.anchor.exact}</del>
                             <Show
                               when={comment.suggestion !== ""}
                               fallback={<p class="review-suggestion-empty">削除</p>}
@@ -247,15 +291,24 @@ export function ReviewPanel(props: {
                               <button
                                 type="button"
                                 class="button review-accept"
-                                disabled={!suggestionRange(item(), props.text)}
+                                disabled={
+                                  isStaleSuggestion(item().thread, comment) ||
+                                  !suggestionRange(item(), props.text)
+                                }
                                 onClick={() => props.onAccept(item(), comment.suggestion!)}
                               >
                                 <Icon name="circle-check" />
                                 採用
                               </button>
-                              <Show when={!suggestionRange(item(), props.text)}>
+                              <Show
+                                when={
+                                  isStaleSuggestion(item().thread, comment) ||
+                                  !suggestionRange(item(), props.text)
+                                }
+                              >
                                 <p class="review-orphaned-note">
-                                  {item().status === "orphaned"
+                                  {item().status === "orphaned" ||
+                                  isStaleSuggestion(item().thread, comment)
                                     ? "原稿が変わったため採用できません。"
                                     : "引用文の位置を一意に特定できないため採用できません。"}
                                 </p>
@@ -296,7 +349,11 @@ export function ReviewPanel(props: {
                         }
                       >
                         <Icon name={item().status === "resolved" ? "rotate-ccw" : "circle-check"} />
-                        {item().status === "resolved" ? "再オープン" : "解決"}
+                        {item().status === "resolved"
+                          ? "再オープン"
+                          : item().status === "orphaned"
+                            ? "修正済みとして解決"
+                            : "解決"}
                       </button>
                     </div>
                   </form>

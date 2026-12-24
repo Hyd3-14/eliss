@@ -22,6 +22,11 @@ CONTEXT_LINES = 20
 SUMMARY_LEN = 80
 STATUSES = ("open", "resolved", "orphaned")
 KINDS = ("typo", "phrasing", "logic", "citation", "question")
+# 再アンカー候補の定数。web/src/review.ts と揃える
+CANDIDATE_LIMIT = 3
+CANDIDATE_POOL = 10
+CANDIDATE_MIN_SIMILARITY = 0.6
+CANDIDATE_MIN_QUOTE = 4
 # 版を上げたときに、旧版 N のスレッドを版 N+1 へ書き換える関数を置く（今は v1 だけなので空）
 MIGRATIONS = {}
 # Typst のラベル名（山括弧を除いた部分）。空白と山括弧は使えない
@@ -197,6 +202,121 @@ def build_anchor(text, start, end, label=None):
     if label:
         anchor["label"] = label
     return anchor
+
+
+def approximate_matches(text, pattern):
+    """text の終了位置ごとに、pattern との編集距離が最小の部分文字列を (距離, start, end) で返す。"""
+    # shortcut: O(len(text) * len(pattern))。長い引用文で遅くなったら、完全一致する断片の周辺に絞る
+    size = len(pattern)
+    cost = list(range(size + 1))
+    start = [0] * (size + 1)
+    for end, char in enumerate(text, 1):
+        diag, diag_start = cost[0], start[0]
+        start[0] = end
+        for i in range(1, size + 1):
+            best, best_start = diag + (pattern[i - 1] != char), diag_start
+            if cost[i] + 1 < best:
+                best, best_start = cost[i] + 1, start[i]
+            if cost[i - 1] + 1 < best:
+                best, best_start = cost[i - 1] + 1, start[i - 1]
+            diag, diag_start = cost[i], start[i]
+            cost[i], start[i] = best, best_start
+        yield cost[size], start[size], end
+
+
+def similarity(a, b):
+    """編集距離を長いほうの長さで割って、0〜1 の類似度にする。"""
+    if not (a or b):
+        return 1.0
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        diag, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            diag, row[j] = row[j], min(diag + (x != y), row[j] + 1, row[j - 1] + 1)
+    return 1 - row[-1] / max(len(a), len(b))
+
+
+def reanchor_candidates(text, anchor, position=None):
+    """孤児の引用文に似た箇所を、良い順に最大3件返す。妥当な候補が無ければ空。"""
+    exact = anchor["exact"]
+    if len(exact.strip()) < CANDIDATE_MIN_QUOTE:
+        return []
+    hits = []
+    for distance, start, end in approximate_matches(text, exact):
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        if start == end:
+            continue
+        score = 1 - distance / max(len(exact), end - start)
+        if score >= CANDIDATE_MIN_SIMILARITY:
+            hits.append((score, start, end))
+    pool = []
+    for score, start, end in sorted(hits, key=lambda h: (-h[0], h[1], h[2])):
+        if all(end <= s or start >= e for _, s, e in pool):
+            pool.append((score, start, end))
+            if len(pool) == CANDIDATE_POOL:
+                break
+    prefix = anchor.get("prefix", "")
+    suffix = anchor.get("suffix", "")
+    origin = position["start"] if position else 0
+    ranked = []
+    for score, start, end in pool:
+        context = (
+            similarity(prefix, text[max(0, start - len(prefix)):start])
+            + similarity(suffix, text[end:end + len(suffix)])
+        ) / 2
+        ranked.append((0.8 * score + 0.2 * context, abs(start - origin), start, end))
+    ranked.sort(key=lambda r: (-r[0], r[1], r[2]))
+    return [
+        {**make_position(text, start, end), "text": text[start:end], "score": round(score, 3)}
+        for score, _, start, end in ranked[:CANDIDATE_LIMIT]
+    ]
+
+
+def orphaned_text(project, thread):
+    """解決済みでなく、現在の本文にアンカーを引き直せないスレッドなら本文を返す。それ以外は None。"""
+    if thread["status"] == "resolved" or not inside_project(project, thread["target"]).is_file():
+        return None
+    text = read_target(project, thread["target"])
+    return None if locate(text, thread["anchor"], thread.get("position")) else text
+
+
+def suggest_anchors(project, thread_id):
+    """孤児スレッドの再アンカー候補を返す。孤児でなければ候補は空。`.review/` は書き換えない。"""
+    thread = find_thread(project, thread_id)
+    text = orphaned_text(project, thread)
+    candidates = [] if text is None else reanchor_candidates(text, thread["anchor"], thread.get("position"))
+    return {"id": thread_id, "exact": thread["anchor"]["exact"], "candidates": candidates}
+
+
+def reanchor_thread(project, thread_id, candidate=None, start=None, end=None):
+    """孤児スレッドを、候補の番号（1始まり）か文字オフセットで指定した範囲へ付け直す。"""
+    thread = find_thread(project, thread_id)
+    text = orphaned_text(project, thread)
+    if text is None:
+        raise SystemExit("孤児でないスレッドは付け直せない: {}".format(thread_id))
+    if candidate is not None:
+        found = reanchor_candidates(text, thread["anchor"], thread.get("position"))
+        if not 1 <= candidate <= len(found):
+            raise SystemExit("候補 {} は無い（候補は {} 件）".format(candidate, len(found)))
+        start, end = found[candidate - 1]["start"], found[candidate - 1]["end"]
+    if start is None or end is None or not 0 <= start < end <= len(text) or not text[start:end].strip():
+        raise SystemExit("範囲が不正: start={} end={}".format(start, end))
+    old = thread["anchor"]["exact"]
+    # 修正案は元の引用文への案なので、付け直した先へは採用させない
+    for comment in thread["comments"]:
+        if "suggestion" in comment:
+            comment.setdefault("suggestion_for", old)
+    anchor = {**thread["anchor"], **build_anchor(text, start, end)}
+    anchor.pop("label", None)
+    thread["anchor"] = anchor
+    thread["position"] = make_position(text, start, end)
+    thread["status"] = "open"
+    thread["updated_at"] = now_iso()
+    save_thread(project, thread)
+    return thread
 
 
 def git_email(project):
@@ -470,6 +590,31 @@ def cmd_resolve(args):
 
 def cmd_reanchor(args):
     project = Path(args.project)
+    by_range = args.start is not None or args.end is not None
+    applies = args.candidate is not None or by_range
+    if args.suggest_candidates:
+        if applies:
+            raise SystemExit("--suggest-candidates は --candidate、--start、--end と併用できない")
+        ids = [args.thread] if args.thread else [
+            t["id"] for t in load_threads(project) if orphaned_text(project, t) is not None
+        ]
+        results = [suggest_anchors(project, i) for i in ids]
+        human = "\n".join(
+            "{}: {}".format(r["id"], r["exact"]) + ("".join(
+                "\n  {}. {}行目 {}〜{} (類似度 {}): {}".format(
+                    n, c["line"], c["start"], c["end"], c["score"], c["text"])
+                for n, c in enumerate(r["candidates"], 1)
+            ) or "\n  候補なし")
+            for r in results
+        ) or "孤児のスレッドは無い"
+        emit(args, results, human)
+        return 0
+    if applies or args.thread:
+        if not (args.thread and applies) or (args.candidate is not None and by_range):
+            raise SystemExit("付け直しは --thread と、--candidate か --start/--end のどちらかで指定する")
+        thread = reanchor_thread(project, args.thread, args.candidate, args.start, args.end)
+        emit(args, thread, "付け直した: {} ({}行目)".format(thread["id"], thread["position"]["line"]))
+        return 0
     results = []
     for thread in load_threads(project):
         target_path = inside_project(project, thread["target"])
@@ -713,6 +858,12 @@ def build_parser():
     p.set_defaults(func=cmd_resolve)
 
     p = sub.add_parser("reanchor", help="原稿の編集後にアンカーを引き直す")
+    p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="出力を JSON にする")
+    p.add_argument("--thread", help="対象を1スレッドに絞る")
+    p.add_argument("--suggest-candidates", action="store_true", help="孤児の再アンカー候補を出す（書き換えない）")
+    p.add_argument("--candidate", type=int, help="この番号の候補へ付け直す（1始まり）")
+    p.add_argument("--start", type=int, help="付け直す範囲の開始（文字オフセット）")
+    p.add_argument("--end", type=int, help="付け直す範囲の終了（文字オフセット）")
     p.set_defaults(func=cmd_reanchor)
 
     p = sub.add_parser("migrate", help="旧版のスレッドを現行の版へ一括で書き換える")

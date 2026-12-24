@@ -42,6 +42,10 @@ TOOLS = {
         thread_id=STRING,
         lines={"type": "integer", "minimum": 0, "default": review.CONTEXT_LINES},
     ),
+    "review_reanchor_candidates": tool(
+        review.suggest_anchors, "孤児スレッドの再アンカー候補（類似箇所）を返す。書き換えない",
+        required=["thread_id"], thread_id=STRING,
+    ),
     "review_add": tool(
         review.add_thread, "スレッドを作成する。quote か label のどちらかが要る",
         required=["file", "body"],
