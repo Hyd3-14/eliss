@@ -29,16 +29,29 @@ SKIPPABLE_FILES = frozenset(
         "LICENSE",
         ".github/labels.yml",
         ".github/pull_request_template.md",
+        # ここから下はこのrepo固有: 重いjob（Web e2e）が読まないfile。
+        ".github/dependabot.yml",
+        ".release-please-manifest.json",
+        "release-please-config.json",
+        "package.json",
+        "mise.toml",
+        "mise.lock",
     }
 )
+SKIPPABLE_DIRS = ("examples/", "rulesets/", "schema/", "scripts/", "tests/", "tools/", ".github/workflows/")
+# SKIPPABLE_DIRSの中で、Web e2eの結果や実行判定に影響するpath。tools/retex-nodeはe2eがfixtureを読む。
+REQUIRED = ("tools/retex-node/", "scripts/ci-changes", ".github/workflows/ci.yml")
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def can_skip(path: str) -> bool:
     pure = PurePosixPath(path)
     parent = str(pure.parent)
+    if path.startswith(REQUIRED):
+        return False
     return (
         path in SKIPPABLE_FILES
+        or path.startswith(SKIPPABLE_DIRS)
         or (path.startswith("docs/") and pure.suffix == ".md")
         or (parent == ".github/PULL_REQUEST_TEMPLATE" and pure.suffix == ".md")
         or (parent == ".github/ISSUE_TEMPLATE" and pure.suffix in {".md", ".yml", ".yaml"})
@@ -75,7 +88,7 @@ def assess(env: dict[str, str]) -> tuple[bool, str]:
     if not paths:
         return True, "変更pathが空、または差分の取得・解析に失敗"
     if all(path and can_skip(path) for path in paths):
-        return False, f"省略対象の文書・GitHub運用設定だけの変更（{len(paths)} path）"
+        return False, f"省略対象のpathだけの変更（{len(paths)} path）"
     return True, "省略対象以外のpathを含む変更"
 
 

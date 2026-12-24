@@ -128,6 +128,5 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 それ以外の open の Issue:
 
-- [#27](https://github.com/Hyd3-14/eliss/issues/27): CI の Web e2e を、web に影響する変更のときだけ実行する（優先度は低く、後で実装する）
 - [#9](https://github.com/Hyd3-14/eliss/issues/9)（Stage 2。#7 に依存）、[#11](https://github.com/Hyd3-14/eliss/issues/11)（Stage 4。依存の #14・#15 は完了済み）、[#12](https://github.com/Hyd3-14/eliss/issues/12)（Stage 3。#9・#11 に依存）
 - [#10](https://github.com/Hyd3-14/eliss/issues/10)（Cloudflare Access による認証）、[#13](https://github.com/Hyd3-14/eliss/issues/13)（Typst から LaTeX への書き出し）: 他の Issue に依存せず、いつでも着手できる

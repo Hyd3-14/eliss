@@ -121,11 +121,14 @@ is:pr is:open -label:"review: routine" -label:"review: human" -label:"review: de
 
 ## CIの省略判定
 
-`scripts/ci-changes`は、PRの変更pathから重い検証jobを省略できるかを判定し、`run_heavy`を出力します。Baseline CIの`changes` jobが実行し、判定結果と理由をjob summaryに記録します。共通baseの`Baseline static checks`は軽いため、常に実行します。
+`scripts/ci-changes`は、PRの変更pathから重い検証jobを省略できるかを判定し、`run_heavy`を出力します。このrepoではBaseline CIの`Web e2e (Playwright)` jobの最初のstepで実行し、判定結果と理由をjob summaryに記録します。共通baseの`Baseline static checks`は軽いため、常に実行します。
 
 - 省略を許可するのは、検証結果に影響しないと確認したpathだけです（README等の文書、`docs/**/*.md`、Issue Form、PR template、`.github/labels.yml`）。
+- このrepoでは、Web e2eが読まない次のpathも省略します: `examples/`、`rulesets/`、`schema/`、`scripts/`、`tests/`、`tools/`、`.github/workflows/`の各配下と、`.github/dependabot.yml`、`package.json`、`mise.toml`、`mise.lock`、release-pleaseの2 file。
+- 例外として`tools/retex-node/`（e2eのfixture）、`scripts/ci-changes`、`.github/workflows/ci.yml`の変更ではWeb e2eを実行します。`web/`配下と、ここに挙げていないpathでも実行します。
+- Web e2eがこれらのpathを読むようになったら、同じPRで`scripts/ci-changes`を直してください。
 - 許可一覧にないpath、renameの元path、PR以外のevent、SHAの不足、差分取得の失敗では、必ず`run_heavy=true`にします。
-- 生成先repoでbuild、test、E2Eなどの重いjobを追加する場合は、`needs: changes`と`if: needs.changes.outputs.run_heavy == 'true'`を付けます。`if`で省略したjobはskippedとなり、required checkを満たします。
+- 重いjobはjob自体を省略せず、後続stepに`if: steps.changes.outputs.run_heavy == 'true'`を付けます。jobは成功で終わるため、required checkの名前とrulesetを変えずに済みます。
 - 生成先repoで文書から検証対象を生成する場合など、文書変更が検証結果に影響するなら、許可一覧から外してください。
 
 ## Required files

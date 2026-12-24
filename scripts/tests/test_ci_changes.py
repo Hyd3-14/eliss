@@ -27,11 +27,28 @@ class CanSkipTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(ci_changes.can_skip(path))
 
+    def test_Web_e2eが読まないpathは省略対象にする(self) -> None:
+        for path in [
+            "tools/eliss_review.py",
+            "tests/test_eliss_review.py",
+            "scripts/repo-pr",
+            "schema/review.schema.json",
+            "rulesets/default-branch.json",
+            ".github/workflows/sync-labels.yml",
+            "mise.lock",
+        ]:
+            with self.subTest(path=path):
+                self.assertTrue(ci_changes.can_skip(path))
+
     def test_未知のpathとcode隣接の文書は省略しない(self) -> None:
         for path in [
             "src/main.ts",
             "docs/diagram.png",
-            "scripts/README.md",
+            "web/src/App.tsx",
+            "web/README.md",
+            "web/e2e/tex.spec.ts",
+            "tools/retex-node/fixtures/jlreq-minimal.tex",
+            "scripts/ci-changes",
             ".github/workflows/ci.yml",
             ".github/ISSUE_TEMPLATE/nested/form.yml",
             "readme.md",
