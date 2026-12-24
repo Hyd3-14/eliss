@@ -18,7 +18,7 @@
  * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  *
- * The MIT License (MIT) (for chevron-down, chevron-right, clock, download, moon, target, x)
+ * The MIT License (MIT) (for chevron-down, chevron-right, clock, download, moon, rotate-ccw, target, x)
  *
  * Copyright (c) 2013-present Cole Bemis
  *
@@ -166,6 +166,25 @@ const ICONS = {
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M15 3v18" />
       <path d="m10 15-3-3 3-3" />
+    </>
+  ),
+  reply: () => (
+    <>
+      <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+      <path d="m9 17-5-5 5-5" />
+    </>
+  ),
+  "rotate-ccw": () => (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </>
+  ),
+  "list-filter": () => (
+    <>
+      <path d="M2 5h20" />
+      <path d="M6 12h12" />
+      <path d="M9 19h6" />
     </>
   ),
 } satisfies Record<string, () => JSX.Element>;

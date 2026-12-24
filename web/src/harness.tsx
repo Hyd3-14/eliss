@@ -245,6 +245,24 @@ function Catalog() {
           <span class="review-badge badge-resolved">解決</span>
           <span class="review-badge badge-orphaned">孤児</span>
         </div>
+        <div class="harness-row">
+          <button type="button" class="button review-status">
+            <Icon name="circle-check" />
+            解決
+          </button>
+          <button type="button" class="button review-status">
+            <Icon name="rotate-ccw" />
+            再オープン
+          </button>
+          <button type="button" class="button review-filter" aria-pressed="false">
+            <Icon name="list-filter" />
+            未対応のみ
+          </button>
+          <button type="button" class="button review-filter" aria-pressed="true">
+            <Icon name="list-filter" />
+            未対応のみ
+          </button>
+        </div>
         <div class="harness-grid">
           <form class="file-add" onSubmit={(e) => e.preventDefault()}>
             <input
@@ -504,6 +522,8 @@ function Catalog() {
               selectedId="thr-000000000001"
               onSelect={() => {}}
               onAdd={() => undefined}
+              onReply={() => {}}
+              onStatusChange={() => {}}
             />
           </div>
         </div>

@@ -35,6 +35,7 @@ import {
   type Files,
 } from "./files";
 import {
+  addReply,
   createThread,
   loadThreads,
   renameFile,
@@ -42,9 +43,11 @@ import {
   sampleThread,
   selectionOrSentenceRange,
   serializeThread,
+  setThreadStatus,
   threadPath,
   withResolvedPosition,
   type ResolvedThread,
+  type ReviewThread,
 } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { CompileStatus, EngineBadge, type CompileState } from "./status";
@@ -331,6 +334,15 @@ export function App() {
     return undefined;
   };
 
+  const updateThread = (resolved: ResolvedThread, next: ReviewThread) => {
+    const serialized = serializeThread(next);
+    setFiles((prev) => ({ ...prev, [resolved.path]: serialized }));
+  };
+  const replyToThread = (resolved: ResolvedThread, body: string) =>
+    updateThread(resolved, addReply(resolved.thread, body));
+  const changeThreadStatus = (resolved: ResolvedThread, status: "open" | "resolved") =>
+    updateThread(resolved, setThreadStatus(resolved.thread, status));
+
   const updateActiveFile = (value: string) => {
     const path = active();
     setFiles((prev) => ({ ...prev, [path]: value }));
@@ -563,6 +575,8 @@ export function App() {
             selectedId={selectedThreadId()}
             onSelect={selectThread}
             onAdd={addReviewComment}
+            onReply={replyToThread}
+            onStatusChange={changeThreadStatus}
           />
         </div>
       </main>

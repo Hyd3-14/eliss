@@ -245,7 +245,9 @@ body {
 /* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする。
    面はヘッダーの --surface とずらして --bg にし、境界は罫ではなく面色差で分ける */
 .theme-toggle,
-.layout-option {
+.layout-option,
+.review-filter,
+.review-status {
   background: var(--bg);
   border-color: var(--border);
   color: var(--text);
@@ -254,7 +256,11 @@ body {
 .theme-toggle:hover,
 .theme-toggle.state-hover,
 .layout-option:hover,
-.layout-option.state-hover {
+.layout-option.state-hover,
+.review-filter:hover,
+.review-filter.state-hover,
+.review-status:hover,
+.review-status.state-hover {
   border-color: var(--accent);
   color: var(--accent);
   filter: none;
@@ -263,7 +269,11 @@ body {
 .theme-toggle:active,
 .theme-toggle.state-active,
 .layout-option:active,
-.layout-option.state-active {
+.layout-option.state-active,
+.review-filter:active,
+.review-filter.state-active,
+.review-status:active,
+.review-status.state-active {
   background: var(--active-line);
   filter: none;
 }
@@ -308,7 +318,8 @@ body {
   gap: 2px;
 }
 
-.button.layout-option[aria-pressed="true"] {
+.button.layout-option[aria-pressed="true"],
+.button.review-filter[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--selected-bg);
 }
@@ -712,8 +723,17 @@ body {
   font-size: var(--font-body);
 }
 
-.review-panel h2 {
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 4px 0 8px;
+}
+
+.review-panel h2 {
+  margin: 0;
   font-size: var(--font-small);
   color: var(--muted);
   font-weight: 700;
@@ -851,7 +871,8 @@ body {
   word-break: break-word;
 }
 
-.review-add {
+.review-add,
+.review-reply {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -865,7 +886,19 @@ body {
   color: var(--muted);
 }
 
-.review-add textarea {
+.review-reply {
+  margin: 4px 0;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.review-add textarea,
+.review-reply textarea {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -876,12 +909,14 @@ body {
 }
 
 .review-add textarea:hover,
-.review-add textarea.state-hover {
+.review-add textarea.state-hover,
+.review-reply textarea:hover {
   border-color: var(--accent);
 }
 
 .review-add textarea:focus,
-.review-add textarea.state-focus {
+.review-add textarea.state-focus,
+.review-reply textarea:focus {
   border-color: var(--accent);
 }
 

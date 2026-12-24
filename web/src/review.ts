@@ -351,6 +351,30 @@ export interface CreateThreadOptions {
   commentId?: string;
 }
 
+/** 返信を足した新しいスレッドを返す。解決済みへの返信は open に戻す（仕様） */
+export function addReply(thread: ReviewThread, body: string, now: string = nowIso()): ReviewThread {
+  if (body.trim() === "") {
+    throw new Error("返信の本文を入力してください");
+  }
+  return {
+    ...thread,
+    status: thread.status === "resolved" ? "open" : thread.status,
+    updated_at: now,
+    comments: [
+      ...thread.comments,
+      { id: newId("cmt"), author: DEFAULT_AUTHOR, created_at: now, body },
+    ],
+  };
+}
+
+export function setThreadStatus(
+  thread: ReviewThread,
+  status: "open" | "resolved",
+  now: string = nowIso(),
+): ReviewThread {
+  return { ...thread, status, updated_at: now };
+}
+
 /** 選択範囲 [start, end) から新規スレッドを作る。仕様の形式どおりの JSON 実体を返す */
 export function createThread(options: CreateThreadOptions): ReviewThread {
   const { target, text, start, end, body } = options;

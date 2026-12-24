@@ -38,9 +38,25 @@ export function ReviewPanel(props: {
   onSelect: (resolved: ResolvedThread) => void;
   /** コメントを追加する。失敗したら理由の文字列を返す */
   onAdd: (body: string) => string | undefined;
+  onReply: (resolved: ResolvedThread, body: string) => void;
+  onStatusChange: (resolved: ResolvedThread, status: "open" | "resolved") => void;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
+  const [openOnly, setOpenOnly] = createSignal(false);
+  // 返信の下書きはスレッドごとにパネルで持つ（選択を移しても消さない）
+  const [replies, setReplies] = createSignal<Record<string, string>>({});
+  const visible = () =>
+    openOnly() ? props.threads.filter((r) => r.status !== "resolved") : props.threads;
+
+  const submitReply = (event: SubmitEvent, resolved: ResolvedThread) => {
+    event.preventDefault();
+    const id = resolved.thread.id;
+    const body = replies()[id] ?? "";
+    if (body.trim() === "") return;
+    props.onReply(resolved, body);
+    setReplies((prev) => ({ ...prev, [id]: "" }));
+  };
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -56,45 +72,62 @@ export function ReviewPanel(props: {
 
   return (
     <section class="review-panel" aria-label="レビューコメント">
-      <h2>コメント（{props.threads.length}件）</h2>
+      <div class="review-head">
+        <h2>コメント（{visible().length}件）</h2>
+        <button
+          type="button"
+          class="button review-filter"
+          aria-pressed={openOnly() ? "true" : "false"}
+          onClick={() => setOpenOnly(!openOnly())}
+        >
+          <Icon name="list-filter" />
+          未対応のみ
+        </button>
+      </div>
       <Show
-        when={props.threads.length > 0}
-        fallback={<p class="review-empty">このファイルへのコメントはまだありません。</p>}
+        when={visible().length > 0}
+        fallback={
+          <p class="review-empty">
+            {props.threads.length > 0
+              ? "未対応のコメントはありません。"
+              : "このファイルへのコメントはまだありません。"}
+          </p>
+        }
       >
         <ul class="review-list">
-          <For each={props.threads}>
-            {(resolved) => (
+          <For each={visible()} keyed={(r) => r.thread.id}>
+            {(item) => (
               <li
-                class={`review-item status-${resolved.status}${
-                  props.selectedId === resolved.thread.id ? " selected" : ""
+                class={`review-item status-${item().status}${
+                  props.selectedId === item().thread.id ? " selected" : ""
                 }`}
-                data-thread-id={resolved.thread.id}
+                data-thread-id={item().thread.id}
               >
                 <button
                   type="button"
                   class="review-item-head"
-                  aria-current={props.selectedId === resolved.thread.id ? "true" : undefined}
-                  onClick={() => props.onSelect(resolved)}
+                  aria-current={props.selectedId === item().thread.id ? "true" : undefined}
+                  onClick={() => props.onSelect(item())}
                 >
-                  <span class={`review-badge badge-${resolved.status}`}>
-                    {STATUS_LABEL[resolved.status]}
+                  <span class={`review-badge badge-${item().status}`}>
+                    {STATUS_LABEL[item().status]}
                   </span>
                   <span class="review-meta">
-                    {resolved.position.line}行目 · コメント{resolved.thread.comments.length}件 ·{" "}
-                    {formatDateTime(resolved.thread.created_at)}
+                    {item().position.line}行目 · コメント{item().thread.comments.length}件 ·{" "}
+                    {formatDateTime(item().thread.created_at)}
                   </span>
                 </button>
                 <blockquote class="review-quote-text">
-                  {flatQuote(resolved.thread.anchor.exact)}
+                  {flatQuote(item().thread.anchor.exact)}
                 </blockquote>
-                <Show when={resolved.status === "orphaned"}>
+                <Show when={item().status === "orphaned"}>
                   <p class="review-orphaned-note">
-                    引用文が原稿から見つかりません（最後に解決できたのは {resolved.position.line}
+                    引用文が原稿から見つかりません（最後に解決できたのは {item().position.line}
                     行目付近です）。
                   </p>
                 </Show>
                 <ul class="review-comments">
-                  <For each={resolved.thread.comments}>
+                  <For each={item().thread.comments}>
                     {(comment) => (
                       <li>
                         <div class="review-comment-meta">
@@ -108,6 +141,40 @@ export function ReviewPanel(props: {
                     )}
                   </For>
                 </ul>
+                <Show when={props.selectedId === item().thread.id}>
+                  <form class="review-reply" onSubmit={(event) => submitReply(event, item())}>
+                    <textarea
+                      aria-label="返信"
+                      rows={2}
+                      value={replies()[item().thread.id] ?? ""}
+                      placeholder="返信"
+                      onInput={(event) => {
+                        const id = item().thread.id;
+                        const value = event.currentTarget.value;
+                        setReplies((prev) => ({ ...prev, [id]: value }));
+                      }}
+                    />
+                    <div class="review-actions">
+                      <button type="submit" class="button">
+                        <Icon name="reply" />
+                        返信
+                      </button>
+                      <button
+                        type="button"
+                        class="button review-status"
+                        onClick={() =>
+                          props.onStatusChange(
+                            item(),
+                            item().status === "resolved" ? "open" : "resolved",
+                          )
+                        }
+                      >
+                        <Icon name={item().status === "resolved" ? "rotate-ccw" : "circle-check"} />
+                        {item().status === "resolved" ? "再オープン" : "解決"}
+                      </button>
+                    </div>
+                  </form>
+                </Show>
               </li>
             )}
           </For>
