@@ -11,6 +11,15 @@ import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./ed
 import { FileTree } from "./file-tree";
 import { Icon } from "./icons";
 import {
+  LAYOUT_STORAGE_KEY,
+  LayoutSwitch,
+  LIMITS,
+  loadLayout,
+  ResizeHandle,
+  SidebarToggle,
+  type Layout,
+} from "./layout";
+import {
   entryFor,
   LEGACY_STORAGE_KEY,
   loadProject,
@@ -80,6 +89,31 @@ export function App() {
     } catch {
       // 保存できなくても、画面の切り替え自体は止めない
     }
+  };
+
+  const [layout, setLayout] = createSignal<Layout>(loadLayout(localStorage));
+  const updateLayout = (patch: Partial<Layout>) => setLayout((prev) => ({ ...prev, ...patch }));
+  createEffect(
+    () => layout(),
+    (next) => {
+      try {
+        localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 保存できなくても、画面の配置の変更は止めない
+      }
+    },
+  );
+  const treeSide = () => (layout().swapped ? "right" : "left");
+  const reviewSide = () => (layout().swapped ? "left" : "right");
+  let editorColumn: HTMLDivElement | undefined = undefined;
+  let previewPane: HTMLDivElement | undefined = undefined;
+  const percentPx = () =>
+    ((editorColumn?.offsetWidth ?? 0) + (previewPane?.offsetWidth ?? 0)) / 100;
+  // エディタへ移動する操作は、PDFのみの表示では先に分割へ戻す
+  const revealEditor = () => {
+    if (layout().mode !== "preview") return;
+    updateLayout({ mode: "split" });
+    flush();
   };
 
   const initial = loadProject(localStorage, sampleSource);
@@ -231,12 +265,15 @@ export function App() {
   const selectThread = (resolved: ResolvedThread) => {
     setSelectedThreadId(resolved.thread.id);
     if (resolved.range) {
+      revealEditor();
       editorJump.jumpToRange(resolved.range.start, resolved.range.end);
     }
   };
   const selectThreadById = (threadId: string) => {
     const resolved = activeThreads().find((r) => r.thread.id === threadId);
-    if (resolved) selectThread(resolved);
+    if (!resolved) return;
+    updateLayout({ reviewOpen: true });
+    selectThread(resolved);
   };
 
   // エディタの選択範囲（無ければカーソル位置の文）を対象に、新しいスレッドを足す
@@ -302,6 +339,7 @@ export function App() {
       // エディタが対象ファイルを開き直してから移動する
       flush();
     }
+    revealEditor();
     editorJump.jump(d);
   };
 
@@ -357,6 +395,7 @@ export function App() {
           )}
         </Show>
         <div class="header-actions">
+          <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
             class="button theme-toggle"
             type="button"
@@ -377,15 +416,52 @@ export function App() {
           </a>
         </div>
       </header>
-      <main class="panes">
-        <FileTree
-          paths={paths()}
-          active={active()}
-          onSelect={openFile}
-          onAdd={addFile}
-          onDelete={deleteFile}
-        />
-        <div class="editor-column">
+      <main
+        class={`panes mode-${layout().mode}${layout().swapped ? " swapped" : ""}`}
+        style={{
+          "--tree-width": `${layout().treeWidth}px`,
+          "--review-width": `${layout().reviewWidth}px`,
+          "--editor-grow": layout().editorPercent,
+          "--preview-grow": 100 - layout().editorPercent,
+        }}
+      >
+        <div class={`sidebar sidebar-tree${layout().treeOpen ? "" : " collapsed"}`}>
+          <div class="sidebar-head">
+            <SidebarToggle
+              name="ファイル一覧"
+              side={treeSide()}
+              open={layout().treeOpen}
+              onToggle={() => updateLayout({ treeOpen: !layout().treeOpen })}
+            />
+            <button
+              type="button"
+              class="icon-button sidebar-swap"
+              aria-label="サイドバーの左右を入れ替える"
+              title="サイドバーの左右を入れ替える"
+              onClick={() => updateLayout({ swapped: !layout().swapped })}
+            >
+              <Icon name="arrow-left-right" />
+            </button>
+          </div>
+          <FileTree
+            paths={paths()}
+            active={active()}
+            onSelect={openFile}
+            onAdd={addFile}
+            onDelete={deleteFile}
+          />
+        </div>
+        <Show when={layout().treeOpen}>
+          <ResizeHandle
+            class="handle-tree"
+            label="ファイル一覧の幅"
+            value={layout().treeWidth}
+            limits={LIMITS.treeWidth}
+            direction={layout().swapped ? -1 : 1}
+            onChange={(treeWidth) => updateLayout({ treeWidth })}
+          />
+        </Show>
+        <div class="editor-column" ref={editorColumn}>
           <Editor
             path={active()}
             initialValue={files()[active()] ?? ""}
@@ -396,15 +472,17 @@ export function App() {
             onReady={editorJump.setView}
             onReviewRangeClick={selectThreadById}
           />
-          <ReviewPanel
-            threads={activeThreads()}
-            otherCount={otherThreadCount()}
-            selectedId={selectedThreadId()}
-            onSelect={selectThread}
-            onAdd={addReviewComment}
-          />
         </div>
-        <div class="preview-pane">
+        <ResizeHandle
+          class="handle-split"
+          label="エディタとプレビューの幅"
+          value={layout().editorPercent}
+          limits={LIMITS.editorPercent}
+          direction={1}
+          pxPerUnit={percentPx}
+          onChange={(editorPercent) => updateLayout({ editorPercent })}
+        />
+        <div class="preview-pane" ref={previewPane}>
           <Show
             when={pdfUrl()}
             fallback={
@@ -415,6 +493,33 @@ export function App() {
           >
             {(url) => <iframe src={url()} title="PDFプレビュー" />}
           </Show>
+        </div>
+        <Show when={layout().reviewOpen}>
+          <ResizeHandle
+            class="handle-review"
+            label="コメント欄の幅"
+            value={layout().reviewWidth}
+            limits={LIMITS.reviewWidth}
+            direction={layout().swapped ? 1 : -1}
+            onChange={(reviewWidth) => updateLayout({ reviewWidth })}
+          />
+        </Show>
+        <div class={`sidebar sidebar-review${layout().reviewOpen ? "" : " collapsed"}`}>
+          <div class="sidebar-head">
+            <SidebarToggle
+              name="コメント欄"
+              side={reviewSide()}
+              open={layout().reviewOpen}
+              onToggle={() => updateLayout({ reviewOpen: !layout().reviewOpen })}
+            />
+          </div>
+          <ReviewPanel
+            threads={activeThreads()}
+            otherCount={otherThreadCount()}
+            selectedId={selectedThreadId()}
+            onSelect={selectThread}
+            onAdd={addReviewComment}
+          />
         </div>
       </main>
       <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />

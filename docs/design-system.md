@@ -77,6 +77,10 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 新しいペインやパネルを足すときは、罫を足す前に隣接する面と色が切り替わるかを確認し、切り替わらない場合だけ最小限の境界を足す。
 
+## ペイン配置
+
+デスクトップ幅（761px 以上）は、ファイル一覧・エディタ・プレビュー・コメント欄の順に横へ並べる。左右を入れ替えるとファイル一覧とコメント欄の位置だけが交換され、エディタとプレビューの順は変わらない。幅・左右・開閉・表示モードは `localStorage` の `eliss-web:layout` に保存する。760px 以下は縦積み（ファイル一覧、エディタ、コメント欄、PDF）で、幅の調整と左右の入れ替えは出さない。
+
 ## 部品カタログ
 
 新しい画面で部品が要るときは、まずこの表のクラスで組む。表に無い見た目が要るときは、この文書へ先に足してから使う。
@@ -90,6 +94,10 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | フォーム | `.file-add input`、`.review-add textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
 | 選択欄 | `.entry-select` | 原稿の種類の切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
+| 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
+| サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
+| アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
+| ペインの境界 | `.resize-handle` | 幅4px の `role="separator"`。普段は `--bg` で目立たせず、ホバー・フォーカス・ドラッグ中だけ `--accent`。カーソルは `col-resize`。ドラッグと左右キー／Home／End で大きさを変える |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
 | 状態の静的再現 | `.state-hover`、`.state-active`、`.state-focus`、`.state-disabled` | 通常／ホバー／押下／フォーカス／無効を静止画でも再現するクラス。実セレクタ（`:hover`、`:active`、`:focus-visible`、`aria-disabled`）と同じ見た目を共有する |
 | モーション確認枠 | `.motion-demo`、`.motion-demo-box` | ハーネス専用。色変化は常時、移動・透明度は `no-preference` のみ（上記モーション節） |
@@ -132,6 +140,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `x` | ファイルの削除 |
 | `chevron-down` / `chevron-right` | フォルダの開閉 |
 | `message-square-plus` | コメントを付ける |
+| `panel-left-close` / `panel-left-open` / `panel-right-close` / `panel-right-open` | サイドバーの開閉（置かれている側に合わせる） |
+| `arrow-left-right` | サイドバーの左右入れ替え |
 
 テーマ切り替えボタンは現在のテーマ名を表示し、切り替え先は `aria-label` で伝える。
 
