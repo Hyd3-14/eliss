@@ -287,6 +287,13 @@ function Catalog() {
               aria-label="新しいファイルのパス（フォーム例）"
             />
             <button type="submit">追加</button>
+            <button
+              type="button"
+              class="file-import"
+              aria-label="画像・bibを取り込む（フォーム例）"
+            >
+              <Icon name="image-plus" />
+            </button>
           </form>
           <div class="review-add">
             <label for="harness-form-draft">コメントを付ける（フォーム例）</label>

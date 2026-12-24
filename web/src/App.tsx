@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./editor";
 import { FileTree } from "./file-tree";
+import { ImagePreview } from "./image-preview";
 import { Icon } from "./icons";
 import {
   LAYOUT_STORAGE_KEY,
@@ -26,6 +27,7 @@ import {
 import {
   engineOf,
   entryFor,
+  imageTypeOf,
   LEGACY_STORAGE_KEY,
   loadProject,
   MAIN_FILE,
@@ -288,6 +290,12 @@ export function App() {
     entry()
       .replace(/^.*\//, "")
       .replace(/\.[^.]*$/, ".pdf");
+  const activeIsImage = () => imageTypeOf(active()) !== undefined;
+  // JSX の中の三項演算子は memo になり、onSettled の中の読み出しで例外になるため関数にする
+  const editorText = () => {
+    if (activeIsImage()) return "";
+    return files()[active()] ?? "";
+  };
   const activeDiagnostics = createMemo(() => diagnostics().filter((d) => d.path === active()));
 
   // .review/threads/*.json をプロジェクトファイルとして読み、現在の本文で解決し直す。
@@ -558,10 +566,13 @@ export function App() {
             onChange={(treeWidth) => updateLayout({ treeWidth })}
           />
         </Show>
-        <div class="editor-column" ref={editorColumn}>
+        <div class={`editor-column${activeIsImage() ? " showing-image" : ""}`} ref={editorColumn}>
+          <Show when={activeIsImage()}>
+            <ImagePreview path={active()} content={files()[active()] ?? ""} />
+          </Show>
           <Editor
             path={active()}
-            initialValue={files()[active()] ?? ""}
+            initialValue={editorText()}
             diagnostics={activeDiagnostics()}
             reviewRanges={reviewRanges()}
             theme={theme()}

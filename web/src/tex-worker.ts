@@ -1,5 +1,5 @@
 import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
-import type { Files } from "./files";
+import { fileBytes, type Files } from "./files";
 import { imageKey, matchingImage, runWithImage, type PreambleImage } from "./preamble-image";
 import { loadCache, sameCache, saveCache, type CacheEntry } from "./tex-cache";
 import { fetchViaSab, fetchViaXhr, type FetchRequest } from "./tex-fetch";
@@ -70,9 +70,8 @@ function syncProject(target: FileSystem, files: Files): void {
   for (const path of Object.keys(project)) {
     if (!Object.hasOwn(files, path)) target.remove(`${PROJECT_DIR}/${path}`);
   }
-  const encoder = new TextEncoder();
   for (const [path, source] of Object.entries(files)) {
-    if (project[path] !== source) target.add(`${PROJECT_DIR}/${path}`, encoder.encode(source));
+    if (project[path] !== source) target.add(`${PROJECT_DIR}/${path}`, fileBytes(path, source));
   }
   project = files;
 }

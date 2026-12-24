@@ -1,0 +1,126 @@
+import { render } from "@solidjs/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { fileBytes, STORAGE_KEY, toDataUrl } from "../src/files";
+
+const mocks = vi.hoisted(() => ({ typst: vi.fn(), tex: vi.fn() }));
+vi.mock("../src/typst", () => ({ compileToPdf: mocks.typst }));
+vi.mock("../src/tex", () => ({ compileTex: mocks.tex }));
+
+const BYTES = new Uint8Array([137, 80, 78, 71, 0, 255]);
+
+describe("素材のバイト列（#63）", () => {
+  it("画像は data URL から元のバイト列へ戻り、原稿は UTF-8 になる", () => {
+    // 分割して文字列にする境目をまたぐ大きさ
+    const large = Uint8Array.from({ length: 100_000 }, (_, i) => i % 256);
+    expect(fileBytes("a/b.PNG", toDataUrl("image/png", large))).toEqual(large);
+    expect(fileBytes("refs.bib", "あ")).toEqual(new TextEncoder().encode("あ"));
+    expect(fileBytes("note.typ", "data:text/plain;base64,AA==").length).toBe(27);
+  });
+});
+
+describe("素材の取り込みと表示（#63）", () => {
+  let host: HTMLDivElement;
+  let dispose: () => void;
+
+  const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  const importFiles = (...files: File[]) => {
+    const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(picker, "files", { value: files, configurable: true });
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const png = () => new File([BYTES], "chart.png");
+
+  beforeEach(() => {
+    localStorage.clear();
+    mocks.typst.mockReset().mockResolvedValue({ diagnostics: [], hasError: false });
+    vi.stubGlobal("confirm", () => true);
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        files: { "main.typ": "= Main", "figures/memo.typ": "memo" },
+        active: "main.typ",
+      }),
+    );
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    dispose = render(() => <App />, host);
+  });
+  afterEach(() => {
+    dispose();
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("選んだフォルダへ画像を足すと、プレビューを出して保存し、再読み込み後も同じ内容になる", async () => {
+    await vi.waitFor(() => expect(host.querySelector(".folder-name")).not.toBeNull());
+    host.querySelector<HTMLButtonElement>(".folder-name")!.click();
+    await vi.waitFor(() =>
+      expect(host.querySelector(".folder-name")?.getAttribute("aria-pressed")).toBe("true"),
+    );
+    importFiles(png());
+
+    await vi.waitFor(() =>
+      expect(host.querySelector(".image-preview figcaption")?.textContent).toBe("chart.png・6 B"),
+    );
+    expect(host.querySelector(".cm-content")?.textContent).toBe("");
+    await vi.waitFor(() =>
+      expect(saved().files["figures/chart.png"]).toBe(toDataUrl("image/png", BYTES)),
+    );
+    // コンパイル対象は原稿のまま
+    expect(mocks.typst.mock.lastCall?.[1]).toBe("main.typ");
+
+    dispose();
+    host.textContent = "";
+    dispose = render(() => <App />, host);
+    await vi.waitFor(() =>
+      expect(host.querySelector(".image-preview img")?.getAttribute("src")).toBe(
+        toDataUrl("image/png", BYTES),
+      ),
+    );
+
+    button("figures/chart.png を削除").click();
+    await vi.waitFor(() => expect(host.querySelector(".image-preview")).toBeNull());
+    expect(host.querySelector(".cm-content")?.textContent).toBe("= Main");
+  });
+
+  it(".bib はテキストとして開き、対象外と重複は理由を出して足さない", async () => {
+    importFiles(new File(["@book{k, title={T}}"], "refs.bib"), new File(["x"], "a.exe"));
+    await vi.waitFor(() =>
+      expect(host.querySelector(".cm-content")?.textContent).toBe("@book{k, title={T}}"),
+    );
+    await vi.waitFor(() =>
+      expect(host.querySelector(".file-error")?.textContent).toContain("a.exe"),
+    );
+
+    importFiles(new File(["other"], "refs.bib"));
+    await vi.waitFor(() =>
+      expect(host.querySelector(".file-error")?.textContent).toBe("refs.bib はすでにあります"),
+    );
+  });
+
+  it("画像の名前を変えても内容が残り、原稿の拡張子へは変えられない", async () => {
+    importFiles(png());
+    await vi.waitFor(() => expect(host.querySelector(".image-preview")).not.toBeNull());
+
+    const rename = async (to: string) => {
+      button("chart.png の名前を変更").click();
+      await vi.waitFor(() => expect(host.querySelector(".file-rename input")).not.toBeNull());
+      const field = host.querySelector<HTMLInputElement>(".file-rename input")!;
+      field.value = to;
+      field.form!.requestSubmit();
+    };
+    await rename("chart.typ");
+    await vi.waitFor(() => expect(host.querySelector(".file-rename .file-error")).not.toBeNull());
+    button("chart.png の新しい名前").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await vi.waitFor(() => expect(button("chart.png の名前を変更")).not.toBeNull());
+
+    await rename("plot.png");
+    await vi.waitFor(() => expect(saved().files["plot.png"]).toBe(toDataUrl("image/png", BYTES)));
+    expect(saved().files["chart.png"]).toBeUndefined();
+  });
+});

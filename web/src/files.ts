@@ -25,7 +25,39 @@ export function mainFileOf(engine: Engine): string {
   return engine === "tex" ? TEX_MAIN_FILE : MAIN_FILE;
 }
 
-/** パス → ソース文字列。原稿の状態はこの1つの値に集める */
+const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
+/** 画像の拡張子なら MIME 型。それ以外は undefined */
+export function imageTypeOf(path: string): string | undefined {
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return Object.hasOwn(IMAGE_TYPES, extension) ? IMAGE_TYPES[extension] : undefined;
+}
+
+/** 画像は Files の中では data URL の文字列で持つ（保存形式を増やさないため） */
+export function toDataUrl(type: string, bytes: Uint8Array): string {
+  let binary = "";
+  // 引数の数に上限があるため、分けて文字列にする
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:${type};base64,${btoa(binary)}`;
+}
+
+/** コンパイラへ渡すバイト列。画像の data URL は復号し、他は UTF-8 にする */
+export function fileBytes(path: string, content: string): Uint8Array {
+  const base64 = imageTypeOf(path) && /^data:[^,]*;base64,/.exec(content);
+  if (!base64) return new TextEncoder().encode(content);
+  return Uint8Array.from(atob(content.slice(base64[0].length)), (c) => c.charCodeAt(0));
+}
+
+/** パス → ソース文字列（画像は data URL）。原稿の状態はこの1つの値に集める */
 export type Files = Record<string, string>;
 
 export interface Project {

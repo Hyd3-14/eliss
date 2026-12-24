@@ -3,9 +3,11 @@ import { Icon } from "./icons";
 import {
   buildTree,
   engineOf,
+  imageTypeOf,
   MAIN_FILE,
   normalizePath,
   TEX_MAIN_FILE,
+  toDataUrl,
   validateNewPath,
   type TreeNode,
 } from "./files";
@@ -23,7 +25,8 @@ export function FileTree(props: {
   entry: string;
   onSetEntry: (path: string) => void;
   onSelect: (path: string) => void;
-  onAdd: (path: string) => void;
+  /** content は素材の取り込みだけが渡す */
+  onAdd: (path: string, content?: string) => void;
   onDelete: (path: string) => void;
   onRename: (from: string, to: string) => void;
 }) {
@@ -36,6 +39,7 @@ export function FileTree(props: {
   const [renaming, setRenaming] = createSignal<string>();
   const [renameError, setRenameError] = createSignal<string>();
   let input: HTMLInputElement | undefined = undefined;
+  let picker: HTMLInputElement | undefined = undefined;
   let nav: HTMLElement | undefined = undefined;
 
   // 本文の編集で paths の配列が作り直されても、行（と名前の入力欄）は作り直さない
@@ -121,7 +125,11 @@ export function FileTree(props: {
     const field = (event.currentTarget as HTMLFormElement).querySelector("input");
     const to = normalizePath(field?.value ?? "");
     if (to === from) return endRename(from);
-    const problem = validateNewPath(to, props.paths);
+    const problem =
+      validateNewPath(to, props.paths) ??
+      (!imageTypeOf(from) !== !imageTypeOf(to)
+        ? "画像とそれ以外の拡張子は入れ替えられません"
+        : undefined);
     setRenameError(problem);
     if (problem) return;
     // 移動先のフォルダが閉じていると、変更後の行が見えなくなる
@@ -301,14 +309,45 @@ export function FileTree(props: {
     );
   };
 
+  const inTarget = (name: string) => {
+    const dest = target();
+    return dest !== "" && !name.startsWith(`${dest}/`) ? `${dest}/${name}` : name;
+  };
+
+  const importFiles = async (picker: HTMLInputElement) => {
+    const problems: string[] = [];
+    const picked = [...(picker.files ?? [])];
+    // 同じファイルを選び直しても change が出るようにする
+    picker.value = "";
+    // 読み込み中に追加先を変えても、選んだ時点のフォルダへ入れる
+    const sources = picked.map((file) => ({ file, path: inTarget(file.name) }));
+    for (const { file, path } of sources) {
+      const type = imageTypeOf(path);
+      if (!type && !path.endsWith(".bib")) {
+        problems.push(`${file.name} は画像でも .bib でもありません`);
+        continue;
+      }
+      try {
+        const content = type
+          ? toDataUrl(type, new Uint8Array(await file.arrayBuffer()))
+          : await file.text();
+        const problem = validateNewPath(path, props.paths);
+        if (problem) problems.push(problem);
+        else props.onAdd(path, content);
+      } catch {
+        problems.push(`${file.name} を読み込めませんでした`);
+      }
+    }
+    setError(problems.join("、") || undefined);
+  };
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!input) return;
-    const normalized = normalizePath(input.value);
-    const dest = target();
-    const path =
-      dest !== "" && !normalized.startsWith(`${dest}/`) ? `${dest}/${normalized}` : normalized;
-    const problem = validateNewPath(path, props.paths);
+    const path = inTarget(normalizePath(input.value));
+    const problem =
+      validateNewPath(path, props.paths) ??
+      (imageTypeOf(path) ? "画像は右のボタンから取り込んでください" : undefined);
     setError(problem);
     if (problem) return;
     input.value = "";
@@ -338,6 +377,23 @@ export function FileTree(props: {
           <Icon name="file-plus" />
           追加
         </button>
+        <button
+          type="button"
+          class="file-import"
+          aria-label="画像・bibを取り込む"
+          title="画像・bibを取り込む"
+          onClick={() => picker?.click()}
+        >
+          <Icon name="image-plus" />
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          multiple
+          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.bib"
+          onChange={(event) => void importFiles(event.currentTarget)}
+        />
       </form>
       <Show when={error()}>
         <p class="file-error" role="alert">
