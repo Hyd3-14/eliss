@@ -313,16 +313,17 @@ def list_threads(project, status=None, kind=None, blocking=None):
     return threads
 
 
-def reply_thread(project, thread_id, body, author=None):
+def reply_thread(project, thread_id, body, author=None, suggestion=None):
     thread = find_thread(project, thread_id)
-    thread["comments"].append(
-        {
-            "id": new_id("cmt"),
-            "author": resolve_author(project, author),
-            "created_at": now_iso(),
-            "body": body,
-        }
-    )
+    comment = {
+        "id": new_id("cmt"),
+        "author": resolve_author(project, author),
+        "created_at": now_iso(),
+        "body": body,
+    }
+    if suggestion is not None:
+        comment["suggestion"] = suggestion
+    thread["comments"].append(comment)
     if thread["status"] == "resolved":
         thread["status"] = "open"
     thread["updated_at"] = now_iso()
@@ -414,6 +415,8 @@ def render_context(pack):
     ]
     for comment in thread["comments"]:
         out.append("- {} ({}): {}".format(comment["author"], comment["created_at"], comment["body"]))
+        if "suggestion" in comment:
+            out.append("  修正案: {}".format(comment["suggestion"] or "（削除）"))
     excerpt = pack["excerpt"]
     out += ["", "## 本文（{}〜{}行目）".format(excerpt["start_line"], excerpt["end_line"])]
     out += ["{:>5} | {}".format(row["line"], row["text"]) for row in excerpt["lines"]]
@@ -452,7 +455,9 @@ def cmd_list(args):
 
 
 def cmd_reply(args):
-    thread = reply_thread(args.project, args.thread, args.body, author=args.author)
+    thread = reply_thread(
+        args.project, args.thread, args.body, author=args.author, suggestion=args.suggestion,
+    )
     emit(args, thread, "返信を追加した: {}".format(thread["id"]))
     return 0
 
@@ -652,6 +657,9 @@ def render_markdown(threads):
             date = comment["created_at"].replace("T", " ").replace("Z", " UTC")
             blocks.append("**{}** — {}".format(escape_markdown(comment["author"]), date))
             blocks.append(escape_markdown(comment["body"]))
+            if "suggestion" in comment:
+                text = comment["suggestion"]
+                blocks.append("修正案:\n\n" + escape_markdown(text) if text else "修正案: 削除")
     return "\n\n".join(blocks) + "\n"
 
 
@@ -697,6 +705,7 @@ def build_parser():
     p.add_argument("--thread", required=True)
     p.add_argument("--author", help="著者の ID（省くと git config user.email を .review/authors.json で引く）")
     p.add_argument("--body", required=True)
+    p.add_argument("--suggestion", help="引用文の置き換え案（空文字は削除の提案）")
     p.set_defaults(func=cmd_reply)
 
     p = sub.add_parser("resolve", help="スレッドを解決にする")

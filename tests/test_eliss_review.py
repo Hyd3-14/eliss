@@ -614,7 +614,7 @@ class TestMcpServer(ProjectCase):
             self.request(2, "tools/list"),
             self.call(3, "review_list", status="open"),
             self.call(4, "review_context", thread_id=tid, lines=1),
-            self.call(5, "review_reply", thread_id=tid, body="直しました", author="agent"),
+            self.call(5, "review_reply", thread_id=tid, body="直しました", author="agent", suggestion="直した文。"),
             self.call(6, "review_resolve", thread_id=tid),
             self.call(7, "review_add", file="main.typ", quote="まとめの文章。", body="弱い", author="agent",
                       kind="logic", blocking=True),
@@ -632,6 +632,7 @@ class TestMcpServer(ProjectCase):
         self.assertEqual(data[0][0]["id"], tid)
         self.assertEqual(data[1]["excerpt"]["start_line"], 4)
         self.assertEqual(data[2]["comments"][-1]["body"], "直しました")
+        self.assertEqual(data[2]["comments"][-1]["suggestion"], "直した文。")
         self.assertEqual(data[3]["status"], "resolved")
         self.assertEqual([t["id"] for t in data[5]], [data[4]["id"]])
         self.assertEqual(len(eliss.load_threads(self.project)), 2)
@@ -654,6 +655,35 @@ class TestMcpServer(ProjectCase):
         self.assertTrue(responses[3]["result"]["isError"])
         self.assertEqual([r["error"]["code"] for r in responses[4:7]], [-32602, -32601, -32700])
         self.assertEqual(responses[7]["result"], {})
+
+
+class TestSuggestion(ProjectCase):
+    def cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            eliss.main(["--project", str(self.project), *argv])
+        return out.getvalue()
+
+    def test_reply_stores_suggestion_and_legacy_comment_stays(self):
+        tid = self.add_thread()["id"]
+        data = json.loads(self.cli(
+            "--json", "reply", "--thread", tid, "--author", "a", "--body", "案", "--suggestion", "直した文。",
+        ))
+        self.assertNotIn("suggestion", data["comments"][0])
+        self.assertEqual(data["comments"][1]["suggestion"], "直した文。")
+        self.assertEqual(data, eliss.find_thread(self.project, tid))
+        self.assertEqual(validate_against_schema(data), [])
+        items = SCHEMA["properties"]["comments"]["items"]
+        self.assertEqual(items["properties"]["suggestion"]["type"], "string")
+        self.assertNotIn("suggestion", items["required"])
+        self.assertIn("修正案: 直した文。", self.cli("context", tid))
+        self.assertIn("修正案:\n\n直した文。", self.cli("export"))
+
+    def test_empty_suggestion_means_delete(self):
+        tid = self.add_thread()["id"]
+        self.cli("reply", "--thread", tid, "--author", "a", "--body", "削除", "--suggestion", "")
+        self.assertEqual(eliss.find_thread(self.project, tid)["comments"][1]["suggestion"], "")
+        self.assertIn("修正案: 削除", self.cli("export"))
 
 
 class ExportTest(unittest.TestCase):

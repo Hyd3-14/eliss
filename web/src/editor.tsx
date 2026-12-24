@@ -244,6 +244,8 @@ export function Editor(props: {
           insert: value.slice(from, value.length - tail),
         },
       });
+      // 先に当たったハイライトは新しい本文の位置なので、差し替え後にもう一度当て直す
+      applyReviewRanges(props.reviewRanges);
     },
   );
 

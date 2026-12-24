@@ -58,6 +58,8 @@ export interface ReviewComment {
   author: string;
   created_at: string;
   body: string;
+  /** 任意。引用文（anchor.exact）の置換後の文字列。空文字は削除の提案 */
+  suggestion?: string;
   [key: string]: unknown;
 }
 
@@ -271,6 +273,7 @@ export function parseThread(content: string): ReviewThread | null {
     if (typeof comment.author !== "string" || comment.author === "") return null;
     if (typeof comment.created_at !== "string") return null;
     if (typeof comment.body !== "string" || comment.body === "") return null;
+    if (comment.suggestion !== undefined && typeof comment.suggestion !== "string") return null;
   }
   return parsed as unknown as ReviewThread;
 }
@@ -392,6 +395,37 @@ export function setThreadStatus(
   now: string = nowIso(),
 ): ReviewThread {
   return { ...thread, status, updated_at: now };
+}
+
+/** 修正案で置き換える範囲。引用文そのものを指せないときは null（誤書き換えを防ぐ） */
+export function suggestionRange(
+  resolved: ResolvedThread,
+  text: string,
+): { start: number; end: number } | null {
+  if (resolved.status === "orphaned") return null;
+  const { exact, prefix, suffix, label } = resolved.thread.anchor;
+  // label アンカーの range はラベルの位置なので、引用文は引用文だけで探し直す
+  const range = label ? locateAnchor(text, { exact, prefix, suffix }) : resolved.range;
+  return range && text.slice(range.start, range.end) === exact ? range : null;
+}
+
+/** 修正案を採用した本文と、解決にしたスレッドを返す。採用できなければ null */
+export function acceptSuggestion(
+  resolved: ResolvedThread,
+  text: string,
+  suggestion: string,
+  now: string = nowIso(),
+): { text: string; thread: ReviewThread } | null {
+  const range = suggestionRange(resolved, text);
+  if (!range || resolved.status === "resolved") return null;
+  const next = text.slice(0, range.start) + suggestion + text.slice(range.end);
+  return {
+    text: next,
+    thread: {
+      ...setThreadStatus(resolved.thread, "resolved", now),
+      position: makePosition(next, range.start, range.start + suggestion.length),
+    },
+  };
 }
 
 /** 選択範囲 [start, end) から新規スレッドを作る。仕様の形式どおりの JSON 実体を返す */
