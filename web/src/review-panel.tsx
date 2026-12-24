@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
+import { Icon } from "./icons";
 import type { ResolvedThread, ReviewStatus } from "./review";
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
@@ -129,6 +130,7 @@ export function ReviewPanel(props: {
           onInput={(event) => setDraft(event.currentTarget.value)}
         />
         <button type="submit" class="button">
+          <Icon name="message-square-plus" />
           コメントを付ける
         </button>
         <Show when={error()}>

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { Icon } from "./icons";
 import { buildTree, MAIN_FILE, normalizePath, validateNewPath, type TreeNode } from "./files";
 
 /**
@@ -90,7 +91,7 @@ export function FileTree(props: {
               aria-label={`${node.path} を削除`}
               onClick={() => props.onDelete(node.path)}
             >
-              ×
+              <Icon name="x" />
             </button>
           </Show>
         </li>
@@ -107,7 +108,9 @@ export function FileTree(props: {
             aria-label={isOpen() ? `${node.path} を閉じる` : `${node.path} を開く`}
             onClick={() => toggleFolder(node.path)}
           >
-            {isOpen() ? "▾" : "▸"}
+            <Show when={isOpen()} fallback={<Icon name="chevron-right" />}>
+              <Icon name="chevron-down" />
+            </Show>
           </button>
           <button
             type="button"
@@ -154,7 +157,10 @@ export function FileTree(props: {
           placeholder="chapter.typ"
           aria-label="新しいファイルのパス"
         />
-        <button type="submit">追加</button>
+        <button type="submit">
+          <Icon name="file-plus" />
+          追加
+        </button>
       </form>
       <Show when={error()}>
         <p class="file-error" role="alert">

@@ -1,5 +1,5 @@
 import { render } from "@solidjs/web";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FileTree } from "../src/file-tree";
 import type { ResolvedThread, ReviewStatus } from "../src/review";
 import { ReviewPanel } from "../src/review-panel";
@@ -20,7 +20,12 @@ function resolvedThread(id: string, status: ReviewStatus): ResolvedThread {
       created_at: "2026-12-17T00:00:00.000Z",
       updated_at: "2026-12-17T00:00:00.000Z",
       comments: [
-        { id: "cmt-000000000001", author: "tantan", created_at: "2026-12-17T00:00:00.000Z", body: "本文" },
+        {
+          id: "cmt-000000000001",
+          author: "tantan",
+          created_at: "2026-12-17T00:00:00.000Z",
+          body: "本文",
+        },
       ],
     },
   };
@@ -97,6 +102,36 @@ describe("デザインシステムの部品（#58）", () => {
       expect(active?.textContent).toContain("main.typ");
       expect(host.querySelector(".folder-toggle")).not.toBeNull();
       expect(host.querySelector(".file-add button[type='submit']")?.textContent).toContain("追加");
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
+  it("削除とフォルダ開閉は、文字グリフではなくアイコンで描画される（#93）", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(
+      () => (
+        <FileTree
+          paths={["main.typ", "chapters/intro.typ"]}
+          active="main.typ"
+          onSelect={() => {}}
+          onAdd={() => {}}
+          onDelete={() => {}}
+        />
+      ),
+      host,
+    );
+    try {
+      const toggle = host.querySelector<HTMLButtonElement>(".folder-toggle");
+      expect(toggle?.querySelector('[data-icon="chevron-down"] path')).not.toBeNull();
+      expect(host.querySelector('.file-delete [data-icon="x"]')).not.toBeNull();
+      expect(host.textContent).not.toMatch(/[×▾▸]/);
+      toggle?.click();
+      await vi.waitFor(() => {
+        expect(toggle?.querySelector('[data-icon="chevron-right"]')).not.toBeNull();
+      });
     } finally {
       dispose();
       host.remove();

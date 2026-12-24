@@ -3,9 +3,10 @@ import { render } from "@solidjs/web";
 import "./styles.css";
 import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
+import { Icon, ICON_NAMES } from "./icons";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
-import { THEME_LABEL, type Theme } from "./theme";
+import { THEME_ICON, THEME_LABEL, type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
 
 /**
@@ -61,7 +62,6 @@ const COLOR_TOKENS: Array<{ name: string; role: string }> = [
 ];
 
 const FONT_TOKENS: Array<{ name: string; role: string }> = [
-  { name: "--font-micro", role: "10px / フォルダ開閉の印だけ" },
   { name: "--font-caption", role: "11px / バッジ、メタ情報" },
   { name: "--font-small", role: "12px / ボタン、パネルの見出し、状態表示" },
   { name: "--font-body", role: "12.5px / パネル本文、ファイルツリー" },
@@ -174,6 +174,33 @@ function Catalog() {
             />
             <TokenTable title="モーション（時間・イージング）" rows={MOTION_TOKENS} />
           </div>
+        </div>
+      </section>
+
+      <section class="harness-section" aria-label="アイコン一覧">
+        <h2 class="harness-heading">アイコン（Lucide）</h2>
+        <div class="harness-row">
+          <For each={ICON_NAMES}>
+            {(name) => (
+              <span>
+                <Icon name={name} /> <code>{name}</code>
+              </span>
+            )}
+          </For>
+        </div>
+        <div class="harness-row">
+          <For each={THEMES}>
+            {(t) => (
+              <button type="button" class="button theme-toggle">
+                <Icon name={THEME_ICON[t]} />
+                {THEME_LABEL[t]}
+              </button>
+            )}
+          </For>
+          <button type="button" class="button">
+            <Icon name="download" />
+            PDFを保存
+          </button>
         </div>
       </section>
 

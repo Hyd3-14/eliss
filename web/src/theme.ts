@@ -15,6 +15,9 @@ export const THEME_LABEL: Record<Theme, string> = {
   navy: "紺色",
 };
 
+/** 切り替えボタンに現在のテーマを示すアイコン */
+export const THEME_ICON = { light: "sun", dark: "moon", navy: "moon-star" } as const;
+
 /** 切り替えの巡回順（ライト → ダーク → 紺 → ライト） */
 export function nextTheme(theme: Theme): Theme {
   return theme === "light" ? "dark" : theme === "dark" ? "navy" : "light";

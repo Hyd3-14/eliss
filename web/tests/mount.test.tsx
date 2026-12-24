@@ -75,6 +75,14 @@ describe("App のマウント", () => {
       expect(host.querySelector(".editor-pane")).not.toBeNull();
       expect(host.querySelector(".preview-pane")).not.toBeNull();
       expect(host.querySelector("a.button")?.textContent).toContain("PDFを保存");
+      for (const [selector, icon] of [
+        [".theme-toggle", "sun"],
+        ["a.button", "download"],
+        [".file-add button", "file-plus"],
+        [".review-add button", "message-square-plus"],
+      ]) {
+        expect(host.querySelector(`${selector} [data-icon="${icon}"]`)).not.toBeNull();
+      }
     } finally {
       dispose();
       host.remove();
@@ -134,8 +142,8 @@ describe("App のマウント", () => {
   });
 
   // #50: 未選択のときは OS 設定が初期値になる
-  // #55: テーマは3種類の巡回になったため、ダークの次のラベルは「紺色」
-  it("未選択時は OS 設定（ダーク）が初期値になり、切り替えラベルが「紺色」になる", async () => {
+  // #93: 切り替えボタンは現在のテーマを表示する
+  it("未選択時は OS 設定（ダーク）が初期値になり、切り替えボタンに「ダーク」と表示される", async () => {
     const restore = stubPrefersDark(true);
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -143,8 +151,11 @@ describe("App のマウント", () => {
     try {
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("dark");
-        expect(host.querySelector(".theme-toggle")?.textContent).toContain("紺色");
+        expect(host.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
       });
+      expect(host.querySelector(".theme-toggle")?.getAttribute("aria-label")).toBe(
+        "テーマ: ダーク（紺色に切り替え）",
+      );
       // 未選択のままでは保存しない（OS 設定の追随を妨げない）
       expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
     } finally {
@@ -172,7 +183,7 @@ describe("App のマウント", () => {
       const first = mount();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("light");
-        expect(first.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
+        expect(first.querySelector(".theme-toggle")?.textContent).toContain("ライト");
       });
 
       // 切り替え → ダークになり、localStorage へ保存される
@@ -180,7 +191,7 @@ describe("App のマウント", () => {
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("dark");
         expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
-        expect(first.querySelector(".theme-toggle")?.textContent).toContain("紺色");
+        expect(first.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
       });
       dispose?.();
 
@@ -188,7 +199,7 @@ describe("App のマウント", () => {
       const second = mount();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("dark");
-        expect(second.querySelector(".theme-toggle")?.textContent).toContain("紺色");
+        expect(second.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
       });
 
       // もう1回切り替え → 紺になり、保存される（#55）
@@ -196,7 +207,7 @@ describe("App のマウント", () => {
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("navy");
         expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("navy");
-        expect(second.querySelector(".theme-toggle")?.textContent).toContain("ライト");
+        expect(second.querySelector(".theme-toggle")?.textContent).toContain("紺色");
       });
 
       // ライトへ戻して保存し、OS をダークに差し替えてもライトが優先される
@@ -212,7 +223,7 @@ describe("App のマウント", () => {
       const third = mount();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("light");
-        expect(third.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
+        expect(third.querySelector(".theme-toggle")?.textContent).toContain("ライト");
       });
     } finally {
       dispose?.();

@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./editor";
 import { FileTree } from "./file-tree";
+import { Icon } from "./icons";
 import {
   LEGACY_STORAGE_KEY,
   loadProject,
@@ -31,7 +32,15 @@ import {
 } from "./review";
 import { ReviewPanel } from "./review-panel";
 import sampleSource from "./sample.typ?raw";
-import { applyTheme, loadTheme, nextTheme, saveTheme, THEME_LABEL, type Theme } from "./theme";
+import {
+  applyTheme,
+  loadTheme,
+  nextTheme,
+  saveTheme,
+  THEME_ICON,
+  THEME_LABEL,
+  type Theme,
+} from "./theme";
 import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
@@ -287,9 +296,10 @@ export function App() {
             class="button theme-toggle"
             type="button"
             onClick={toggleTheme}
-            aria-label={`${THEME_LABEL[nextTheme(theme())]}モードに切り替え`}
+            aria-label={`テーマ: ${THEME_LABEL[theme()]}（${THEME_LABEL[nextTheme(theme())]}に切り替え）`}
           >
-            {THEME_LABEL[nextTheme(theme())]}
+            <Icon name={THEME_ICON[theme()]} />
+            {THEME_LABEL[theme()]}
           </button>
           <a
             class="button"
@@ -297,6 +307,7 @@ export function App() {
             download="main.pdf"
             aria-disabled={pdfUrl() === undefined}
           >
+            <Icon name="download" />
             PDFを保存
           </a>
         </div>
