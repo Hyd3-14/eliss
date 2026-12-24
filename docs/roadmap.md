@@ -6,15 +6,15 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 ## 現在地
 
-2026-12-24 時点。
+2026-12-25 時点。
 
 - Stage 0（Web エディタ）は完成し、公開済みである（https://eliss-web.hyd3-14.workers.dev/）。コンパイルはブラウザ内で閉じ、原稿はサーバーへ送らない。
 - Stage 1（ブラウザ内レビュー表示と複数ファイル）の完了判定は、すべて満たした。レビュー形式 v0（[#19](https://github.com/Hyd3-14/eliss/issues/19)）の表示と追加は、ブラウザに接続済みである（[#52](https://github.com/Hyd3-14/eliss/issues/52)）。
 - 直近のリリースは `v0.2.0` である。それ以降の変更は main にマージ済みで、未リリースである。
 - main で使える主な機能は次のとおり。
-  - コンパイル: Typst と LaTeX（retex、[#77](https://github.com/Hyd3-14/eliss/issues/77), [#79](https://github.com/Hyd3-14/eliss/issues/79), [#80](https://github.com/Hyd3-14/eliss/issues/80), [#82](https://github.com/Hyd3-14/eliss/issues/82), [#83](https://github.com/Hyd3-14/eliss/issues/83), [#84](https://github.com/Hyd3-14/eliss/issues/84)）、コンパイル対象の切替とエンジン状態の表示（[#98](https://github.com/Hyd3-14/eliss/issues/98)）
-  - レビュー: 返信・解決・絞り込み（[#59](https://github.com/Hyd3-14/eliss/issues/59)）、その場コメント入力と未対応の巡回（[#60](https://github.com/Hyd3-14/eliss/issues/60)）、保存状態と未対応件数の常設表示（[#67](https://github.com/Hyd3-14/eliss/issues/67)）
-  - 画面: デザイン基盤（[#58](https://github.com/Hyd3-14/eliss/issues/58), [#75](https://github.com/Hyd3-14/eliss/issues/75), [#86](https://github.com/Hyd3-14/eliss/issues/86), [#93](https://github.com/Hyd3-14/eliss/issues/93)）、ペイン配置の切替（[#66](https://github.com/Hyd3-14/eliss/issues/66)）、専用 PDF.js ビューワ（[#94](https://github.com/Hyd3-14/eliss/issues/94)）、モバイル向けの1カラム画面（[#57](https://github.com/Hyd3-14/eliss/issues/57)）
+  - コンパイル: Typst と LaTeX（retex、[#77](https://github.com/Hyd3-14/eliss/issues/77), [#79](https://github.com/Hyd3-14/eliss/issues/79), [#80](https://github.com/Hyd3-14/eliss/issues/80), [#82](https://github.com/Hyd3-14/eliss/issues/82), [#83](https://github.com/Hyd3-14/eliss/issues/83), [#84](https://github.com/Hyd3-14/eliss/issues/84)）、コンパイル対象の切替とエンジン状態の表示（[#98](https://github.com/Hyd3-14/eliss/issues/98)）、ファイル単体のプレビュー（[#37](https://github.com/Hyd3-14/eliss/issues/37)）
+  - レビュー: 返信・解決・絞り込み（[#59](https://github.com/Hyd3-14/eliss/issues/59)）、その場コメント入力と未対応の巡回（[#60](https://github.com/Hyd3-14/eliss/issues/60)）、保存状態と未対応件数の常設表示（[#67](https://github.com/Hyd3-14/eliss/issues/67)）、指摘種別とブロッカー属性（[#105](https://github.com/Hyd3-14/eliss/issues/105)）、修正案の採用（[#103](https://github.com/Hyd3-14/eliss/issues/103)）、孤児コメントの再アンカー支援（[#104](https://github.com/Hyd3-14/eliss/issues/104)）、修正対照表の生成と提出前検査（[#107](https://github.com/Hyd3-14/eliss/issues/107)）、PDF 上の選択からのコメント作成（[#102](https://github.com/Hyd3-14/eliss/issues/102)）
+  - 画面: デザイン基盤（[#58](https://github.com/Hyd3-14/eliss/issues/58), [#75](https://github.com/Hyd3-14/eliss/issues/75), [#86](https://github.com/Hyd3-14/eliss/issues/86), [#93](https://github.com/Hyd3-14/eliss/issues/93)）、ペイン配置の切替（[#66](https://github.com/Hyd3-14/eliss/issues/66)）、専用 PDF.js ビューワ（[#94](https://github.com/Hyd3-14/eliss/issues/94)）、モバイル向けの1カラム画面（[#57](https://github.com/Hyd3-14/eliss/issues/57)）、PDF の段落単位の選択とコピー（[#88](https://github.com/Hyd3-14/eliss/issues/88)）、目的別モード切替（[#109](https://github.com/Hyd3-14/eliss/issues/109)）
   - 編集: ファイルツリー操作（[#97](https://github.com/Hyd3-14/eliss/issues/97)）、画像と `.bib` の素材（[#63](https://github.com/Hyd3-14/eliss/issues/63)）、補完・アウトライン・横断検索置換・VS Code 互換ショートカット（[#62](https://github.com/Hyd3-14/eliss/issues/62)）
   - CLI と連携: `REVIEW.md` の書き出し（[#65](https://github.com/Hyd3-14/eliss/issues/65)）、AI エージェント向けの `context --json` と stdio MCP サーバー（[#106](https://github.com/Hyd3-14/eliss/issues/106)）
   - CI: Web の e2e は、web に影響する変更のときだけ実行する（[#27](https://github.com/Hyd3-14/eliss/issues/27)）
@@ -129,7 +129,7 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 次の一手
 
-open の Issue は次のとおり（2026-12-24 時点）。実施順と依存は各 Issue を参照する。
+open の Issue は次のとおり（2026-12-25 時点）。実施順と依存は各 Issue を参照する。
 
 Git 連携・認証・配布:
 
@@ -142,19 +142,11 @@ Git 連携・認証・配布:
 
 差別化の機能:
 
-- [#102](https://github.com/Hyd3-14/eliss/issues/102): PDF 上の選択からコメントを作成
-- [#103](https://github.com/Hyd3-14/eliss/issues/103): 修正案の採用
-- [#104](https://github.com/Hyd3-14/eliss/issues/104): 孤児コメントの再アンカー支援
-- [#105](https://github.com/Hyd3-14/eliss/issues/105): 指摘種別とブロッカー属性
-- [#107](https://github.com/Hyd3-14/eliss/issues/107): 修正対照表の生成と提出前検査
 - [#108](https://github.com/Hyd3-14/eliss/issues/108): 画面の磨き上げ
-- [#109](https://github.com/Hyd3-14/eliss/issues/109): 目的別モード切替
-- [#88](https://github.com/Hyd3-14/eliss/issues/88): PDF プレビューの段落単位の選択とコピー
 
 そのほか:
 
 - [#13](https://github.com/Hyd3-14/eliss/issues/13): Typst から LaTeX への書き出し
 - [#23](https://github.com/Hyd3-14/eliss/issues/23): e2e フレームワークの試行
-- [#37](https://github.com/Hyd3-14/eliss/issues/37): ファイル単体のプレビュー
 - [#71](https://github.com/Hyd3-14/eliss/issues/71): LaTeX 原稿のコンパイル（子 Issue はマージ済みで、親は open）
 - [#81](https://github.com/Hyd3-14/eliss/issues/81): R2 の無料枠超過の通知と配信停止（手動設定が残る）
