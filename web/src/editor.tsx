@@ -1,3 +1,5 @@
+import type { CompletionContext } from "@codemirror/autocomplete";
+import { foldService } from "@codemirror/language";
 import {
   lintGutter,
   linter,
@@ -8,7 +10,9 @@ import { Compartment, EditorState, StateEffect, StateField, type Text } from "@c
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
+import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
+import type { Files } from "./files";
 import type { ReviewStatus } from "./review";
 import { isDarkTheme, type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
@@ -118,6 +122,8 @@ export function buildReviewDecorations(docLength: number, marks: ReviewMark[]): 
 export function Editor(props: {
   /** 開いているファイル。変わると initialValue の内容で開き直す */
   path?: string;
+  /** 補完の候補を集めるプロジェクト全体 */
+  files?: Files;
   initialValue: string;
   diagnostics: Diagnostic[];
   /** レビューコメントのハイライト範囲。診断とは別のレイヤで重ねる */
@@ -138,6 +144,9 @@ export function Editor(props: {
 
   // テーマは呼び出しのたびに現在の props から組み立てる。
   // ファイル切り替えで状態を作り直しても、切り替え後のテーマを維持するため
+  // 補完は関数の同一性で候補の問い合わせを追うため、同じ関数を返し続ける
+  const complete = (context: CompletionContext) =>
+    completionsFor(props.path ?? "", props.files ?? {})(context);
   const makeExtensions = () => [
     basicSetup,
     // source に null を渡すと lint の表示基盤だけが有効になり、
@@ -148,6 +157,16 @@ export function Editor(props: {
     commentComposer((body, range) => props.onComment?.(body, range)),
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
+    // 行操作・Ctrl+D・折りたたみのキーは basicSetup が持つ。言語ごとに要るものだけを足す
+    EditorState.languageData.of(() => [
+      {
+        commentTokens: { line: props.path?.endsWith(".tex") ? "%" : "//" },
+        autocomplete: complete,
+      },
+    ]),
+    foldService.of((state, lineStart) => foldRange(props.path ?? "", state, lineStart)),
+    // 既定の Ctrl / Cmd に加えて、VS Code と同じ Alt+クリックでもカーソルを足す
+    EditorView.clickAddsSelectionRange.of((e) => e.altKey || e.ctrlKey || e.metaKey),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         props.onChange(update.state.doc.toString());
@@ -197,6 +216,29 @@ export function Editor(props: {
       view.setState(EditorState.create({ doc: props.initialValue, extensions: makeExtensions() }));
       applyDiagnostics(props.diagnostics);
       applyReviewRanges(props.reviewRanges);
+    },
+  );
+
+  // 横断置換のように外で書き換わった内容を反映する。変わった範囲だけを差し替え、undo を残す
+  createEffect(
+    () => props.initialValue,
+    (value) => {
+      if (!view) return;
+      const current = view.state.doc.toString();
+      if (current === value) return;
+      let from = 0;
+      while (from < current.length && current[from] === value[from]) from++;
+      let tail = 0;
+      const max = Math.min(current.length, value.length) - from;
+      while (tail < max && current[current.length - 1 - tail] === value[value.length - 1 - tail])
+        tail++;
+      view.dispatch({
+        changes: {
+          from,
+          to: current.length - tail,
+          insert: value.slice(from, value.length - tail),
+        },
+      });
     },
   );
 

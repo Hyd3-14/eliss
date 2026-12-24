@@ -418,6 +418,187 @@ body {
   background: var(--active-line);
 }
 
+.sidebar-body,
+.sidebar-files,
+.search-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-files {
+  flex: 1;
+}
+
+.sidebar-files[hidden] {
+  display: none;
+}
+
+.sidebar-files > :first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.outline {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow: auto;
+  padding: 4px;
+}
+
+.panel-title {
+  margin: 4px 8px;
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+
+.outline ul,
+.search-results,
+.search-results ul,
+.command-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-item,
+.search-hit,
+.command-item {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-small);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-item:hover,
+.search-hit:hover,
+.command-item:hover {
+  background: var(--surface);
+}
+
+.search-panel {
+  flex: 1;
+  gap: 4px;
+  padding: 4px;
+}
+
+.search-head,
+.search-summary,
+.search-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: var(--font-small);
+}
+
+.search-panel input,
+.command-input {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body);
+}
+
+.search-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.search-summary {
+  flex-wrap: wrap;
+}
+
+.search-summary .button {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.search-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-count,
+.search-line {
+  color: var(--muted);
+}
+
+.search-line {
+  margin-right: 6px;
+}
+
+.search-hit mark {
+  background: var(--selection-bg);
+  color: inherit;
+}
+
+.command-palette {
+  width: min(480px, calc(100vw - 32px));
+  max-height: 60dvh;
+  margin-top: 12dvh;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.command-palette[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.command-input {
+  background: var(--bg);
+}
+
+.command-list {
+  min-height: 0;
+  overflow: auto;
+}
+
+.command-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.command-item:hover {
+  background: var(--active-line);
+}
+
+.command-item[aria-current="true"] {
+  background: var(--selected-bg);
+}
+
+.command-item kbd {
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-caption);
+}
+
 /* 境界は面色差で分かれるため、普段は見せず、操作中だけアクセント色にする */
 .resize-handle {
   flex: 0 0 4px;
@@ -1283,6 +1464,21 @@ body {
     display: none;
   }
 
+  /* 375px 幅でヘッダーの操作を1段に収める。検索はコマンドパレットから開ける。
+     保存の失敗だけは文言を残し、他の状態は読み上げ用に残して隠す */
+  .search-open {
+    display: none;
+  }
+
+  .save-saved .save-label,
+  .save-saving .save-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .theme-toggle .icon {
     margin-right: 0;
   }
@@ -1306,6 +1502,11 @@ body {
   .button,
   .icon-button,
   .entry-select,
+  .outline-item,
+  .search-hit,
+  .command-item,
+  .search-panel input,
+  .command-input,
   .file-tree .file-name,
   .file-tree .folder-name,
   .file-tree .folder-toggle,

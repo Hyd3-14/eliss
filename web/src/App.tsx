@@ -8,6 +8,8 @@ import {
   onSettled,
   Show,
 } from "solid-js";
+import { locateText, outlineOf, replaceInFiles, searchFiles, type Hit } from "./assist";
+import { CommandPalette, Outline, SearchPanel, type Command } from "./assist-panels";
 import { DiagnosticsPanel, Editor, getSelectionRange, useEditorJump } from "./editor";
 import { FileTree } from "./file-tree";
 import { ImagePreview } from "./image-preview";
@@ -443,6 +445,87 @@ export function App() {
     editorJump.jump(d);
   };
 
+  // 開いているファイルを切り替えて、その範囲を選ぶ
+  const goTo = (path: string, from: number, to: number) => {
+    if (path !== active()) {
+      setActive(path);
+      flush();
+    }
+    revealEditor();
+    editorJump.jumpToRange(from, to);
+  };
+
+  const outline = createMemo(() => outlineOf(active(), editorText()));
+
+  const [searching, setSearching] = createSignal(false);
+  const [query, setQuery] = createSignal("");
+  const results = createMemo(() => (searching() ? searchFiles(files(), query()) : []));
+  let treeSidebar: HTMLDivElement | undefined = undefined;
+  const showTreeSidebar = (search: boolean) => {
+    setSearching(search);
+    setTab("files");
+    updateLayout({ treeOpen: true });
+    flush();
+    treeSidebar?.querySelector<HTMLElement>(search ? ".search-query" : ".outline-item")?.focus();
+  };
+  const replaceAll = (replacement: string, targetPaths: string[]) => {
+    // 開いていないファイルの置換は元に戻せないため、先に確かめる
+    const message = `${targetPaths.length}ファイルの「${query()}」を「${replacement}」に置換しますか？`;
+    if (!confirm(message)) return;
+    const updates = replaceInFiles(files(), query(), replacement, targetPaths);
+    setFiles((prev) => ({ ...prev, ...updates }));
+  };
+
+  // SyncTeX 相当の対応表は無いため、文字列の一致で探す。開いているファイル、対象の順に優先する
+  const jumpToSource = (text: string) => {
+    const candidates = [active(), entry(), ...paths()].filter(
+      (path, i, all) => engineOf(path) === engine() && all.indexOf(path) === i,
+    );
+    const found = locateText(files(), candidates, text);
+    if (found) goTo(found.path, found.from, found.to);
+  };
+
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  let focusBeforePalette: HTMLElement | null = null;
+  const openPalette = () => {
+    if (paletteOpen()) return;
+    focusBeforePalette = document.activeElement as HTMLElement | null;
+    setPaletteOpen(true);
+  };
+  const closePalette = () => {
+    if (!paletteOpen()) return;
+    setPaletteOpen(false);
+    flush();
+    focusBeforePalette?.focus();
+  };
+  let downloadLink: HTMLAnchorElement | undefined = undefined;
+  const commands = (): Command[] => [
+    { label: "全ファイルを検索・置換", keys: "Ctrl+Shift+F", run: () => showTreeSidebar(true) },
+    { label: "アウトラインを表示", run: () => showTreeSidebar(false) },
+    ...targets().map((path) => ({
+      label: `コンパイル対象: ${path}`,
+      run: () => selectEntry(path),
+    })),
+    { label: `テーマを${THEME_LABEL[nextTheme(theme())]}に切り替え`, run: toggleTheme },
+    { label: "表示: エディタのみ", run: () => updateLayout({ mode: "editor" }) },
+    { label: "表示: 分割", run: () => updateLayout({ mode: "split" }) },
+    { label: "表示: PDFのみ", run: () => updateLayout({ mode: "preview" }) },
+    { label: "コメント欄を表示", run: showReview },
+    { label: "PDFを保存", run: () => downloadLink?.click() },
+  ];
+  const onShortcut = (event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "p") openPalette();
+    else if (key === "f") showTreeSidebar(true);
+    else return;
+    event.preventDefault();
+  };
+  onSettled(() => {
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  });
+
   let currentUrl: string | undefined;
   createEffect(
     () => outcome(),
@@ -496,6 +579,24 @@ export function App() {
         </div>
         <div class="header-actions">
           <SaveStatus state={saveState()} />
+          <button
+            type="button"
+            class="icon-button search-open"
+            aria-label="全ファイルを検索"
+            title="全ファイルを検索 (Ctrl+Shift+F)"
+            onClick={() => showTreeSidebar(true)}
+          >
+            <Icon name="search" />
+          </button>
+          <button
+            type="button"
+            class="icon-button palette-open"
+            aria-label="コマンドパレット"
+            title="コマンドパレット (Ctrl+Shift+P)"
+            onClick={openPalette}
+          >
+            <Icon name="command" />
+          </button>
           <OpenCommentsButton count={openCount()} onClick={showReview} />
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
@@ -509,6 +610,7 @@ export function App() {
           </button>
           <a
             class="button"
+            ref={downloadLink}
             href={pdf()?.url}
             download={pdfName()}
             aria-disabled={pdf() === undefined}
@@ -527,7 +629,10 @@ export function App() {
           "--preview-grow": 100 - layout().editorPercent,
         }}
       >
-        <div class={`sidebar sidebar-tree${layout().treeOpen ? "" : " collapsed"}`}>
+        <div
+          class={`sidebar sidebar-tree${layout().treeOpen ? "" : " collapsed"}`}
+          ref={treeSidebar}
+        >
           <div class="sidebar-head">
             <SidebarToggle
               name="ファイル一覧"
@@ -545,16 +650,34 @@ export function App() {
               <Icon name="arrow-left-right" />
             </button>
           </div>
-          <FileTree
-            paths={paths()}
-            active={active()}
-            entry={entry()}
-            onSetEntry={selectEntry}
-            onSelect={openFile}
-            onAdd={addFile}
-            onRename={renamePath}
-            onDelete={deleteFile}
-          />
+          <div class="sidebar-body">
+            <Show when={searching()}>
+              <SearchPanel
+                query={query()}
+                results={results()}
+                onQuery={setQuery}
+                onSelect={(path: string, hit: Hit) => goTo(path, hit.from, hit.to)}
+                onReplace={replaceAll}
+                onClose={() => setSearching(false)}
+              />
+            </Show>
+            <div class="sidebar-files" hidden={searching()}>
+              <FileTree
+                paths={paths()}
+                active={active()}
+                entry={entry()}
+                onSetEntry={selectEntry}
+                onSelect={openFile}
+                onAdd={addFile}
+                onRename={renamePath}
+                onDelete={deleteFile}
+              />
+              <Outline
+                headings={outline()}
+                onSelect={(heading) => goTo(active(), heading.from, heading.from)}
+              />
+            </div>
+          </div>
         </div>
         <Show when={layout().treeOpen}>
           <ResizeHandle
@@ -572,6 +695,7 @@ export function App() {
           </Show>
           <Editor
             path={active()}
+            files={files()}
             initialValue={editorText()}
             diagnostics={activeDiagnostics()}
             reviewRanges={reviewRanges()}
@@ -600,7 +724,7 @@ export function App() {
               </div>
             }
           >
-            {(current) => <PdfViewer data={current().bytes} />}
+            {(current) => <PdfViewer data={current().bytes} onSource={jumpToSource} />}
           </Show>
         </div>
         <Show when={layout().reviewOpen}>
@@ -638,6 +762,16 @@ export function App() {
       </main>
       <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
       <TabBar tab={tab()} onChange={setTab} />
+      <Show when={paletteOpen()}>
+        <CommandPalette
+          commands={commands()}
+          onRun={(command) => {
+            closePalette();
+            command.run();
+          }}
+          onClose={closePalette}
+        />
+      </Show>
     </div>
   );
 }

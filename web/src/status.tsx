@@ -29,7 +29,7 @@ export function SaveStatus(props: { state: SaveState }) {
       role={props.state === "failed" ? "alert" : undefined}
     >
       <Icon name={SAVE[props.state].icon} />
-      {SAVE[props.state].label}
+      <span class="save-label">{SAVE[props.state].label}</span>
     </div>
   );
 }
