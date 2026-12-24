@@ -26,6 +26,8 @@ import type { Diagnostic } from "./typst";
  */
 const editorThemeSpec: Parameters<typeof EditorView.theme>[0] = {
   "&": { backgroundColor: "var(--surface)", color: "var(--text)" },
+  // フォーカスはカーソルと現在行の面で示す
+  "&.cm-focused": { outline: "none" },
   ".cm-content": { caretColor: "var(--text)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
   ".cm-selectionBackground": { backgroundColor: "var(--selection-bg)" },
@@ -33,9 +35,9 @@ const editorThemeSpec: Parameters<typeof EditorView.theme>[0] = {
   ".cm-activeLine": { backgroundColor: "var(--active-line)" },
   ".cm-activeLineGutter": { backgroundColor: "var(--active-line)", color: "var(--text)" },
   ".cm-gutters": {
-    backgroundColor: "var(--bg)",
+    backgroundColor: "var(--surface)",
     color: "var(--muted)",
-    borderColor: "var(--border)",
+    border: "none",
   },
   ".cm-tooltip": {
     backgroundColor: "var(--surface)",
@@ -327,9 +329,9 @@ export function DiagnosticsPanel(props: {
   onSelect: (diagnostic: Diagnostic) => void;
 }) {
   return (
-    <section class="diagnostics" aria-label="コンパイル診断">
-      <h2>診断（{props.diagnostics.length}件）</h2>
-      <Show when={props.diagnostics.length > 0} fallback={<p>エラーと警告はありません。</p>}>
+    <Show when={props.diagnostics.length > 0}>
+      <section class="diagnostics" aria-label="コンパイル診断">
+        <h2>診断（{props.diagnostics.length}件）</h2>
         <ul>
           <For each={props.diagnostics}>
             {(d) => (
@@ -346,7 +348,7 @@ export function DiagnosticsPanel(props: {
             )}
           </For>
         </ul>
-      </Show>
-    </section>
+      </section>
+    </Show>
   );
 }

@@ -21,7 +21,7 @@ Web エディタ（`web/`）の見た目の基準になる記録。トークン�
 | `--error-bg` | 診断エラーの面 | #fdf0e9 | #3d2517 | #2a1e2e |
 | `--selected-bg` | 選択中の一覧項目の面 | #f6cf9f | #6b4423 | #2e56a3 |
 | `--on-accent` | アクセント地の上の文字 | #fff | #221203 | #221203 |
-| `--preview-bg` | プレビューの地 | #e9e9e0 | #22221c | #0e1930 |
+| `--preview-bg` | プレビューの地（最も沈んだ面） | #e9e9e0 | #11110d | #060c18 |
 | `--selection-bg` | エディタの選択範囲 | #f0b27a | #96622a | #2e56a3 |
 | `--active-line` | 引用ブロックなどの薄い面 | #f3efe4 | #2b2b22 | #18294c |
 | `--review-bg` | 未対応コメントのハイライト | rgba(194, 65, 12, 0.3) | rgba(251, 146, 60, 0.32) | rgba(245, 168, 61, 0.3) |
@@ -52,8 +52,12 @@ Web エディタ（`web/`）の見た目の基準になる記録。トークン�
 
 padding と gap はトークン化していない。置き方は次の規約で揃える。
 
-- 基本の段は 4px、8px、16px。詰める場合は 2px、6px、余裕を持たせる場合は 12px、14px を使う。これ以外の値を新しく足さない。
+- 基本の段は 4px、8px、16px。詰める場合は 2px、6px、余裕を持たせる場合は 12px、14px、PDF のページ間は 24px を使う。これ以外の値を新しく足さない。
 - 同種の部品では同じ組み合わせを使う（ボタンは `6px 14px`、パネル内の項目は `4px 8px`、パネル自体は `8px 16px` を基準にする）。
+
+### 原稿の組み方
+
+エディタ本文は行間 1.8、上下の余白 16px とし、全角48字で折り返す。ペインが広いときは行番号ごと中央に置く。余白は `.cm-line` に付け、現在行の面とクリックをペインの右端まで効かせる。行番号の面は本文と同じ `--surface` で、罫は引かない。フォーカスはカーソルと現在行の面で示し、枠は付けない。
 
 ### モーション
 
@@ -69,11 +73,11 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 ## 境界設計（面コントラスト優先）
 
-ペイン・パネル・診断面の境界は罫で引かず、面の色差で分ける。色トークンの値は変えず、既存の `--bg` / `--surface` / `--preview-bg` / `--active-line` / `--selected-bg` の組み合わせだけで分離する（Issue #86 で適用）。
+ペイン・パネル・診断面の境界は罫で引かず、面の色差で分ける。既存の `--bg` / `--surface` / `--preview-bg` / `--active-line` / `--selected-bg` の組み合わせだけで分離する（Issue #86 で適用。#108 で面の割り当てを見直し、ダークと紺の `--preview-bg` を `--bg` より暗くした）。
 
 - 外した罫: アプリヘッダーの下罫、ファイルツリーの右罫とファイル追加欄の上罫、エディタペインの右罫、レビューパネルの上・右罫、コメント追加フォームの上罫、診断パネルの上罫、狭い画面の帯の下罫。
-- 面の割り当て: ヘッダーとエディタ・診断は `--surface`、ファイルツリーとレビューパネルは `--bg`、プレビューは `--preview-bg`、その上の操作バーは `--surface`。レビューパネルだけはエディタ（`--surface`）と接するため `--bg` に寄せ、罫なしで面が切り替わるようにした。副ボタンはヘッダー（`--surface`）とずらすため面を `--bg` にする。
-- 残す境界: 状態を示す意味のある線（一覧項目の左罫、孤児の破線、引用ブロックの左罫、診断項目の左罫）、入力欄の識別に要る枠、ボタンの枠、孤児バッジの枠、フォーカスの輪。
+- 面の割り当て: エディタだけを `--surface` にし、ヘッダー・ファイルツリー・レビューパネル・診断・下部タブは `--bg`、プレビューは操作バーも含めて `--preview-bg` にする。副ボタンは面を持たない。
+- 残す境界: 状態を示す意味のある線（一覧項目の左罫、孤児の破線、引用ブロックの左罫、診断項目の左罫）、入力欄の識別に要る枠、面の上に置く `.review-status` と `.file-add button` の枠、孤児バッジの枠、フォーカスの輪。
 
 新しいペインやパネルを足すときは、罫を足す前に隣接する面と色が切り替わるかを確認し、切り替わらない場合だけ最小限の境界を足す。
 
@@ -89,16 +93,16 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 | 部品 | クラス | 決まり |
 |---|---|---|
-| 主ボタン | `.button` | アクセント塗り＋`--on-accent` の文字。リンクでもボタンでも同じ見た目にする。無効化は `aria-disabled="true"` |
-| 副ボタン | `.button.theme-toggle` | 面色＋既定の罫＋本文色。主ボタンと並ぶ場合に使う |
+| 主ボタン | `.button` | アクセント塗り＋`--on-accent` の文字。ヘッダーの「PDFを保存」と、入力が空の間の「コメントを付ける」「返信」は塗らずに文字だけにし（返信は `--selected-bg` の上なので `--text`）、ホバーで塗る。リンクでもボタンでも同じ見た目にする。無効化は `aria-disabled="true"` |
+| 副ボタン | `.button.theme-toggle` | 面と枠を持たず `--muted` の文字だけ。ホバーで `--accent` の枠と文字 |
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
 | 分類タグ | `.review-tag`、`.review-tag-blocking` | 指摘種別は面 `--active-line`＋`--text`、ブロッカーは面 `--error-bg`＋`--accent` の太字。状態バッジの塗りとは区別する |
 | 分類の指定と絞り込み | `.review-select`、`.review-check`、`.review-filters`、`.review-tags` | 選択欄は面 `--surface`＋`--border` の枠。種別は既定が未指定。「ブロッカーのみ」は `.button.review-filter` |
 | 修正案 | `.review-suggestion`、`.button.review-accept` | 前は面 `--error-bg`＋打ち消し線＋「−」、後は面 `--selected-bg`＋「+」で、色以外でも区別する。「採用」は主ボタンで、解決済みでは出さず、引用文を指せないときは `disabled` と理由を出す |
-| パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（レビューは `--bg`、診断は `--surface`）。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
+| パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（どちらも `--bg`）。診断は0件なら出さない。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea`、`.review-reply textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
-| 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
-| エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。面 `--active-line`＋太字 |
+| 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。面は持たず `--text` の文字だけで、幅は選択中の名前に合わせる。枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
+| エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。`--muted` の `--font-caption`。面は付けない |
 | コンパイル状態 | `.status` の `.status-waiting`・`-running`・`-success`・`-error` | アイコン＋短い文言。実行中はアイコンを回転（`no-preference` のみ）、エラーは面 `--error-bg`＋`--accent` |
 | 保存状態 | `.save-state` の `.save-saved`・`-saving`・`-failed` | ヘッダーに常設。アイコン＋短い文言で `--muted`、失敗は面 `--error-bg`＋`--accent`（`role="alert"`） |
 | 未対応コメント数 | `.button.open-comments` | ヘッダーに常設する副ボタン。プロジェクト全体の未対応の件数。押すとレビューパネルを開いてフォーカスを移す |
@@ -106,22 +110,23 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 素材の取り込み | `.file-add .file-import` | `image-plus` アイコンだけのボタン。操作名は `aria-label` と `title` |
 | 画像プレビュー | `.image-preview` | 画像を開いている間、エディタの代わりに `--surface` の面へ画像と「ファイル名・サイズ」を出す |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
-| 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
+| 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--surface`＋`--accent` の下線） |
 | 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1500px 以下はアイコンだけ |
-| レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
+| レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンは選択中の面に載るため面 `--bg`＋`--border` の枠、「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
 | 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
 | PDFの選択へのコメント入力 | `.pdf-comment`、`.comment-note` | PDF の選択の上（入らなければ下）に、原稿と同じ入口と入力を出す。面 `--surface`＋`--border`。原稿と一致しないときだけ、断りと対象の段落を入力欄の上に示す。対応する原稿が無ければ「エディタで選ぶ」を出す |
 | 未対応の巡回 | `.review-nav` の `.icon-button` | レビューパネル見出しの「前の未対応へ／次の未対応へ」。原稿の出現順に一周し、未対応が無ければ `disabled` |
 | アウトライン | `.outline`、`.outline-item` | ファイル一覧の下に置く。見出しの深さは字下げで示し、枠は付けない。見出しが無ければ出さない |
 | 全ファイル検索 | `.search-panel`（`.search-file`、`.search-hit`） | ファイル一覧と入れ替えて出す。ヒットは行番号と抜粋で、一致は `--selection-bg` |
 | コマンドパレット | `.command-palette`（`.command-input`、`.command-item`） | ネイティブの `dialog`。面 `--surface`＋`--border`、選択中の項目は `--selected-bg` |
-| サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。畳むと開くボタンだけの帯が残る |
+| サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。左右入れ替えはサイドバーのホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
 | 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
-| PDFの操作バー | `.pdf-toolbar`（`.pdf-toolbar-group`、`.pdf-page-count`、`.pdf-zoom`） | 左にページ移動と `2 / 5`、右に縮小・倍率・拡大・幅に合わせる・ページ全体。ボタンは `.icon-button` で、ホバーの面だけ `--bg` にする。選択中の合わせ方は `aria-pressed="true"`（面 `--selected-bg`）、動かせない方向は `disabled`。狭いペインでは2段に折り返す |
-| PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、間隔と余白 16px で縦に並べる。影と罫は付けない。文字の選択は、選んだ行をまとめた1つの輪郭を `--accent`（不透明度 0.3）で塗る |
+| PDFの操作バー | `.pdf-toolbar`（`.pdf-toolbar-group`、`.pdf-page-count`、`.pdf-zoom`） | 左にページ移動と `2 / 5`、右に縮小・倍率・拡大・幅に合わせる・ページ全体。面はプレビューの地と同じ。ボタンは `.icon-button`。選択中の合わせ方は `aria-pressed="true"`（面 `--surface`＋`--accent` の下線）、動かせない方向は `disabled`。狭いペインでは2段に折り返す |
+| PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、余白 16px、間隔 24px で縦に並べる。影と罫は付けない。文字の選択は、選んだ行をまとめた1つの輪郭を `--accent`（不透明度 0.3）で塗る |
 | PDFのコメント箇所 | `.pdf-highlight` | 選択中のコメントの箇所を、行ごとに `--review-bg` と `--accent` の下線で示す。紙の色は3テーマとも白で、乗算で重ねて文字の濃さを保つ。出現とスクロールに動きは付けない |
 | ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
+| 折りたたみの印 | `.cm-foldGutter` | 行番号の列のホバー中だけ見せる。閉じた行の印と、ホバーできない端末では常に見せる |
 | ペインの境界 | `.resize-handle` | 幅4px の `role="separator"`。普段は `--bg` で目立たせず、ホバー・フォーカス・ドラッグ中だけ `--accent`。カーソルは `col-resize`。ドラッグと左右キー／Home／End で大きさを変える |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
 | 状態の静的再現 | `.state-hover`、`.state-active`、`.state-focus`、`.state-disabled` | 通常／ホバー／押下／フォーカス／無効を静止画でも再現するクラス。実セレクタ（`:hover`、`:active`、`:focus-visible`、`aria-disabled`）と同じ見た目を共有する |

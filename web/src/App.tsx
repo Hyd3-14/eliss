@@ -858,11 +858,7 @@ export function App() {
         <div class="preview-pane" ref={previewPane}>
           <Show
             when={pdf()}
-            fallback={
-              <div class="preview-empty">
-                {compiling() ? compileStage() : "コンパイル結果がここに表示されます"}
-              </div>
-            }
+            fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
           >
             {(current) => (
               <PdfViewer

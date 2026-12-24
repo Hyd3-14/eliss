@@ -34,6 +34,36 @@ test("表示モードと左右入れ替えが画面の並びに反映される",
   expect(tree.x + tree.width).toBe(1280);
 });
 
+test("控えめにした操作はホバーとキーボードフォーカスで現れる", async ({ page }) => {
+  const swap = page.getByRole("button", { name: "サイドバーの左右を入れ替える" });
+  await page.locator(".cm-content").click();
+  await expect(swap).toHaveCSS("opacity", "0");
+  await page.locator(".sidebar-tree").hover();
+  await expect(swap).toHaveCSS("opacity", "1");
+  await page.locator(".pdf-toolbar").hover();
+  await expect(swap).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "ファイル一覧を閉じる" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(swap).toBeFocused();
+  await expect(swap).toHaveCSS("opacity", "1");
+  await expect(swap).toHaveCSS("outline-style", "solid");
+});
+
+test("広いペインでも原稿は読みやすい行長で折り返す", async ({ page }) => {
+  await page.keyboard.press("Control+Shift+Digit1");
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText("あ".repeat(120));
+  const line = page.locator(".cm-line").first();
+  const lines = () =>
+    line.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+  await expect.poll(lines).toBe(3);
+});
+
 test("目的別モードは1クリックとショートカットで切り替わり、再読み込み後も保たれる", async ({
   page,
 }) => {

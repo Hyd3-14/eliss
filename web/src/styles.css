@@ -41,7 +41,7 @@
   --error-bg: #3d2517;
   --selected-bg: #6b4423;
   --on-accent: #221203;
-  --preview-bg: #22221c;
+  --preview-bg: #11110d;
   --selection-bg: #96622a;
   --active-line: #2b2b22;
   --review-bg: rgba(251, 146, 60, 0.32);
@@ -62,7 +62,7 @@
   --error-bg: #2a1e2e;
   --selected-bg: #2e56a3;
   --on-accent: #221203;
-  --preview-bg: #0e1930;
+  --preview-bg: #060c18;
   --selection-bg: #2e56a3;
   --active-line: #18294c;
   --review-bg: rgba(245, 168, 61, 0.3);
@@ -99,7 +99,7 @@ body {
   gap: 16px;
   height: 48px;
   padding: 0 16px;
-  background: var(--surface);
+  background: var(--bg);
 }
 
 .app-title {
@@ -118,25 +118,23 @@ body {
 
 .engine-badge {
   flex: none;
-  padding: 2px 8px;
-  border-radius: var(--radius);
-  background: var(--active-line);
-  color: var(--text);
+  color: var(--muted);
   font-size: var(--font-caption);
-  font-weight: 700;
   white-space: nowrap;
 }
 
 /* 選択肢の一覧は OS の部品に任せる。色はテーマの color-scheme に従う */
 .entry-select {
+  field-sizing: content;
   min-width: 80px;
   max-width: 220px;
   padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--accent);
+  background: transparent;
+  color: var(--text);
   font: inherit;
+  font-size: var(--font-small);
   letter-spacing: inherit;
   transition: border-color var(--duration-fast) var(--ease-out);
 }
@@ -259,16 +257,41 @@ body {
   filter: brightness(0.9);
 }
 
-/* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする。
-   面はヘッダーの --surface とずらして --bg にし、境界は罫ではなく面色差で分ける */
+/* 副ボタンは普段は文字だけにし、枠はホバーで出す */
 .theme-toggle,
 .open-comments,
 .layout-option,
-.review-filter,
+.review-filter {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
 .review-status {
   background: var(--bg);
   border-color: var(--border);
   color: var(--text);
+}
+
+/* 塗りは、いま書き込みを確定する操作だけに使う */
+.header-actions .button[download],
+.review-add:has(textarea:placeholder-shown) .button,
+.review-reply:has(textarea:placeholder-shown) .button[type="submit"] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* 選択中の面（--selected-bg）の上では --accent の比が 4.5 に届かない */
+.review-reply:has(textarea:placeholder-shown) .button[type="submit"] {
+  color: var(--text);
+}
+
+.header-actions .button[download]:hover,
+.review-add:has(textarea:placeholder-shown) .button:hover,
+.review-reply:has(textarea:placeholder-shown) .button[type="submit"]:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .theme-toggle:hover,
@@ -353,8 +376,9 @@ body {
 
 .button.layout-option[aria-pressed="true"],
 .button.review-filter[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--selected-bg);
+  background: var(--surface);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
 }
 
 .header-actions .button,
@@ -846,7 +870,19 @@ button.preflight-item:hover {
   color: var(--accent);
 }
 
-/* 行の操作は、その行にマウスかフォーカスがある間だけ見せる。透明でもフォーカスは届く */
+/* 頻度の低い操作は、その場所にマウスかフォーカスがある間だけ見せる。透明でもフォーカスは届く。
+   折りたたみの印は、閉じた行（Unfold line）では常に見せる */
+.sidebar-swap,
+.editor-pane .cm-foldGutter span[title="Fold line"] {
+  opacity: 0;
+}
+
+.sidebar:hover .sidebar-swap,
+.sidebar:focus-within .sidebar-swap,
+.editor-pane .cm-gutters:hover span[title="Fold line"] {
+  opacity: 1;
+}
+
 .file-tree .file-action {
   flex: none;
   padding: 4px 3px;
@@ -872,12 +908,16 @@ button.preflight-item:hover {
 
 /* ホバーできない端末では常に見せる */
 @media (hover: none) {
+  .sidebar-swap,
+  .editor-pane .cm-foldGutter span[title="Fold line"],
   .file-tree .file-action {
     opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .sidebar-swap,
+  .editor-pane .cm-foldGutter span[title="Fold line"],
   .file-tree .file-action {
     transition: opacity var(--duration-fast) var(--ease-out);
   }
@@ -947,10 +987,10 @@ button.preflight-item:hover {
 
 .file-add button {
   padding: 4px 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--accent);
+  background: transparent;
+  color: var(--muted);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
@@ -1452,10 +1492,32 @@ button.preflight-item:hover {
   height: 100%;
 }
 
+/* 本文は全角48字までで折り返し、広いペインでは行番号ごと中央に置く。
+   余白は .cm-line 側に付け、行の面と空白のクリックをペインの端まで効かせる */
 .editor-pane .cm-scroller {
+  --editor-gutter: 48px;
+  --editor-margin: max(8px, (100cqi - var(--editor-gutter) - 48em) / 2);
+  container-type: inline-size;
   font-family: "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
   font-size: var(--font-editor);
-  line-height: 1.6;
+  line-height: 1.8;
+}
+
+.editor-pane .cm-content {
+  padding-block: 16px;
+}
+
+.editor-pane .cm-editor .cm-line {
+  padding-inline: 8px var(--editor-margin);
+}
+
+.editor-pane .cm-gutters {
+  padding-left: calc(var(--editor-margin) - 8px);
+}
+
+/* 既定では印の字幅のぶん広く、狭いペインで本文の幅を削る */
+.editor-pane .cm-foldGutter {
+  width: 16px;
 }
 
 /* CodeMirror 標準テーマのフォーカス時選択範囲はセレクタが長いため、
@@ -1485,14 +1547,9 @@ button.preflight-item:hover {
   justify-content: space-between;
   gap: 4px 8px;
   padding: 4px 8px;
-  background: var(--surface);
   color: var(--muted);
   font-size: var(--font-small);
   font-variant-numeric: tabular-nums;
-}
-
-.pdf-toolbar .icon-button:hover {
-  background: var(--bg);
 }
 
 .pdf-toolbar-group {
@@ -1509,7 +1566,8 @@ button.preflight-item:hover {
 }
 
 .pdf-toolbar .icon-button[aria-pressed="true"] {
-  background: var(--selected-bg);
+  background: var(--surface);
+  box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--text);
 }
 
@@ -1530,7 +1588,7 @@ button.preflight-item:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 24px;
   width: max-content;
   min-width: 100%;
   padding: 16px;
@@ -1657,7 +1715,7 @@ button.preflight-item:hover {
 .diagnostics {
   max-height: 180px;
   overflow-y: auto;
-  background: var(--surface);
+  background: var(--bg);
   padding: 8px 16px;
   font-size: var(--font-body);
 }
@@ -1904,8 +1962,7 @@ button.preflight-item:hover {
   }
 
   .app[data-tab="files"] .diagnostics,
-  .app[data-tab="comments"] .diagnostics,
-  .diagnostics:not(:has(li)) {
+  .app[data-tab="comments"] .diagnostics {
     display: none;
   }
 
@@ -1913,7 +1970,7 @@ button.preflight-item:hover {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     padding-bottom: env(safe-area-inset-bottom);
-    background: var(--surface);
+    background: var(--bg);
   }
 }
 
