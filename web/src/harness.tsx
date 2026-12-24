@@ -4,6 +4,7 @@ import "./styles.css";
 import { DiagnosticsPanel } from "./editor";
 import { FileTree } from "./file-tree";
 import { Icon, ICON_NAMES } from "./icons";
+import { LayoutSwitch, ResizeHandle, SidebarToggle, type ViewMode } from "./layout";
 import type { ResolvedThread, ReviewStatus } from "./review";
 import { ReviewPanel } from "./review-panel";
 import { THEME_ICON, THEME_LABEL, type Theme } from "./theme";
@@ -126,6 +127,8 @@ function Catalog() {
   const initial = initialTheme();
   const [theme, setTheme] = createSignal<Theme>(initial);
   const [playing, setPlaying] = createSignal(false);
+  const [mode, setMode] = createSignal<ViewMode>("split");
+  const [width, setWidth] = createSignal(180);
 
   const applyThemeParam = (next: Theme) => {
     setTheme(next);
@@ -251,6 +254,41 @@ function Catalog() {
         <p class="harness-note">
           入力欄だけは識別のために枠を残します。ペインやパネルの境界は面色の差で分けます。
         </p>
+      </section>
+
+      <section class="harness-section" aria-label="ペイン配置">
+        <h2 class="harness-heading">ペイン配置（表示モード・開閉・入れ替え・境界）</h2>
+        <div class="harness-row">
+          <LayoutSwitch mode={mode()} onChange={setMode} />
+          <SidebarToggle name="ファイル一覧" side="left" open onToggle={() => {}} />
+          <SidebarToggle name="ファイル一覧" side="left" open={false} onToggle={() => {}} />
+          <SidebarToggle name="コメント欄" side="right" open onToggle={() => {}} />
+          <SidebarToggle name="コメント欄" side="right" open={false} onToggle={() => {}} />
+          <button type="button" class="icon-button" aria-label="サイドバーの左右を入れ替える">
+            <Icon name="arrow-left-right" />
+          </button>
+          <button type="button" class="icon-button state-hover" aria-label="ホバーの例">
+            <Icon name="arrow-left-right" />
+          </button>
+        </div>
+        <div class="harness-row harness-handles">
+          <ResizeHandle
+            class=""
+            label="境界（通常）"
+            value={width()}
+            limits={[120, 420]}
+            direction={1}
+            onChange={setWidth}
+          />
+          <ResizeHandle
+            class="state-hover"
+            label="境界（ホバー）"
+            value={width()}
+            limits={[120, 420]}
+            direction={1}
+            onChange={setWidth}
+          />
+        </div>
       </section>
 
       <section class="harness-section" aria-label="状態マトリクス">

@@ -1,0 +1,182 @@
+import { For } from "solid-js";
+import { Icon } from "./icons";
+
+/**
+ * デスクトップのペイン配置（#66）。表示モード・サイドバーの左右と開閉・ペイン幅を
+ * 1つの値にまとめて localStorage へ保存する。
+ */
+
+export type ViewMode = "split" | "editor" | "preview";
+
+export interface Layout {
+  mode: ViewMode;
+  /** true ならファイルツリーが右、レビューが左 */
+  swapped: boolean;
+  treeOpen: boolean;
+  reviewOpen: boolean;
+  /** px */
+  treeWidth: number;
+  /** px */
+  reviewWidth: number;
+  /** エディタとプレビューの合計に対するエディタの割合（%） */
+  editorPercent: number;
+}
+
+export const LAYOUT_STORAGE_KEY = "eliss-web:layout";
+
+export const DEFAULT_LAYOUT: Layout = {
+  mode: "split",
+  swapped: false,
+  treeOpen: true,
+  reviewOpen: true,
+  treeWidth: 180,
+  reviewWidth: 300,
+  editorPercent: 50,
+};
+
+export const LIMITS = {
+  treeWidth: [120, 420],
+  reviewWidth: [220, 560],
+  editorPercent: [20, 80],
+} as const;
+
+const clamp = (value: number, [min, max]: readonly [number, number]) =>
+  Math.min(max, Math.max(min, Math.round(value)));
+
+const MODES: ReadonlyArray<{ mode: ViewMode; label: string }> = [
+  { mode: "editor", label: "エディタのみ" },
+  { mode: "split", label: "分割" },
+  { mode: "preview", label: "PDFのみ" },
+];
+
+/** 保存値は手で壊されうるため、項目ごとに検証して既定値で補う */
+export function loadLayout(storage: Storage): Layout {
+  let saved: Partial<Record<keyof Layout, unknown>> = {};
+  try {
+    saved = JSON.parse(storage.getItem(LAYOUT_STORAGE_KEY) ?? "{}") ?? {};
+  } catch {
+    // 壊れた保存値は既定の配置にする
+  }
+  const bool = (key: "swapped" | "treeOpen" | "reviewOpen") => {
+    const value = saved[key];
+    return typeof value === "boolean" ? value : DEFAULT_LAYOUT[key];
+  };
+  const size = (key: keyof typeof LIMITS) => {
+    const value = saved[key];
+    return Number.isFinite(value) ? clamp(value as number, LIMITS[key]) : DEFAULT_LAYOUT[key];
+  };
+  return {
+    mode: MODES.some((m) => m.mode === saved.mode) ? (saved.mode as ViewMode) : "split",
+    swapped: bool("swapped"),
+    treeOpen: bool("treeOpen"),
+    reviewOpen: bool("reviewOpen"),
+    treeWidth: size("treeWidth"),
+    reviewWidth: size("reviewWidth"),
+    editorPercent: size("editorPercent"),
+  };
+}
+
+export function LayoutSwitch(props: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {
+  return (
+    <div class="layout-switch" role="group" aria-label="表示モード">
+      <For each={MODES}>
+        {(item) => (
+          <button
+            type="button"
+            class="button layout-option"
+            data-mode={item.mode}
+            aria-pressed={props.mode === item.mode ? "true" : "false"}
+            onClick={() => props.onChange(item.mode)}
+          >
+            {item.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** サイドバーの開閉ボタン。閉じたときはこのボタンだけが帯として残る */
+export function SidebarToggle(props: {
+  name: string;
+  side: "left" | "right";
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const label = () => `${props.name}を${props.open ? "閉じる" : "開く"}`;
+  return (
+    <button
+      type="button"
+      class="icon-button sidebar-toggle"
+      aria-expanded={props.open ? "true" : "false"}
+      aria-label={label()}
+      title={label()}
+      onClick={() => props.onToggle()}
+    >
+      <Icon name={`panel-${props.side}-${props.open ? "close" : "open"}`} />
+    </button>
+  );
+}
+
+const KEY_STEP_PX = 16;
+
+/**
+ * ペインの境界。ドラッグと左右キー（Home / End で最小・最大）で大きさを変える。
+ */
+export function ResizeHandle(props: {
+  class: string;
+  label: string;
+  value: number;
+  limits: readonly [number, number];
+  /** 右へ動かしたときに値が増えるなら 1、減るなら -1 */
+  direction: 1 | -1;
+  /** 値1あたりの px。割合のように px 以外で持つ値に使う */
+  pxPerUnit?: () => number;
+  onChange: (value: number) => void;
+}) {
+  let start: { x: number; value: number; unit: number } | undefined;
+  const unit = () => props.pxPerUnit?.() || 1;
+  const change = (value: number) => props.onChange(clamp(value, props.limits));
+  const end = (event: PointerEvent) => {
+    start = undefined;
+    (event.currentTarget as HTMLElement).classList.remove("dragging");
+  };
+  return (
+    <div
+      class={`resize-handle ${props.class}`}
+      role="separator"
+      tabindex={0}
+      aria-orientation="vertical"
+      aria-label={props.label}
+      aria-valuenow={props.value}
+      aria-valuemin={props.limits[0]}
+      aria-valuemax={props.limits[1]}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        start = { x: event.clientX, value: props.value, unit: unit() };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        event.currentTarget.classList.add("dragging");
+      }}
+      onPointerMove={(event) => {
+        if (!start) return;
+        change(start.value + (props.direction * (event.clientX - start.x)) / start.unit);
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onKeyDown={(event) => {
+        const step = Math.max(1, Math.round(KEY_STEP_PX / unit()));
+        const next = {
+          ArrowLeft: props.value - props.direction * step,
+          ArrowRight: props.value + props.direction * step,
+          Home: props.limits[0],
+          End: props.limits[1],
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        change(next);
+      }}
+    />
+  );
+}

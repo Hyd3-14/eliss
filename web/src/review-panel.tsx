@@ -8,9 +8,8 @@ const STATUS_LABEL: Record<ReviewStatus, string> = {
   orphaned: "孤児",
 };
 
-function shortQuote(exact: string): string {
-  const flat = exact.replace(/\s+/g, " ").trim();
-  return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat;
+function flatQuote(exact: string): string {
+  return exact.replace(/\s+/g, " ").trim();
 }
 
 /** ISO 8601 の日時を「12/16 19:05」の形にする。解釈できなければ元の文字列を返す */
@@ -86,7 +85,7 @@ export function ReviewPanel(props: {
                   </span>
                 </button>
                 <blockquote class="review-quote-text">
-                  {shortQuote(resolved.thread.anchor.exact)}
+                  {flatQuote(resolved.thread.anchor.exact)}
                 </blockquote>
                 <Show when={resolved.status === "orphaned"}>
                   <p class="review-orphaned-note">
