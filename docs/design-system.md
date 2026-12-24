@@ -100,6 +100,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 保存状態 | `.save-state` の `.save-saved`・`-saving`・`-failed` | ヘッダーに常設。アイコン＋短い文言で `--muted`、失敗は面 `--error-bg`＋`--accent`（`role="alert"`） |
 | 未対応コメント数 | `.button.open-comments` | ヘッダーに常設する副ボタン。プロジェクト全体の未対応の件数。押すとレビューパネルを開いてフォーカスを移す |
 | 対象の印 | `.file-tree .entry-mark` | コンパイル対象の行に `target` アイコン（`--accent`）を常時表示 |
+| 素材の取り込み | `.file-add .file-import` | `image-plus` アイコンだけのボタン。操作名は `aria-label` と `title` |
+| 画像プレビュー | `.image-preview` | 画像を開いている間、エディタの代わりに `--surface` の面へ画像と「ファイル名・サイズ」を出す |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンと「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
