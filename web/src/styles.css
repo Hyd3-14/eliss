@@ -340,6 +340,17 @@ body {
   gap: 2px;
 }
 
+/* ヘッダーが詰まる幅では目的別モードをアイコンだけにする（操作名は aria-label） */
+@media (max-width: 1500px) {
+  .header-actions .purpose-name {
+    display: none;
+  }
+
+  .header-actions .layout-option[data-purpose] .icon {
+    margin-right: 0;
+  }
+}
+
 .button.layout-option[aria-pressed="true"],
 .button.review-filter[aria-pressed="true"] {
   border-color: var(--accent);
@@ -1671,6 +1682,26 @@ button.preflight-item:hover {
 
   .header-actions .button {
     padding: 6px 8px;
+  }
+}
+
+/* 操作が1行に収まらない幅では、状態表示を潰さずに操作を次の行へ送る */
+@media (min-width: 761px) and (max-width: 1279px) {
+  .app-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 48px;
+    padding-block: 4px;
+    row-gap: 4px;
+  }
+
+  .compile-target {
+    flex: 1 0 auto;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 

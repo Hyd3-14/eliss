@@ -8,6 +8,7 @@ import { Icon, ICON_NAMES } from "./icons";
 import { CompileStatus, EngineBadge, OpenCommentsButton, SaveStatus } from "./status";
 import {
   LayoutSwitch,
+  PurposeSwitch,
   ResizeHandle,
   SidebarToggle,
   TabBar,
@@ -316,6 +317,7 @@ function Catalog() {
       <section class="harness-section" aria-label="ペイン配置">
         <h2 class="harness-heading">ペイン配置（表示モード・開閉・入れ替え・境界）</h2>
         <div class="harness-row">
+          <PurposeSwitch purpose="compare" onChange={() => {}} />
           <LayoutSwitch mode={mode()} onChange={setMode} />
           <SidebarToggle name="ファイル一覧" side="left" open onToggle={() => {}} />
           <SidebarToggle name="ファイル一覧" side="left" open={false} onToggle={() => {}} />

@@ -33,3 +33,26 @@ test("表示モードと左右入れ替えが画面の並びに反映される",
   expect(review.x).toBe(0);
   expect(tree.x + tree.width).toBe(1280);
 });
+
+test("目的別モードは1クリックとショートカットで切り替わり、再読み込み後も保たれる", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "添削", exact: true }).click();
+  await expect(page.locator(".editor-column")).toBeHidden();
+  await expect(page.locator(".pdf-page canvas").first()).toBeVisible();
+  await expect(page.locator(".review-panel")).toBeVisible();
+  await page.locator(".review-item-head").first().click();
+  await expect(page.locator(".editor-column")).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "添削", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".editor-column")).toBeHidden();
+  await page.keyboard.press("Control+Shift+Digit1");
+  await expect(page.locator(".preview-pane")).toBeHidden();
+  await expect(page.locator(".review-panel")).toBeHidden();
+  await page.keyboard.press("Control+Shift+Digit3");
+  await expect(page.locator(".editor-column")).toBeVisible();
+  await expect(page.locator(".preview-pane")).toBeVisible();
+});
