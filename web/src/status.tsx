@@ -13,6 +13,36 @@ const STATE_ICON: Record<CompileState, IconName> = {
   error: "circle-x",
 };
 
+export type SaveState = "saved" | "saving" | "failed";
+
+const SAVE: Record<SaveState, { icon: IconName; label: string }> = {
+  saved: { icon: "circle-check", label: "保存済み" },
+  saving: { icon: "loader-circle", label: "保存中…" },
+  failed: { icon: "circle-x", label: "保存失敗" },
+};
+
+// role="status" はコンパイル状態だけにする。保存のたびの読み上げは多すぎるため、失敗だけ知らせる
+export function SaveStatus(props: { state: SaveState }) {
+  return (
+    <div
+      class={`save-state save-${props.state}`}
+      role={props.state === "failed" ? "alert" : undefined}
+    >
+      <Icon name={SAVE[props.state].icon} />
+      {SAVE[props.state].label}
+    </div>
+  );
+}
+
+export function OpenCommentsButton(props: { count: number; onClick: () => void }) {
+  return (
+    <button type="button" class="button open-comments" onClick={() => props.onClick()}>
+      <Icon name="message-square" />
+      未対応 {props.count}件
+    </button>
+  );
+}
+
 export function EngineBadge(props: { engine: Engine }) {
   return (
     <span class="engine-badge" data-engine={props.engine}>

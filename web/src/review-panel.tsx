@@ -91,7 +91,7 @@ export function ReviewPanel(props: {
   };
 
   return (
-    <section class="review-panel" aria-label="レビューコメント">
+    <section class="review-panel" aria-label="レビューコメント" tabindex={-1}>
       <div class="review-head">
         <h2>コメント（{visible().length}件）</h2>
         <div class="review-nav">

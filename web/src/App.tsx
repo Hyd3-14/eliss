@@ -50,7 +50,14 @@ import {
   type ReviewThread,
 } from "./review";
 import { ReviewPanel } from "./review-panel";
-import { CompileStatus, EngineBadge, type CompileState } from "./status";
+import {
+  CompileStatus,
+  EngineBadge,
+  OpenCommentsButton,
+  SaveStatus,
+  type CompileState,
+  type SaveState,
+} from "./status";
 import texSampleSource from "./sample.tex?raw";
 import sampleSource from "./sample.typ?raw";
 import { compileTex, type TexProgress } from "./tex";
@@ -148,6 +155,7 @@ export function App() {
   const [selectedThreadId, setSelectedThreadId] = createSignal<string>();
   const [compiling, setCompiling] = createSignal(true);
   const [progress, setProgress] = createSignal<TexProgress>();
+  const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [pdfUrl, setPdfUrl] = createSignal<string>();
   // outcome（非同期）を消費する effect が通常の signal へ写し、画面は非同期値を読まない。
   // 画面から直接読むと、初回の描画がコンパイルの完了まで遅れる（#6）
@@ -191,11 +199,14 @@ export function App() {
   createEffect(
     () => ({ files: files(), active: active(), entry: entry() }),
     (project) => {
+      setSaveState("saving");
       const timer = setTimeout(() => {
         try {
           saveProject(localStorage, project);
+          setSaveState("saved");
         } catch {
           // 容量超過などで保存できなくても、プレビューの更新は止めない
+          setSaveState("failed");
         }
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
         if (project.files === requested.files && project.entry === requested.entry) return;
@@ -281,6 +292,14 @@ export function App() {
   const otherThreadCount = createMemo(
     () => resolvedThreads().filter((r) => r.thread.target !== active()).length,
   );
+  const openCount = createMemo(() => resolvedThreads().filter((r) => r.status === "open").length);
+  let reviewSidebar: HTMLDivElement | undefined = undefined;
+  const showReview = () => {
+    updateLayout({ reviewOpen: true });
+    flush();
+    // focus は画面外（狭い画面の縦積み）ならそこまでスクロールもする
+    reviewSidebar?.querySelector<HTMLElement>(".review-panel")?.focus();
+  };
   const reviewRanges = createMemo(() =>
     activeThreads()
       .filter((r) => r.range !== null)
@@ -452,6 +471,8 @@ export function App() {
           />
         </div>
         <div class="header-actions">
+          <SaveStatus state={saveState()} />
+          <OpenCommentsButton count={openCount()} onClick={showReview} />
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
           <button
             class="button theme-toggle"
@@ -565,7 +586,10 @@ export function App() {
             onChange={(reviewWidth) => updateLayout({ reviewWidth })}
           />
         </Show>
-        <div class={`sidebar sidebar-review${layout().reviewOpen ? "" : " collapsed"}`}>
+        <div
+          class={`sidebar sidebar-review${layout().reviewOpen ? "" : " collapsed"}`}
+          ref={reviewSidebar}
+        >
           <div class="sidebar-head">
             <SidebarToggle
               name="コメント欄"

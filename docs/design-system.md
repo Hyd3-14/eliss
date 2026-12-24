@@ -95,6 +95,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
 | エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。面 `--active-line`＋太字 |
 | コンパイル状態 | `.status` の `.status-waiting`・`-running`・`-success`・`-error` | アイコン＋短い文言。実行中はアイコンを回転（`no-preference` のみ）、エラーは面 `--error-bg`＋`--accent` |
+| 保存状態 | `.save-state` の `.save-saved`・`-saving`・`-failed` | ヘッダーに常設。アイコン＋短い文言で `--muted`、失敗は面 `--error-bg`＋`--accent`（`role="alert"`） |
+| 未対応コメント数 | `.button.open-comments` | ヘッダーに常設する副ボタン。プロジェクト全体の未対応の件数。押すとレビューパネルを開いてフォーカスを移す |
 | 対象の印 | `.file-tree .entry-mark` | コンパイル対象の行に `target` アイコン（`--accent`）を常時表示 |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--selected-bg`＋`--accent` の枠） |
@@ -147,6 +149,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `pencil` | ファイル名の変更 |
 | `x` | ファイルの削除 |
 | `chevron-down` / `chevron-right` | フォルダの開閉 |
+| `message-square` | ヘッダーの未対応コメント数 |
 | `message-square-plus` | コメントを付ける |
 | `chevron-up` / `chevron-down` | 未対応コメントの前へ／次へ |
 | `panel-left-close` / `panel-left-open` / `panel-right-close` / `panel-right-open` | サイドバーの開閉（置かれている側に合わせる） |

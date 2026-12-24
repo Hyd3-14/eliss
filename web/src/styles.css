@@ -196,6 +196,23 @@ body {
   }
 }
 
+.save-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--font-small);
+  white-space: nowrap;
+}
+
+.save-failed {
+  background: var(--error-bg);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -245,6 +262,7 @@ body {
 /* テーマ切り替えは主ボタン（PDFを保存）と区別する副ボタンにする。
    面はヘッダーの --surface とずらして --bg にし、境界は罫ではなく面色差で分ける */
 .theme-toggle,
+.open-comments,
 .layout-option,
 .review-filter,
 .review-status {
@@ -255,6 +273,8 @@ body {
 
 .theme-toggle:hover,
 .theme-toggle.state-hover,
+.open-comments:hover,
+.open-comments.state-hover,
 .layout-option:hover,
 .layout-option.state-hover,
 .review-filter:hover,
@@ -268,6 +288,8 @@ body {
 
 .theme-toggle:active,
 .theme-toggle.state-active,
+.open-comments:active,
+.open-comments.state-active,
 .layout-option:active,
 .layout-option.state-active,
 .review-filter:active,
@@ -1066,6 +1088,18 @@ body {
 
 .diagnostics .diag-pos {
   font-weight: 700;
+}
+
+/* 幅 1024px 前後でも、最も長いコンパイル状態と重ならないように詰める */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .app-header {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .header-actions .button {
+    padding: 6px 8px;
+  }
 }
 
 /* 狭い画面ではファイル一覧を上の横帯にし、エディタとプレビューを縦に積む */
