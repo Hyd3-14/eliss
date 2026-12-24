@@ -109,6 +109,12 @@
         padding-right: 0;
         padding-left: 0;
       }
+      /* 本体ではモバイル幅だけに出すため、ここでは幅によらず見せる */
+      .harness-tabs .tab-bar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        max-width: 375px;
+      }
       @media (max-width: 760px) {
         .harness-grid {
           grid-template-columns: 1fr;
