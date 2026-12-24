@@ -21,6 +21,7 @@ CONTEXT_LEN = 32
 CONTEXT_LINES = 20
 SUMMARY_LEN = 80
 STATUSES = ("open", "resolved", "orphaned")
+KINDS = ("typo", "phrasing", "logic", "citation", "question")
 # 版を上げたときに、旧版 N のスレッドを版 N+1 へ書き換える関数を置く（今は v1 だけなので空）
 MIGRATIONS = {}
 # Typst のラベル名（山括弧を除いた部分）。空白と山括弧は使えない
@@ -250,7 +251,10 @@ def emit(args, data, human):
         print(human)
 
 
-def add_thread(project, file, body, quote=None, label=None, author=None, prefix=None, suffix=None):
+def add_thread(project, file, body, quote=None, label=None, author=None, prefix=None, suffix=None,
+               kind=None, blocking=False):
+    if kind and kind not in KINDS:
+        raise SystemExit("kind は {} のどれかにする: {}".format(", ".join(KINDS), kind))
     text = read_target(project, file)
     if label and not LABEL_RE.fullmatch(label):
         raise SystemExit("ラベル名に空白と山括弧は使えない: {}".format(label))
@@ -290,14 +294,22 @@ def add_thread(project, file, body, quote=None, label=None, author=None, prefix=
             }
         ],
     }
+    if kind:
+        thread["kind"] = kind
+    if blocking:
+        thread["blocking"] = True
     save_thread(project, thread)
     return thread
 
 
-def list_threads(project, status=None):
+def list_threads(project, status=None, kind=None, blocking=None):
     threads = load_threads(project)
     if status:
         threads = [t for t in threads if t["status"] == status]
+    if kind:
+        threads = [t for t in threads if t.get("kind") == kind]
+    if blocking is not None:
+        threads = [t for t in threads if (t.get("blocking") is True) == blocking]
     return threads
 
 
@@ -416,6 +428,7 @@ def cmd_add(args):
     thread = add_thread(
         args.project, args.file, args.body, quote=args.quote, label=args.label,
         author=args.author, prefix=args.prefix, suffix=args.suffix,
+        kind=args.kind, blocking=args.blocking,
     )
     path = review_dir(args.project) / (thread["id"] + ".json")
     emit(args, thread, "作成した: {} ({})".format(thread["id"], path))
@@ -429,7 +442,7 @@ def cmd_context(args):
 
 
 def cmd_list(args):
-    threads = list_threads(args.project, args.status)
+    threads = list_threads(args.project, args.status, args.kind, args.blocking)
     human = "\n".join(
         "{} [{}] {} : {}".format(t["id"], t["status"], t["target"], t["anchor"]["exact"])
         for t in threads
@@ -665,10 +678,14 @@ def build_parser():
     p.add_argument("--body", required=True, help="最初のコメント本文")
     p.add_argument("--prefix", help="引用文の直前の文脈（同文が複数ある場合の絞り込み）")
     p.add_argument("--suffix", help="引用文の直後の文脈（同文が複数ある場合の絞り込み）")
+    p.add_argument("--kind", choices=KINDS, help="指摘の種別（任意）")
+    p.add_argument("--blocking", action="store_true", help="ブロッカーにする")
     p.set_defaults(func=cmd_add)
 
     p = sub.add_parser("list", help="スレッドを一覧する")
     p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--kind", choices=KINDS, help="この種別だけ")
+    p.add_argument("--blocking", action="store_true", default=None, help="ブロッカーだけ")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("context", help="1スレッドの対応に要る文脈をまとめて出す")

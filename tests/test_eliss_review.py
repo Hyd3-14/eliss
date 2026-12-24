@@ -77,6 +77,8 @@ class ProjectCase(unittest.TestCase):
         args.project = str(self.project)
         args.file = "main.typ"
         args.quote = quote
+        args.kind = None
+        args.blocking = False
         args.author = author
         args.body = body
         args.prefix = prefix
@@ -142,6 +144,40 @@ class TestReanchor(ProjectCase):
         updated = self.reanchor()
         self.assertEqual(updated["status"], "open")
         self.assertTrue(text[updated["position"]["start"]:].startswith("同じ文。"))
+
+
+class TestKindAndBlocking(ProjectCase):
+    def cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            eliss.main(["--project", str(self.project), "--json", *argv])
+        return json.loads(out.getvalue())
+
+    def add(self, quote, *extra):
+        return self.cli("add", "--file", "main.typ", "--quote", quote, "--author", "a", "--body", "b", *extra)
+
+    def test_filters_new_and_legacy_threads(self):
+        typo = self.add("対象の文章はここにある。", "--kind", "typo")
+        logic = self.add("次の行は別の内容である。", "--kind", "logic", "--blocking")
+        legacy = self.add("まとめの文章。")
+        self.assertNotIn("kind", legacy)
+        self.assertNotIn("blocking", legacy)
+
+        def ids(*argv):
+            return {t["id"] for t in self.cli("list", *argv)}
+
+        self.assertEqual(ids("--status", "open", "--kind", "typo"), {typo["id"]})
+        self.assertEqual(ids("--blocking"), {logic["id"]})
+        self.assertEqual(ids(), {typo["id"], logic["id"], legacy["id"]})
+        self.assertEqual({t["id"] for t in eliss.list_threads(self.project, blocking=False)}, {typo["id"], legacy["id"]})
+
+    def test_schema_lists_the_same_kinds(self):
+        self.assertEqual(SCHEMA["properties"]["kind"]["enum"], list(eliss.KINDS))
+        self.assertEqual(SCHEMA["properties"]["blocking"]["type"], "boolean")
+
+    def test_unknown_kind_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            eliss.add_thread(self.project, "main.typ", "b", quote="まとめの文章。", author="a", kind="nit")
 
 
 class TestStats(ProjectCase):
@@ -580,9 +616,11 @@ class TestMcpServer(ProjectCase):
             self.call(4, "review_context", thread_id=tid, lines=1),
             self.call(5, "review_reply", thread_id=tid, body="直しました", author="agent"),
             self.call(6, "review_resolve", thread_id=tid),
-            self.call(7, "review_add", file="main.typ", quote="まとめの文章。", body="弱い", author="agent"),
+            self.call(7, "review_add", file="main.typ", quote="まとめの文章。", body="弱い", author="agent",
+                      kind="logic", blocking=True),
+            self.call(8, "review_list", kind="logic", blocking=True),
         )
-        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7, 8])
         self.assertEqual(responses[0]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual(
             [t["name"] for t in responses[1]["result"]["tools"]],
@@ -595,6 +633,7 @@ class TestMcpServer(ProjectCase):
         self.assertEqual(data[1]["excerpt"]["start_line"], 4)
         self.assertEqual(data[2]["comments"][-1]["body"], "直しました")
         self.assertEqual(data[3]["status"], "resolved")
+        self.assertEqual([t["id"] for t in data[5]], [data[4]["id"]])
         self.assertEqual(len(eliss.load_threads(self.project)), 2)
 
     def test_errors_do_not_stop_the_server(self):

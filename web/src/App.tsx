@@ -55,6 +55,7 @@ import {
   threadPath,
   withResolvedPosition,
   type ResolvedThread,
+  type ReviewTags,
   type ReviewThread,
 } from "./review";
 import { ReviewPanel } from "./review-panel";
@@ -356,6 +357,7 @@ export function App() {
   const addReviewComment = (
     body: string,
     target?: { from: number; to: number },
+    tags?: ReviewTags,
   ): string | undefined => {
     const view = editorJump.getView();
     if (!view) return "エディタがまだ準備できていません";
@@ -367,13 +369,27 @@ export function App() {
     }
     let thread: ReturnType<typeof createThread>;
     try {
-      thread = createThread({ target: active(), text, start: range.start, end: range.end, body });
+      thread = createThread({
+        target: active(),
+        text,
+        start: range.start,
+        end: range.end,
+        body,
+        tags,
+      });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
     let path = threadPath(thread.id);
     while (Object.hasOwn(files(), path)) {
-      thread = createThread({ target: active(), text, start: range.start, end: range.end, body });
+      thread = createThread({
+        target: active(),
+        text,
+        start: range.start,
+        end: range.end,
+        body,
+        tags,
+      });
       path = threadPath(thread.id);
     }
     const serialized = serializeThread(thread);
@@ -754,7 +770,7 @@ export function App() {
             otherCount={otherThreadCount()}
             selectedId={selectedThreadId()}
             onSelect={selectThread}
-            onAdd={addReviewComment}
+            onAdd={(body, tags) => addReviewComment(body, undefined, tags)}
             onReply={replyToThread}
             onStatusChange={changeThreadStatus}
           />

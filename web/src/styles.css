@@ -1064,6 +1064,7 @@ body {
   all: unset;
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
@@ -1086,6 +1087,57 @@ body {
   background: var(--surface);
   color: var(--accent);
   border: 1px solid var(--accent);
+}
+
+/* 状態バッジ（塗り）と区別し、分類は面色だけで示す */
+.review-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius);
+  background: var(--active-line);
+  color: var(--text);
+  font-size: var(--font-caption);
+}
+
+.review-tag-blocking {
+  background: var(--error-bg);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.review-filters,
+.review-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-filters {
+  margin-bottom: 8px;
+}
+
+.review-select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.review-select:hover {
+  border-color: var(--accent);
+}
+
+.review-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.review-check input {
+  accent-color: var(--accent);
 }
 
 .review-meta {
@@ -1514,6 +1566,8 @@ body {
   .file-add input,
   .file-add button,
   .file-rename input,
+  .review-select,
+  .review-check,
   .review-item-head,
   .diagnostics li button {
     min-height: 44px;
@@ -1535,6 +1589,7 @@ body {
   .file-rename input,
   .review-add textarea,
   .review-reply textarea,
+  .review-select,
   .comment-composer textarea {
     font-size: var(--font-editor);
   }

@@ -1,8 +1,43 @@
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, keymap, showTooltip, type Tooltip } from "@codemirror/view";
 import { render } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Icon } from "./icons";
+import { KIND_LABEL, type ReviewKind, type ReviewTags } from "./review";
+
+/** 種別とブロッカーの任意指定。コメントを足すフォームで共用する */
+export function TagFields(props: { tags: ReviewTags; onChange: (tags: ReviewTags) => void }) {
+  return (
+    <div class="review-tags">
+      <select
+        class="review-select"
+        aria-label="種別"
+        value={props.tags.kind ?? ""}
+        onChange={(event) =>
+          props.onChange({
+            ...props.tags,
+            kind: (event.currentTarget.value || undefined) as ReviewKind | undefined,
+          })
+        }
+      >
+        <option value="">種別なし</option>
+        <For each={Object.entries(KIND_LABEL)}>
+          {([value, label]) => <option value={value}>{label}</option>}
+        </For>
+      </select>
+      <label class="review-check">
+        <input
+          type="checkbox"
+          checked={props.tags.blocking ?? false}
+          onChange={(event) =>
+            props.onChange({ ...props.tags, blocking: event.currentTarget.checked })
+          }
+        />
+        ブロッカー
+      </label>
+    </div>
+  );
+}
 
 /** 選択範囲の上に出す「コメントを付ける」ボタン */
 export function CommentTrigger(props: { onOpen: () => void }) {
@@ -17,11 +52,12 @@ export function CommentTrigger(props: { onOpen: () => void }) {
 /** 原稿の上で本文を入力する小さなフォーム。Escape で閉じる */
 export function CommentComposer(props: {
   /** 保存する。失敗したら理由の文字列を返す */
-  onSave: (body: string) => string | undefined;
+  onSave: (body: string, tags: ReviewTags) => string | undefined;
   onClose: () => void;
 }) {
   const [draft, setDraft] = createSignal("");
   const [error, setError] = createSignal<string>();
+  const [tags, setTags] = createSignal<ReviewTags>({});
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -29,7 +65,7 @@ export function CommentComposer(props: {
       setError("コメント本文を入力してください");
       return;
     }
-    setError(props.onSave(draft()));
+    setError(props.onSave(draft(), tags()));
   };
 
   return (
@@ -50,6 +86,7 @@ export function CommentComposer(props: {
         value={draft()}
         onInput={(event) => setDraft(event.currentTarget.value)}
       />
+      <TagFields tags={tags()} onChange={setTags} />
       <div class="review-actions">
         <button type="submit" class="button">
           <Icon name="message-square-plus" />
@@ -84,7 +121,11 @@ const closeComposer = StateEffect.define<null>();
  * 入力を開いている間は対象範囲を固定し、下書きを消さない。
  */
 export function commentComposer(
-  onSave: (body: string, range: { from: number; to: number }) => string | undefined,
+  onSave: (
+    body: string,
+    range: { from: number; to: number },
+    tags: ReviewTags,
+  ) => string | undefined,
 ): Extension {
   const close = (view: EditorView) => {
     view.dispatch({ effects: closeComposer.of(null) });
@@ -119,10 +160,10 @@ export function commentComposer(
   const createComposer = (view: EditorView) =>
     tooltipView(() => (
       <CommentComposer
-        onSave={(body) => {
+        onSave={(body, tags) => {
           const target = view.state.field(field);
           if (!target) return undefined;
-          const problem = onSave(body, target);
+          const problem = onSave(body, target, tags);
           if (!problem) close(view);
           return problem;
         }}

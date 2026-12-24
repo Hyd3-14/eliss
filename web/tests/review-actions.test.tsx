@@ -132,4 +132,44 @@ describe("レビューの返信・解決・絞り込み", () => {
     filter.click();
     await vi.waitFor(() => expect(item(RESOLVED_ID)).not.toBeNull());
   });
+
+  const choose = (select: HTMLSelectElement, value: string) => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    flush();
+  };
+
+  it("種別とブロッカーを付けて追加でき、絞り込める", async () => {
+    const form = host.querySelector<HTMLFormElement>(".review-add")!;
+    const textarea = form.querySelector("textarea")!;
+    textarea.value = "根拠がありません";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    choose(form.querySelector("select")!, "logic");
+    form.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    flush();
+    form.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+
+    const items = () => [...host.querySelectorAll<HTMLElement>("[data-thread-id]")];
+    await vi.waitFor(() => expect(items()).toHaveLength(3));
+    const added = items()
+      .map((element) => element.dataset.threadId!)
+      .find((id) => id !== OPEN_ID && id !== RESOLVED_ID)!;
+    await vi.waitFor(() => expect(stored(added)).toMatchObject({ kind: "logic", blocking: true }));
+    expect(item(added)!.textContent).toContain("ブロッカー");
+    expect(item(added)!.textContent).toContain("論理");
+    expect(stored(OPEN_ID)).not.toHaveProperty("kind");
+
+    const blocking = host.querySelector<HTMLButtonElement>(".review-filter-blocking")!;
+    blocking.click();
+    await vi.waitFor(() => expect(items()).toHaveLength(1));
+    expect(item(added)).not.toBeNull();
+    blocking.click();
+    await vi.waitFor(() => expect(items()).toHaveLength(3));
+
+    const kindFilter = host.querySelector<HTMLSelectElement>(".review-filters select")!;
+    choose(kindFilter, "typo");
+    await vi.waitFor(() => expect(items()).toHaveLength(0));
+    choose(kindFilter, "logic");
+    await vi.waitFor(() => expect(items()).toHaveLength(1));
+  });
 });

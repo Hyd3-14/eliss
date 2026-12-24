@@ -92,6 +92,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 主ボタン | `.button` | アクセント塗り＋`--on-accent` の文字。リンクでもボタンでも同じ見た目にする。無効化は `aria-disabled="true"` |
 | 副ボタン | `.button.theme-toggle` | 面色＋既定の罫＋本文色。主ボタンと並ぶ場合に使う |
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
+| 分類タグ | `.review-tag`、`.review-tag-blocking` | 指摘種別は面 `--active-line`＋`--text`、ブロッカーは面 `--error-bg`＋`--accent` の太字。状態バッジの塗りとは区別する |
+| 分類の指定と絞り込み | `.review-select`、`.review-check`、`.review-filters`、`.review-tags` | 選択欄は面 `--surface`＋`--border` の枠。種別は既定が未指定。「ブロッカーのみ」は `.button.review-filter` |
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（レビューは `--bg`、診断は `--surface`）。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea`、`.review-reply textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
 | 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。ヘッダー（`--surface`）とずらして面を `--bg` にし、枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |

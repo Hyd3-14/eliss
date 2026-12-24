@@ -20,6 +20,21 @@ export const DEFAULT_AUTHOR = "local";
 
 export type ReviewStatus = "open" | "resolved" | "orphaned";
 
+export const KIND_LABEL = {
+  typo: "誤字",
+  phrasing: "表現",
+  logic: "論理",
+  citation: "引用",
+  question: "質問",
+} as const;
+export type ReviewKind = keyof typeof KIND_LABEL;
+
+/** スレッドの任意の分類（指摘種別とブロッカー） */
+export interface ReviewTags {
+  kind?: ReviewKind;
+  blocking?: boolean;
+}
+
 export interface ReviewAnchor {
   type: "TextQuoteSelector";
   exact: string;
@@ -56,6 +71,9 @@ export interface ReviewThread {
   created_at: string;
   updated_at: string;
   comments: ReviewComment[];
+  /** 任意。他のツールが仕様外の値を書いても読めるように string で持つ */
+  kind?: string;
+  blocking?: boolean;
   /** 仕様の未知フィールドは消さずに保持する */
   [key: string]: unknown;
 }
@@ -345,6 +363,7 @@ export interface CreateThreadOptions {
   end: number;
   body: string;
   author?: string;
+  tags?: ReviewTags;
   /** テスト用の注入点。通常は現在時刻とランダム ID が使われる */
   createdAt?: string;
   threadId?: string;
@@ -402,6 +421,8 @@ export function createThread(options: CreateThreadOptions): ReviewThread {
         body,
       },
     ],
+    ...(options.tags?.kind ? { kind: options.tags.kind } : {}),
+    ...(options.tags?.blocking ? { blocking: true } : {}),
   };
 }
 

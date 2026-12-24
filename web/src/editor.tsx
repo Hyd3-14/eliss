@@ -12,6 +12,7 @@ import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
 import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
+import type { ReviewTags } from "./review";
 import type { Files } from "./files";
 import type { ReviewStatus } from "./review";
 import { isDarkTheme, type Theme } from "./theme";
@@ -135,7 +136,11 @@ export function Editor(props: {
   /** ハイライトされた範囲がクリックされたときに、そのスレッドを通知する */
   onReviewRangeClick?: (threadId: string) => void;
   /** 選択範囲の上の入力から保存する。失敗したら理由の文字列を返す */
-  onComment?: (body: string, range: { from: number; to: number }) => string | undefined;
+  onComment?: (
+    body: string,
+    range: { from: number; to: number },
+    tags: ReviewTags,
+  ) => string | undefined;
 }) {
   let host: HTMLDivElement | undefined = undefined;
   let view: EditorView | undefined = undefined;
@@ -154,7 +159,7 @@ export function Editor(props: {
     linter(null),
     lintGutter(),
     reviewMarksField,
-    commentComposer((body, range) => props.onComment?.(body, range)),
+    commentComposer((body, range, tags) => props.onComment?.(body, range, tags)),
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
     // 行操作・Ctrl+D・折りたたみのキーは basicSetup が持つ。言語ごとに要るものだけを足す
