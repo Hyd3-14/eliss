@@ -16,7 +16,6 @@
   --review-bg-selected: rgba(194, 65, 12, 0.48);
   --review-resolved-bg: rgba(92, 92, 82, 0.25);
   /* 文字サイズと角丸はテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
-  --font-micro: 10px;
   --font-caption: 11px;
   --font-small: 12px;
   --font-body: 12.5px;
@@ -144,6 +143,19 @@ body {
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     filter var(--duration-fast) var(--ease-out);
+}
+
+/* 大きさは文字に合わせ、色は currentColor で状態色を引き継ぐ */
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+.button .icon,
+.file-add button .icon {
+  margin-right: 6px;
 }
 
 .button:hover,
@@ -370,7 +382,7 @@ body {
   flex: 0 0 auto;
   padding: 2px 4px;
   color: var(--muted);
-  font-size: var(--font-micro);
+  font-size: var(--font-small);
   line-height: 1;
 }
 
