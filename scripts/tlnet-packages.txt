@@ -1,0 +1,38 @@
+# TeX Live スナップショットに含めるパッケージ一覧（1行1件、archive/<名前>.tar.xz を取得する）。
+# 既定は tools/retex-node/README.md が検証した34パッケージ。
+# 増やすときはここに名前を足す。tlpkg/texlive.tlpdb.xz から全パッケージ名は
+# `xz -dc tlpkg/texlive.tlpdb.xz | grep '^name ' | awk '{print $2}'` で得られる。
+atbegshi
+atveryend
+babel
+cm
+ctablestack
+etoolbox
+everyhook
+filehook
+firstaid
+haranoaji
+hyphen-base
+iftex
+infwarerr
+jlreq
+knuth-lib
+kpathsea
+l3kernel
+latex
+latex-fonts
+lm
+ltxcmds
+lua-ul
+lua-uni-algos
+lualibs
+luaotfload
+luatexbase
+luatexja
+pdftex
+pdftexcmds
+sttools
+svn-prov
+tex-ini-files
+unicode-data
+xkeyval
