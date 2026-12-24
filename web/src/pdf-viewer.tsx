@@ -1,7 +1,11 @@
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import type { RegisteredPageHandle } from "textglide";
+import "textglide/styles.css";
 import { Icon, type IconName } from "./icons";
+import { canCopy, startSelection, type PdfSelection } from "./pdf-selection";
+import { readText } from "./pdf-text";
 
 /** 倍率。文字列はペインの大きさに合わせ続けるモード */
 export type Zoom = "width" | "page" | number;
@@ -31,10 +35,13 @@ export function stepZoom(scale: number, direction: 1 | -1): number {
 
 async function initPdfjs() {
   // 標準ビルドは公開直後の JS 機能（Map.getOrInsertComputed など）が要るため、legacy を使う
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const [pdfjs, textglide] = await Promise.all([
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("textglide"),
+  ]);
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   // 渡さないと getDocument のたびに Worker を起動し直す
-  return { pdfjs, worker: new pdfjs.PDFWorker() };
+  return { pdfjs, textglide, worker: new pdfjs.PDFWorker() };
 }
 
 let pdfjsPromise: ReturnType<typeof initPdfjs> | undefined;
@@ -56,6 +63,11 @@ interface Page {
   height: number;
   canvas?: HTMLCanvasElement;
   text?: HTMLDivElement;
+  /** 文字の層を作り終えると入る */
+  letters?: Pick<Required<RegisteredPageHandle>, "items" | "styles" | "textDivs">;
+  /** 選択の対象として登録したときの canvas */
+  registered?: HTMLCanvasElement;
+  unregister?: () => void;
   task?: RenderTask;
   /** 描画済みか描画中の、1pt あたりの画素数 */
   resolution?: number;
@@ -73,9 +85,11 @@ function createPage(proxy: PDFPageProxy): Page {
 
 function clearPage(page: Page) {
   page.task?.cancel();
+  page.unregister?.();
   page.canvas?.remove();
   page.text?.remove();
   page.task = page.canvas = page.text = page.resolution = undefined;
+  page.letters = page.registered = page.unregister = undefined;
 }
 
 /** 新しい canvas に描き終えてから差し替える。それまでは前の描画を引き伸ばして見せる */
@@ -120,11 +134,15 @@ async function drawText(page: Page, factor: number): Promise<void> {
   page.element.append(container);
   const { pdfjs } = await loadPdfjs();
   try {
-    await new pdfjs.TextLayer({
-      textContentSource: page.proxy.streamTextContent(),
+    const content = await readText(pdfjs, page.proxy);
+    const layer = new pdfjs.TextLayer({
+      textContentSource: content,
       container,
       viewport: page.proxy.getViewport({ scale: factor }),
-    }).render();
+    });
+    await layer.render();
+    if (page.text !== container) return;
+    page.letters = { items: content.items, styles: content.styles, textDivs: layer.textDivs };
   } catch (error) {
     // 読み込みの途中で文書が差し替わった
     if (page.text !== container) return;
@@ -139,6 +157,8 @@ export function PdfViewer(props: {
   data: Uint8Array;
   /** Alt+クリックした文字列から原稿へ戻る */
   onSource?: (text: string) => void;
+  /** 選択が決まるか無くなるたびに呼ぶ。コピーを禁じた PDF では選択があっても呼ばない */
+  onSelect?: (selection: PdfSelection | null) => void;
 }) {
   let scroller: HTMLDivElement | undefined = undefined;
   let host: HTMLDivElement | undefined = undefined;
@@ -152,6 +172,8 @@ export function PdfViewer(props: {
 
   let doc: PDFDocumentProxy | undefined;
   let pages: Page[] = [];
+  /** コピーを禁じた PDF では undefined にし、ブラウザの選択のままにする */
+  let selection: ReturnType<typeof startSelection> | undefined;
   // 表示領域の中央が指す位置。ページの大きさに対する割合で持ち、倍率が変わっても戻せるようにする
   let anchor = { index: 0, x: 0.5, y: 0 };
 
@@ -194,6 +216,22 @@ export function PdfViewer(props: {
     return state.zoom === "width" ? byWidth : Math.min(byWidth, fit(height, "height"));
   };
 
+  /** canvas と文字の層がそろったページを選択の対象にする。canvas が替わったら登録し直す */
+  const register = (page: Page) => {
+    const { canvas, letters, text } = page;
+    if (!selection || !canvas || !letters || !text || page.registered === canvas) return;
+    // 隠れている間は大きさを測れない。再び表示したときの refresh で登録する
+    if (isHidden()) return;
+    page.registered = canvas;
+    page.unregister = selection.registerPage({
+      page: page.proxy.pageNumber,
+      pageElement: page.element,
+      textLayer: text,
+      canvas,
+      ...letters,
+    });
+  };
+
   /** 表示中とその前後1画面分だけを描き、離れたページの canvas は捨てる */
   const refresh = () => {
     if (pages.length === 0 || isHidden()) return;
@@ -212,8 +250,9 @@ export function PdfViewer(props: {
     const factor = state.scale * CSS_PX_PER_PT;
     pages.forEach((page, index) => {
       if (!near[index]) return clearPage(page);
-      drawPage(page, factor).catch(console.error);
-      drawText(page, factor).catch(console.error);
+      for (const drawing of [drawPage(page, factor), drawText(page, factor)]) {
+        drawing.then(() => register(page)).catch(console.error);
+      }
     });
   };
 
@@ -245,7 +284,7 @@ export function PdfViewer(props: {
 
   let disposed = false;
   const show = async (data: Uint8Array) => {
-    const { pdfjs, worker } = await loadPdfjs();
+    const { pdfjs, textglide, worker } = await loadPdfjs();
     // PDF.js は渡したバッファを Worker へ移して空にするため、写しを渡す
     const loading = pdfjs.getDocument({ data: data.slice(), worker });
     try {
@@ -255,6 +294,7 @@ export function PdfViewer(props: {
           Array.from({ length: nextDoc.numPages }, (_, index) => nextDoc.getPage(index + 1)),
         )
       ).map(createPage);
+      const copyable = canCopy(await nextDoc.getPermissions());
       if (!disposed && !isHidden()) {
         // 見えているページを描き終えてから差し替え、白い画面を挟まない
         const visible = pages.flatMap((page, index) => (visibleRatio(page) > 0 ? [index] : []));
@@ -269,9 +309,21 @@ export function PdfViewer(props: {
         return;
       }
       const previous = doc;
+      selection?.stop();
       pages.forEach(clearPage);
       doc = nextDoc;
       pages = next;
+      selection = copyable
+        ? startSelection(
+            textglide,
+            scroller!,
+            next.map(({ proxy }) => ({
+              getTextContent: () => readText(pdfjs, proxy),
+              getViewport: (options) => proxy.getViewport(options),
+            })),
+            (selected) => props.onSelect?.(selected),
+          )
+        : undefined;
       host!.replaceChildren(...next.map((page) => page.element));
       update({ total: next.length, page: Math.min(state.page, next.length) });
       layout();
@@ -315,6 +367,7 @@ export function PdfViewer(props: {
     return () => {
       disposed = true;
       observer.disconnect();
+      selection?.stop();
       pages.forEach(clearPage);
       void doc?.loadingTask.destroy();
     };
@@ -335,11 +388,15 @@ export function PdfViewer(props: {
         tabindex={0}
         hidden={failed()}
         ref={scroller}
+        // textglide が script でフォーカスを移すため、押しただけでもキーボード用の枠が出る
+        onPointerDown={() => (scroller!.style.outline = "none")}
+        onBlur={() => (scroller!.style.outline = "")}
         onClick={(event) => {
           // クリックと範囲選択は文字のコピーに使うため、Alt を押したときだけ原稿へ戻る
           if (!event.altKey) return;
           const span = (event.target as Element).closest(".textLayer span");
-          if (span?.textContent) props.onSource?.(span.textContent);
+          // 行末のハイフンは原稿に無い
+          if (span?.textContent) props.onSource?.(span.textContent.replace(/-$/, ""));
         }}
         onScroll={() => {
           if (pages.length === 0 || isHidden()) return;

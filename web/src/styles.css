@@ -1217,6 +1217,8 @@ body {
 }
 
 .pdf-viewer {
+  --textglide-color: var(--accent);
+  --textglide-opacity: 0.3;
   display: flex;
   flex-direction: column;
   height: 100%;

@@ -114,7 +114,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
 | 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
 | PDFの操作バー | `.pdf-toolbar`（`.pdf-toolbar-group`、`.pdf-page-count`、`.pdf-zoom`） | 左にページ移動と `2 / 5`、右に縮小・倍率・拡大・幅に合わせる・ページ全体。ボタンは `.icon-button` で、ホバーの面だけ `--bg` にする。選択中の合わせ方は `aria-pressed="true"`（面 `--selected-bg`）、動かせない方向は `disabled`。狭いペインでは2段に折り返す |
-| PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、間隔と余白 16px で縦に並べる。影と罫は付けない。文字の選択は `--review-bg` |
+| PDFのページ | `.pdf-scroll`、`.pdf-page` | 地 `--preview-bg` の上に、間隔と余白 16px で縦に並べる。影と罫は付けない。文字の選択は、選んだ行をまとめた1つの輪郭を `--accent`（不透明度 0.3）で塗る |
 | ファイル行の操作 | `.file-tree .file-action`、`.file-rename` | 名前の変更・削除・フォルダ配下への追加。行のホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。名前の変更は行内の入力欄で、Enter で確定し Escape で取り消す |
 | ペインの境界 | `.resize-handle` | 幅4px の `role="separator"`。普段は `--bg` で目立たせず、ホバー・フォーカス・ドラッグ中だけ `--accent`。カーソルは `col-resize`。ドラッグと左右キー／Home／End で大きさを変える |
 | 一覧項目 | `.review-item`、`.file-tree li` | 左罫3pxで状態と選択を示す。選択中は面色も変える |
