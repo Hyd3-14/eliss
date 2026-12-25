@@ -187,6 +187,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.38.6
         version: 6.44.2
+      '@fontsource/fraunces':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@myriaddreamin/typst-ts-web-compiler':
         specifier: 0.7.0
         version: 0.7.0
@@ -199,6 +202,9 @@ importers:
       codemirror:
         specifier: 6.0.2
         version: 6.0.2
+      gen-interface-jp:
+        specifier: ^0.8.1
+        version: 0.8.1
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -353,6 +359,9 @@ packages:
 
   '@emnapi/wasi-threads@1.2.3':
     resolution: {integrity: sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==}
+
+  '@fontsource/fraunces@5.3.2':
+    resolution: {integrity: sha512-l14CWHpshd4LpLBQKL9EqVq7i7MD3ku3VZHjmSuH5UVaGSA6jl1zEWoNroEuRslzJHOcoP8CIz8zOru+5oWReQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1535,6 +1544,9 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
+  gen-interface-jp@0.8.1:
+    resolution: {integrity: sha512-G9Xo3b5tjEXnhdhsH/Yjp4YmqKLwM2Znt+NDuDGedGK3UuQ4cFDJaLOxpN275n5TgPBcvdzUuVy0zpC64/UCTg==}
+
   happy-dom@21.0.4:
     resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
     engines: {node: '>=20.0.0'}
@@ -2158,6 +2170,8 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  '@fontsource/fraunces@5.3.2': {}
 
   '@img/colour@1.1.0': {}
 
@@ -2939,6 +2953,8 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
+
+  gen-interface-jp@0.8.1: {}
 
   happy-dom@21.0.4:
     dependencies:

@@ -1,5 +1,5 @@
 import type { CompletionContext } from "@codemirror/autocomplete";
-import { foldService } from "@codemirror/language";
+import { foldService, indentUnit } from "@codemirror/language";
 import {
   lintGutter,
   linter,
@@ -15,6 +15,7 @@ import { commentComposer } from "./comment-composer";
 import type { ReviewTags } from "./review";
 import type { Files } from "./files";
 import type { ReviewStatus } from "./review";
+import type { TabWidth } from "./settings";
 import { isDarkTheme, type Theme } from "./theme";
 import type { Diagnostic } from "./typst";
 
@@ -51,6 +52,11 @@ function editorTheme(theme: Theme | undefined) {
 }
 
 const themeCompartment = new Compartment();
+const tabWidthCompartment = new Compartment();
+
+function tabWidthExtension(tabWidth: TabWidth) {
+  return [EditorState.tabSize.of(tabWidth), indentUnit.of(" ".repeat(tabWidth))];
+}
 
 /**
  * コンパイラの診断（1 始まりの行・列）を CodeMirror の lint 診断へ変換する。
@@ -133,6 +139,8 @@ export function Editor(props: {
   reviewRanges?: ReviewMark[];
   /** ライト／ダーク。変わるとエディタのテーマだけを差し替える */
   theme?: Theme;
+  /** タブ幅（2 または 4）。変わると tabSize と indentUnit だけを差し替える */
+  tabWidth?: TabWidth;
   onChange: (value: string) => void;
   onReady: (view: EditorView) => void;
   /** ハイライトされた範囲がクリックされたときに、そのスレッドを通知する */
@@ -164,6 +172,7 @@ export function Editor(props: {
     commentComposer((body, range, tags) => props.onComment?.(body, range, tags)),
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
+    tabWidthCompartment.of(tabWidthExtension(props.tabWidth ?? 2)),
     // 行操作・Ctrl+D・折りたたみのキーは basicSetup が持つ。言語ごとに要るものだけを足す
     EditorState.languageData.of(() => [
       {
@@ -257,6 +266,15 @@ export function Editor(props: {
     (theme) => {
       if (!view) return;
       view.dispatch({ effects: themeCompartment.reconfigure(editorTheme(theme)) });
+    },
+  );
+
+  // タブ幅が変わったら文書を作り直さず、tabSize と indentUnit だけを差し替える
+  createEffect(
+    () => props.tabWidth,
+    (tabWidth) => {
+      if (!view) return;
+      view.dispatch({ effects: tabWidthCompartment.reconfigure(tabWidthExtension(tabWidth ?? 2)) });
     },
   );
 

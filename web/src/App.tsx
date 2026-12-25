@@ -54,6 +54,7 @@ import {
   acceptSuggestion,
   addReply,
   createThread,
+  DEFAULT_AUTHOR,
   loadThreads,
   reanchorThread,
   renameFile,
@@ -81,6 +82,8 @@ import {
 } from "./status";
 import texSampleSource from "./sample.tex?raw";
 import sampleSource from "./sample.typ?raw";
+import { applyEditorSettings, loadSettings, saveSettings, type Settings } from "./settings";
+import { SettingsDialog } from "./settings-dialog";
 import { compileTex, type TexProgress } from "./tex";
 import {
   applyTheme,
@@ -95,7 +98,6 @@ import { compileToPdf, type CompileOutcome, type Diagnostic } from "./typst";
 import "./styles.css";
 
 const DEBOUNCE_MS = 400;
-const MAX_PAGES_STORAGE_KEY = "eliss-web:max-pages";
 
 interface CompileInput {
   files: Files;
@@ -119,8 +121,7 @@ export function App() {
   const initialTheme = loadTheme(localStorage);
   applyTheme(initialTheme);
   const [theme, setTheme] = createSignal<Theme>(initialTheme);
-  const toggleTheme = () => {
-    const next = nextTheme(theme());
+  const chooseTheme = (next: Theme) => {
     setTheme(next);
     try {
       saveTheme(localStorage, next);
@@ -128,6 +129,25 @@ export function App() {
       // 保存できなくても、画面の切り替え自体は止めない
     }
   };
+  const toggleTheme = () => chooseTheme(nextTheme(theme()));
+
+  const initialSettings = loadSettings(localStorage);
+  applyEditorSettings(initialSettings);
+  const [settings, setSettings] = createSignal<Settings>(initialSettings);
+  const updateSettings = (patch: Partial<Settings>) =>
+    setSettings((prev) => ({ ...prev, ...patch }));
+  createEffect(
+    () => settings(),
+    (next) => {
+      applyEditorSettings(next);
+      try {
+        saveSettings(localStorage, next);
+      } catch {
+        // 保存できなくても、画面の切り替え自体は止めない
+      }
+    },
+  );
+  const currentAuthor = () => settings().author.trim() || DEFAULT_AUTHOR;
 
   const [layout, setLayout] = createSignal<Layout>(loadLayout(localStorage));
   const updateLayout = (patch: Partial<Layout>) => setLayout((prev) => ({ ...prev, ...patch }));
@@ -219,7 +239,31 @@ export function App() {
     if (requested !== compileInput() && !busy) setCompileInput(requested);
   };
 
-  // 入力を debounce して localStorage 保存と再コンパイルへ流す
+  const triggerCompile = (project: CompileInput) => {
+    if (project.files === requested.files && project.entry === requested.entry) return;
+    if (project.entry !== requested.entry) {
+      // もう一方の原稿の PDF と診断を、切り替え後の結果に見せない
+      setResult(undefined);
+      setProgress(undefined);
+      setPdf(undefined);
+    }
+    requested = { files: project.files, entry: project.entry };
+    setCompiling(true);
+    startLatest();
+  };
+
+  const runManualCompile = () => {
+    const project = { files: files(), active: active(), entry: entry() };
+    try {
+      saveProject(localStorage, project);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
+    }
+    triggerCompile({ files: project.files, entry: project.entry });
+  };
+
+  // 入力を debounce して localStorage 保存と（自動モードなら）再コンパイルへ流す
   // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
   // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
   createEffect(
@@ -236,15 +280,9 @@ export function App() {
         }
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
         if (project.files === requested.files && project.entry === requested.entry) return;
-        if (project.entry !== requested.entry) {
-          // もう一方の原稿の PDF と診断を、切り替え後の結果に見せない
-          setResult(undefined);
-          setProgress(undefined);
-          setPdf(undefined);
-        }
-        requested = { files: project.files, entry: project.entry };
-        setCompiling(true);
-        startLatest();
+        // 手動モードでは編集中に自動コンパイルしない（対象ファイル切り替えのみ再コンパイル）
+        if (settings().compileMode === "manual" && project.entry === requested.entry) return;
+        triggerCompile({ files: project.files, entry: project.entry });
       }, DEBOUNCE_MS);
       return () => clearTimeout(timer);
     },
@@ -378,7 +416,7 @@ export function App() {
   const addThread = (options: CreateThreadOptions): string | undefined => {
     let thread: ReviewThread;
     try {
-      do thread = createThread(options);
+      do thread = createThread({ author: currentAuthor(), ...options });
       while (Object.hasOwn(files(), threadPath(thread.id)));
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -456,7 +494,7 @@ export function App() {
     setFiles((prev) => ({ ...prev, [resolved.path]: serialized }));
   };
   const replyToThread = (resolved: ResolvedThread, body: string) =>
-    updateThread(resolved, addReply(resolved.thread, body));
+    updateThread(resolved, addReply(resolved.thread, body, undefined, currentAuthor()));
   const changeThreadStatus = (resolved: ResolvedThread, status: "open" | "resolved") =>
     updateThread(resolved, setThreadStatus(resolved.thread, status));
   const reanchor = (resolved: ResolvedThread, candidate?: ReanchorCandidate) => {
@@ -593,17 +631,23 @@ export function App() {
     flush();
     focusBeforePalette?.focus();
   };
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  let focusBeforeSettings: HTMLElement | null = null;
+  const openSettings = () => {
+    if (settingsOpen()) return;
+    focusBeforeSettings = document.activeElement as HTMLElement | null;
+    setSettingsOpen(true);
+  };
+  const closeSettings = () => {
+    if (!settingsOpen()) return;
+    setSettingsOpen(false);
+    flush();
+    focusBeforeSettings?.focus();
+  };
   const [preflightOpen, setPreflightOpen] = createSignal(false);
-  const [maxPages, setMaxPages] = createSignal(
-    Number(localStorage.getItem(MAX_PAGES_STORAGE_KEY)) || undefined,
-  );
+  const maxPages = () => settings().maxPages;
   const changeMaxPages = (value: number | undefined) => {
-    setMaxPages(value);
-    try {
-      localStorage.setItem(MAX_PAGES_STORAGE_KEY, String(value ?? ""));
-    } catch {
-      // 保存できなくても、今回の検査には使う
-    }
+    updateSettings({ maxPages: value });
   };
   const selectPreflightTarget = (target: PreflightTarget) => {
     setPreflightOpen(false);
@@ -639,9 +683,21 @@ export function App() {
     { label: "コメント欄を表示", run: showReview },
     { label: "PDFを保存", run: () => downloadLink?.click() },
     { label: "提出前チェック", run: () => setPreflightOpen(true) },
+    { label: "手動コンパイル", keys: "Ctrl+S", run: runManualCompile },
+    { label: "設定を開く", keys: "Ctrl+,", run: openSettings },
   ];
   const onShortcut = (event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
+    if (!(event.ctrlKey || event.metaKey)) return;
+    if (!event.shiftKey) {
+      if (event.key === ",") {
+        openSettings();
+        event.preventDefault();
+      } else if (event.key.toLowerCase() === "s") {
+        runManualCompile();
+        event.preventDefault();
+      }
+      return;
+    }
     const key = event.key.toLowerCase();
     // Shift を押した数字キーの key は記号になるため、code で見る
     const purpose = PURPOSES[["Digit1", "Digit2", "Digit3"].indexOf(event.code)]?.purpose;
@@ -716,6 +772,17 @@ export function App() {
             text={statusText()}
             detail={progress() && progressDetail(progress()!)}
           />
+          <Show when={settings().compileMode === "manual"}>
+            <button
+              type="button"
+              class="icon-button compile-run"
+              aria-label="コンパイル"
+              title="コンパイル (Ctrl+S)"
+              onClick={runManualCompile}
+            >
+              <Icon name="play" />
+            </button>
+          </Show>
         </div>
         <div class="header-actions">
           <SaveStatus state={saveState()} />
@@ -746,6 +813,15 @@ export function App() {
             onClick={() => setPreflightOpen(true)}
           >
             <Icon name="list-checks" />
+          </button>
+          <button
+            type="button"
+            class="icon-button settings-open"
+            aria-label="設定"
+            title="設定 (Ctrl+,)"
+            onClick={openSettings}
+          >
+            <Icon name="settings" />
           </button>
           <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
           <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
@@ -850,6 +926,7 @@ export function App() {
             diagnostics={activeDiagnostics()}
             reviewRanges={reviewRanges()}
             theme={theme()}
+            tabWidth={settings().tabWidth}
             onChange={updateActiveFile}
             onReady={editorJump.setView}
             onReviewRangeClick={selectThreadById}
@@ -931,6 +1008,15 @@ export function App() {
           onMaxPages={changeMaxPages}
           onSelect={selectPreflightTarget}
           onClose={() => setPreflightOpen(false)}
+        />
+      </Show>
+      <Show when={settingsOpen()}>
+        <SettingsDialog
+          theme={theme()}
+          settings={settings()}
+          onThemeChange={chooseTheme}
+          onChange={updateSettings}
+          onClose={closeSettings}
         />
       </Show>
       <Show when={paletteOpen()}>

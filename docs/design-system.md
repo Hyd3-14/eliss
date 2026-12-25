@@ -30,6 +30,18 @@ Web エディタ（`web/`）の見た目の基準になる記録。トークン�
 
 色を直書きしない。テーマ定義（`:root` と `data-theme` の3ブロック）の外に色リテラルを置かない。
 
+### 書体
+
+UI 全体は `gen-interface-jp` の 400 / 700 の 2 ウェイトのみを `web/src/main.tsx` で読み込む（CSS の `font-family` 名は `"Gen Interface JP"`）。ブランドロゴ `"Eliss"` と OGP は `@fontsource/fraunces/700.css`（`"Fraunces"`）を使う。エディタの等幅フォントはローカルの HackGen 系を優先し、Web 配信はしない。
+
+| 変数 | 値 | 用途 |
+|---|---|---|
+| `--font-ui` | `"Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif` | UI 全体、コメント入力ツールチップ |
+| `--font-brand` | `"Fraunces", serif` | ヘッダーの `"Eliss"` ワードマーク |
+| `--font-editor-mono` | `"HackGen Console NF", "HackGen35 Console NF", "HackGen", "SFMono-Regular", Consolas, "Noto Sans Mono", monospace` | エディタ等幅（既定）、ファイル名 |
+| `--font-editor-mincho` | `"Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif` | エディタ明朝 |
+| `--font-editor-gothic` | `"Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif` | エディタゴシック |
+
 ### 文字サイズ
 
 テーマで変わらないため、定義は `:root`（ライト）だけに置く。フォントサイズはこの5種以外を使わない。
@@ -57,7 +69,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 ### 原稿の組み方
 
-エディタ本文は行間 1.8、上下の余白 16px とし、全角48字で折り返す。ペインが広いときは行番号ごと中央に置く。余白は `.cm-line` に付け、現在行の面とクリックをペインの右端まで効かせる。行番号の面は本文と同じ `--surface` で、罫は引かない。フォーカスはカーソルと現在行の面で示し、枠は付けない。
+エディタ本文は設定モーダル（`Ctrl+,`）で書体・文字サイズ（13〜18px、既定 13px）・行間（1.6 / 1.8 / 2.0、既定 1.8）・1 行文字数（40 / 48 / 無制限、既定 48）を切り替えられる。既定の 13px のときはインライン変数を外し、狭い画面では `--font-editor`（16px）を活かす。ペインが広いときは行番号ごと中央に置く。余白は `.cm-line` に付け、現在行の面とクリックをペインの右端まで効かせる。行番号の面は本文と同じ `--surface` で、罫は引かない。フォーカスはカーソルと現在行の面で示し、枠は付けない。
 
 ### モーション
 
@@ -119,6 +131,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | アウトライン | `.outline`、`.outline-item` | ファイル一覧の下に置く。見出しの深さは字下げで示し、枠は付けない。見出しが無ければ出さない |
 | 全ファイル検索 | `.search-panel`（`.search-file`、`.search-hit`） | ファイル一覧と入れ替えて出す。ヒットは行番号と抜粋で、一致は `--selection-bg` |
 | コマンドパレット | `.command-palette`（`.command-input`、`.command-item`） | ネイティブの `dialog`。面 `--surface`＋`--border`、選択中の項目は `--selected-bg` |
+| 設定モーダル | `.settings-dialog`（`.settings-section`、`.settings-row`、`.button.settings-option`） | ネイティブの `dialog`。歯車ボタン・コマンドパレット・`Ctrl+,` で開閉。見た目・書体／執筆・操作／レビュー・提出の 3 カテゴリ。説明文は置かず操作部品だけで示す |
 | サイドバー | `.sidebar`（`.sidebar-tree`、`.sidebar-review`、`.collapsed`） | 面は `--bg`。上端の `.sidebar-head` に開閉と左右入れ替えを置く。左右入れ替えはサイドバーのホバーかフォーカス中だけ見せ、ホバーできない端末では常に見せる。畳むと開くボタンだけの帯が残る |
 | アイコンボタン | `.icon-button` | 文字を持たない操作。`aria-label` と `title` で操作名を伝える。ホバーで面 `--surface`＋`--accent` |
 | 下部タブ | `.tab-bar`、`.tab-button` | 760px 以下だけに出す。アイコン＋短い文言で、選択中は `aria-current="page"`（`--accent` の上線と文字） |
@@ -178,7 +191,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | `move-horizontal` / `maximize` | PDFを幅に合わせる／ページ全体を表示する |
 | `panel-left-close` / `panel-left-open` / `panel-right-close` / `panel-right-open` | サイドバーの開閉（置かれている側に合わせる） |
 | `arrow-left-right` | サイドバーの左右入れ替え |
-| `search` / `command` | ヘッダーの全ファイル検索／コマンドパレット |
+| `search` / `command` / `settings` | ヘッダーの全ファイル検索／コマンドパレット／設定 |
 | `replace` | 検索結果のファイル別置換 |
 
 テーマ切り替えボタンは現在のテーマ名を表示し、切り替え先は `aria-label` で伝える。

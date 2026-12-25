@@ -512,7 +512,12 @@ export interface CreateThreadOptions {
 }
 
 /** 返信を足した新しいスレッドを返す。解決済みへの返信は open に戻す（仕様） */
-export function addReply(thread: ReviewThread, body: string, now: string = nowIso()): ReviewThread {
+export function addReply(
+  thread: ReviewThread,
+  body: string,
+  now: string = nowIso(),
+  author: string = DEFAULT_AUTHOR,
+): ReviewThread {
   if (body.trim() === "") {
     throw new Error("返信の本文を入力してください");
   }
@@ -522,7 +527,7 @@ export function addReply(thread: ReviewThread, body: string, now: string = nowIs
     updated_at: now,
     comments: [
       ...thread.comments,
-      { id: newId("cmt"), author: DEFAULT_AUTHOR, created_at: now, body },
+      { id: newId("cmt"), author: author.trim() || DEFAULT_AUTHOR, created_at: now, body },
     ],
   };
 }
