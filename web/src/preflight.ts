@@ -1,4 +1,5 @@
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { t } from "./i18n";
 import type { ResolvedThread } from "./review";
 import type { Diagnostic } from "./typst";
 
@@ -57,7 +58,7 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
     target: paths.includes(d.path) ? { diagnostic: d } : undefined,
   });
   const threadItem = (r: ResolvedThread): PreflightItem => ({
-    label: `${r.thread.blocking === true ? "［ブロッカー］" : ""}${r.thread.target}:${
+    label: `${r.thread.blocking === true ? t("preflight.blockingTag") : ""}${r.thread.target}:${
       r.position.line
     } ${r.thread.comments[0]?.body ?? ""}`,
     target: paths.includes(r.thread.target) ? { thread: r } : undefined,
@@ -66,32 +67,39 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
   const errors = diagnostics.filter((d) => d.severity === "error");
   const warnings = diagnostics.filter((d) => d.severity !== "error");
   // コンパイル中や失敗の間は、診断や PDF が今の原稿のものとは限らないため OK にしない
-  const stale = compiling ? "コンパイル中" : errors.length > 0 ? "コンパイル失敗のため未確認" : "";
+  const stale = compiling
+    ? t("preflight.compiling")
+    : errors.length > 0
+      ? t("preflight.compileFailed")
+      : "";
   add(
     "compile",
-    "コンパイルエラー",
+    t("preflight.label.compile"),
     !compiling && errors.length === 0,
-    compiling ? "コンパイル中" : `${errors.length}件`,
+    compiling ? t("preflight.compiling") : t("preflight.count", { count: errors.length }),
     errors.map(diagnosticItem),
   );
   add(
     "warnings",
-    "コンパイル警告",
+    t("preflight.label.warnings"),
     !compiling && warnings.length === 0,
-    compiling ? "コンパイル中" : `${warnings.length}件`,
+    compiling ? t("preflight.compiling") : t("preflight.count", { count: warnings.length }),
     warnings.map(diagnosticItem),
   );
 
   const references = [
     ...diagnostics.filter((d) => UNRESOLVED.test(d.message)).map(diagnosticItem),
-    ...(pdf?.unresolvedPages ?? []).map((page) => ({ label: `PDF ${page}ページに「??」` })),
+    ...(pdf?.unresolvedPages ?? []).map((page) => ({
+      label: t("preflight.unresolvedPage", { page }),
+    })),
   ];
-  const referencesUnknown = references.length === 0 && (stale || (!pdf && "PDF を確認中"));
+  const referencesUnknown =
+    references.length === 0 && (stale || (!pdf && t("preflight.checkingPdf")));
   add(
     "references",
-    "未解決参照",
+    t("preflight.label.references"),
     references.length === 0 && !referencesUnknown,
-    referencesUnknown || `${references.length}件`,
+    referencesUnknown || t("preflight.count", { count: references.length }),
     references,
   );
 
@@ -99,27 +107,30 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
   const blocking = open.filter((r) => r.thread.blocking === true);
   add(
     "open",
-    "未対応コメント",
+    t("preflight.label.open"),
     open.length === 0,
-    `${open.length}件（ブロッカー ${blocking.length}件）`,
+    t("preflight.openDetail", { open: open.length, blocking: blocking.length }),
     [...blocking, ...open.filter((r) => r.thread.blocking !== true)].map(threadItem),
   );
   const orphaned = input.threads.filter((r) => r.status === "orphaned");
   add(
     "orphaned",
-    "孤児コメント",
+    t("preflight.label.orphaned"),
     orphaned.length === 0,
-    `${orphaned.length}件`,
+    t("preflight.count", { count: orphaned.length }),
     orphaned.map(threadItem),
   );
 
-  const unknown = stale || (!pdf && "PDF を確認中");
+  const unknown = stale || (!pdf && t("preflight.checkingPdf"));
   const over = pdf !== undefined && maxPages !== undefined && pdf.pages > maxPages;
   add(
     "pages",
-    "ページ数",
+    t("preflight.label.pages"),
     !unknown && !over,
-    unknown || `${pdf!.pages}ページ${maxPages === undefined ? "" : `（上限 ${maxPages}）`}`,
+    unknown ||
+      (maxPages === undefined
+        ? t("preflight.pages", { pages: pdf!.pages })
+        : t("preflight.pagesWithLimit", { pages: pdf!.pages, maxPages })),
   );
   return checks;
 }

@@ -3,6 +3,7 @@ import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { createEffect, createSignal, flush, onSettled, Show } from "solid-js";
 import type { NormalizedRect, RegisteredPageHandle } from "textglide";
 import "textglide/styles.css";
+import { t } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { PdfComment, type CommentTarget } from "./pdf-comment";
 import { highlightRects, textOf, type TextItems } from "./pdf-highlight";
@@ -644,11 +645,11 @@ export function PdfToolbar(props: {
 }) {
   const zoomBy = (direction: 1 | -1) => stepZoom(props.view.scale, direction);
   return (
-    <div class="pdf-toolbar" role="toolbar" aria-label="PDFの表示">
+    <div class="pdf-toolbar" role="toolbar" aria-label={t("pdf.toolbarAria")}>
       <div class="pdf-toolbar-group">
         <ToolbarButton
           icon="chevron-up"
-          label="前のページ"
+          label={t("pdf.prevPage")}
           disabled={props.view.page <= 1}
           onClick={() => props.onPage(props.view.page - 1)}
         />
@@ -657,7 +658,7 @@ export function PdfToolbar(props: {
         </span>
         <ToolbarButton
           icon="chevron-down"
-          label="次のページ"
+          label={t("pdf.nextPage")}
           disabled={props.view.page >= props.view.total}
           onClick={() => props.onPage(props.view.page + 1)}
         />
@@ -665,26 +666,26 @@ export function PdfToolbar(props: {
       <div class="pdf-toolbar-group">
         <ToolbarButton
           icon="minus"
-          label="縮小"
+          label={t("pdf.zoomOut")}
           disabled={zoomBy(-1) === props.view.scale}
           onClick={() => props.onZoom(zoomBy(-1))}
         />
         <span class="pdf-zoom">{Math.round(props.view.scale * 100)}%</span>
         <ToolbarButton
           icon="plus"
-          label="拡大"
+          label={t("pdf.zoomIn")}
           disabled={zoomBy(1) === props.view.scale}
           onClick={() => props.onZoom(zoomBy(1))}
         />
         <ToolbarButton
           icon="move-horizontal"
-          label="幅に合わせる"
+          label={t("pdf.fitWidth")}
           pressed={props.view.zoom === "width"}
           onClick={() => props.onZoom("width")}
         />
         <ToolbarButton
           icon="maximize"
-          label="ページ全体"
+          label={t("pdf.fitPage")}
           pressed={props.view.zoom === "page"}
           onClick={() => props.onZoom("page")}
         />

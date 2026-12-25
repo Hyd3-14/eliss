@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { Engine } from "./files";
+import { t, type MessageKey } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
 export type CompileState = "waiting" | "running" | "success" | "error";
@@ -15,10 +16,10 @@ const STATE_ICON: Record<CompileState, IconName> = {
 
 export type SaveState = "saved" | "saving" | "failed";
 
-const SAVE: Record<SaveState, { icon: IconName; label: string }> = {
-  saved: { icon: "circle-check", label: "保存済み" },
-  saving: { icon: "loader-circle", label: "保存中…" },
-  failed: { icon: "circle-x", label: "保存失敗" },
+const SAVE: Record<SaveState, { icon: IconName; key: MessageKey }> = {
+  saved: { icon: "circle-check", key: "save.saved" },
+  saving: { icon: "loader-circle", key: "save.saving" },
+  failed: { icon: "circle-x", key: "save.failed" },
 };
 
 // role="status" はコンパイル状態だけにする。保存のたびの読み上げは多すぎるため、失敗だけ知らせる
@@ -29,7 +30,7 @@ export function SaveStatus(props: { state: SaveState }) {
       role={props.state === "failed" ? "alert" : undefined}
     >
       <Icon name={SAVE[props.state].icon} />
-      <span class="save-label">{SAVE[props.state].label}</span>
+      <span class="save-label">{t(SAVE[props.state].key)}</span>
     </div>
   );
 }
@@ -38,7 +39,7 @@ export function OpenCommentsButton(props: { count: number; onClick: () => void }
   return (
     <button type="button" class="button open-comments" onClick={() => props.onClick()}>
       <Icon name="message-square" />
-      未対応 {props.count}件
+      {t("header.openComments", { count: props.count })}
     </button>
   );
 }
@@ -72,7 +73,7 @@ export function CompileStatus(props: {
           type="button"
           class={`status status-${props.state} status-button`}
           role="status"
-          title="最初の診断エラーへ移動"
+          title={t("compile.errorJumpTitle")}
           onClick={() => props.onErrorClick?.()}
         >
           <Icon name={STATE_ICON[props.state]} />

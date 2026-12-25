@@ -2,8 +2,17 @@ import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state
 import { Decoration, EditorView, keymap, showTooltip, type Tooltip } from "@codemirror/view";
 import { render, type JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
+import { t, type MessageKey } from "./i18n";
 import { Icon } from "./icons";
 import { KIND_LABEL, type ReviewKind, type ReviewTags } from "./review";
+
+const KIND_KEY: Record<ReviewKind, MessageKey> = {
+  typo: "review.kind.typo",
+  phrasing: "review.kind.phrasing",
+  logic: "review.kind.logic",
+  citation: "review.kind.citation",
+  question: "review.kind.question",
+};
 
 /** 種別とブロッカーの任意指定。コメントを足すフォームで共用する */
 export function TagFields(props: { tags: ReviewTags; onChange: (tags: ReviewTags) => void }) {
@@ -11,7 +20,7 @@ export function TagFields(props: { tags: ReviewTags; onChange: (tags: ReviewTags
     <div class="review-tags">
       <select
         class="review-select"
-        aria-label="種別"
+        aria-label={t("review.kindAria")}
         value={props.tags.kind ?? ""}
         onChange={(event) =>
           props.onChange({
@@ -20,9 +29,9 @@ export function TagFields(props: { tags: ReviewTags; onChange: (tags: ReviewTags
           })
         }
       >
-        <option value="">種別なし</option>
-        <For each={Object.entries(KIND_LABEL)}>
-          {([value, label]) => <option value={value}>{label}</option>}
+        <option value="">{t("review.noKind")}</option>
+        <For each={Object.keys(KIND_LABEL) as ReviewKind[]}>
+          {(value) => <option value={value}>{t(KIND_KEY[value])}</option>}
         </For>
       </select>
       <label class="review-check">
@@ -33,7 +42,7 @@ export function TagFields(props: { tags: ReviewTags; onChange: (tags: ReviewTags
             props.onChange({ ...props.tags, blocking: event.currentTarget.checked })
           }
         />
-        ブロッカー
+        {t("review.blocking")}
       </label>
     </div>
   );
@@ -44,7 +53,7 @@ export function CommentTrigger(props: { onOpen: () => void }) {
   return (
     <button type="button" class="button comment-trigger" onClick={() => props.onOpen()}>
       <Icon name="message-square-plus" />
-      コメントを付ける
+      {t("review.addComment")}
     </button>
   );
 }
@@ -64,7 +73,7 @@ export function CommentComposer(props: {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (draft().trim() === "") {
-      setError("コメント本文を入力してください");
+      setError(t("review.error.emptyBody"));
       return;
     }
     setError(props.onSave(draft(), tags()));
@@ -73,7 +82,7 @@ export function CommentComposer(props: {
   return (
     <form
       class="comment-composer"
-      aria-label="選択範囲へのコメント"
+      aria-label={t("review.composerAria")}
       onSubmit={submit}
       onKeyDown={(event) => {
         // IME の変換を取り消す Escape では閉じない
@@ -84,7 +93,7 @@ export function CommentComposer(props: {
     >
       {props.note}
       <textarea
-        aria-label="コメント本文"
+        aria-label={t("review.bodyAria")}
         rows={3}
         value={draft()}
         onInput={(event) => setDraft(event.currentTarget.value)}
@@ -93,9 +102,14 @@ export function CommentComposer(props: {
       <div class="review-actions">
         <button type="submit" class="button">
           <Icon name="message-square-plus" />
-          保存
+          {t("common.save")}
         </button>
-        <button type="button" class="icon-button" aria-label="閉じる" onClick={props.onClose}>
+        <button
+          type="button"
+          class="icon-button"
+          aria-label={t("common.close")}
+          onClick={props.onClose}
+        >
           <Icon name="x" />
         </button>
       </div>

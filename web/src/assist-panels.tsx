@@ -1,12 +1,13 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { FileHits, Heading, Hit } from "./assist";
+import { t } from "./i18n";
 import { Icon } from "./icons";
 
 export function Outline(props: { headings: Heading[]; onSelect: (heading: Heading) => void }) {
   return (
     <Show when={props.headings.length > 0}>
-      <nav class="outline" aria-label="アウトライン">
-        <h2 class="panel-title">アウトライン</h2>
+      <nav class="outline" aria-label={t("outline.title")}>
+        <h2 class="panel-title">{t("outline.title")}</h2>
         <ul>
           <For each={props.headings}>
             {(heading) => (
@@ -42,34 +43,39 @@ export function SearchPanel(props: {
   return (
     <section
       class="search-panel"
-      aria-label="全ファイルの検索と置換"
+      aria-label={t("search.ariaLabel")}
       onKeyDown={(event) => {
         if (event.key === "Escape") props.onClose();
       }}
     >
       <div class="search-head">
-        <h2 class="panel-title">検索</h2>
-        <button type="button" class="icon-button" aria-label="検索を閉じる" onClick={props.onClose}>
+        <h2 class="panel-title">{t("search.title")}</h2>
+        <button
+          type="button"
+          class="icon-button"
+          aria-label={t("search.close")}
+          onClick={props.onClose}
+        >
           <Icon name="x" />
         </button>
       </div>
       <input
         class="search-query"
-        aria-label="検索する語"
-        placeholder="検索"
+        aria-label={t("search.queryLabel")}
+        placeholder={t("search.queryPlaceholder")}
         value={props.query}
         onInput={(event) => props.onQuery(event.currentTarget.value)}
       />
       <input
         class="search-replacement"
-        aria-label="置換後の語"
-        placeholder="置換"
+        aria-label={t("search.replaceLabel")}
+        placeholder={t("search.replacePlaceholder")}
         onInput={(event) => setReplacement(event.currentTarget.value)}
       />
       <div class="search-summary">
         <Show when={props.query !== ""}>
           <span role="status">
-            {total()}件・{props.results.length}ファイル
+            {t("search.summary", { total: total(), files: props.results.length })}
           </span>
           <button
             type="button"
@@ -82,7 +88,7 @@ export function SearchPanel(props: {
               )
             }
           >
-            すべて置換
+            {t("search.replaceAll")}
           </button>
         </Show>
       </div>
@@ -98,8 +104,8 @@ export function SearchPanel(props: {
                 <button
                   type="button"
                   class="icon-button"
-                  aria-label={`${file.path} を置換`}
-                  title={`${file.path} を置換`}
+                  aria-label={t("search.replaceFile", { path: file.path })}
+                  title={t("search.replaceFile", { path: file.path })}
                   onClick={() => props.onReplace(replacement(), [file.path])}
                 >
                   <Icon name="replace" />
@@ -160,7 +166,7 @@ export function CommandPalette(props: {
   return (
     <dialog
       class="command-palette"
-      aria-label="コマンドパレット"
+      aria-label={t("palette.ariaLabel")}
       ref={dialog}
       onClose={() => props.onClose()}
       onClick={(event) => {
@@ -181,8 +187,8 @@ export function CommandPalette(props: {
     >
       <input
         class="command-input"
-        aria-label="操作を検索"
-        placeholder="操作を検索"
+        aria-label={t("palette.placeholder")}
+        placeholder={t("palette.placeholder")}
         ref={input}
         onInput={(event) => {
           setQuery(event.currentTarget.value);
