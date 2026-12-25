@@ -11,7 +11,7 @@ Eliss の画面構成、操作体験の改善方針、モーション設計、�
 
 ## Anti-Slop UI 基準
 
-UI を新規作成・改修・レビューするときは、`gwevans/skills/deslop-ui` と `@gkurttech` Part 2 に基づく次の基準を適用します。既存のデザイン規則（[`DESIGN.md`](../../DESIGN.md)・[`docs/design-system.md`](../design-system.md)）と食い違う場合はリポジトリ側の規則を優先します。
+UI を新規作成・改修・レビューするときは、[`gwevans/skills/deslop-ui`](https://github.com/gwevans/skills/blob/main/skills/deslop-ui/SKILL.md) と [`@gkurttech` Part 2](https://x.com/gkurttech/status/2136422260567314558) に基づく次の基準を適用します。既存のデザイン規則（[`DESIGN.md`](../../DESIGN.md)・[`docs/design-system.md`](../design-system.md)）と食い違う場合はリポジトリ側の規則を優先します。
 
 ### テキスト最小化
 
@@ -115,6 +115,8 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 - Git・Typst・ローカル CLI のインストールを一切求めません。
 - 共有 URL を開くだけで組版済み PDF を閲覧でき、PDF 上の文字・図表を選んでコメントや Suggestion を付けられます。
 - コメントと Suggestion は Git の変更として保存され、学生の執筆画面と CLI / MCP にそのまま反映されます。
+
+> 現状はログイン不要の単一エディタ（`localStorage` 保存）のため、共有 URL 経由の Git 連携コメント・Suggestion 保存は未実装です。[#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#61](https://github.com/Hyd3-14/eliss/issues/61) の実装とあわせて接続します。
 
 ### 学生（アカウント登録から共有リンク発行まで）
 
