@@ -1,6 +1,11 @@
 # AGENTS
 
-Eliss（正式な記録を Git に置く Typst 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。当面の主な対応対象は Typst で、`.tex` はコンパイルのみ対応する（LaTeX 向けのレビュー対応と入力支援は対象外）。Web エディタ v0（`web/`）は公開済み、レビュー形式 v0 と CLI の試作（`tools/`）もある。現行の前提、段階、完了判定、次の一手は `docs/roadmap.md` を正とする。設計の背景は `docs/2026-12-07-design.md` にあるが、2026-12-07 時点の記録で、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
+Eliss（正式な記録を Git に置く Typst 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。当面の主な対応対象は Typst で、`.tex` はコンパイルのみ対応する（LaTeX 向けのレビュー対応と入力支援は対象外）。Web エディタ v0（`web/`）は公開済み、レビュー形式 v0 と CLI の試作（`tools/`）もある。設計と仕様の索引は [`docs/README.md`](docs/README.md)（領域別 SSoT は `docs/spec/`）、現行の前提、段階、完了判定、次の一手は [`docs/roadmap.md`](docs/roadmap.md) を基準とする。設計の背景は `docs/2026-12-07-design.md` にあるが、2026-12-07 時点の記録で、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
+
+- SSoT 駆動・BDD 駆動の 3 ルール（詳細は [`docs/README.md`](docs/README.md)）:
+  1. 着手前に、対象領域の `docs/spec/*.md` と既存 Issue・現状コードを突き合わせる（食い違いがあれば実装前に解消する）。
+  2. 設計や仕様を変えるときは、コードより先に該当する `docs/spec/*.md`（必要に応じて `DESIGN.md`、`docs/design-system.md`、`docs/review-format.md`）を更新する。
+  3. Feature Issue の BDD シナリオ（[`docs/bdd-issue.md`](docs/bdd-issue.md)）と E2E テスト名をそのまま対応させる。
 
 - このリポジトリは Hyd3-14/repo-template から Copier で生成した baseline を使う。baseline file の更新は `copier update` で取り込み、`.copier-answers.yml` は手で書き換えない。
 
