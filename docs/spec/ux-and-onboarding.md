@@ -96,6 +96,7 @@ UI を新規作成・改修・レビューするときは、[`gwevans/skills/des
   - 時間とイージングは [`docs/design-system.md`](../design-system.md) の `--duration-fast`（120ms）・`--duration-base`（200ms）・`--ease-out` を基準とし、新しい値を足すときは先にトークン表へ追記します。
   - UI・CSS・モーション実装時は `modern-web-guidance`（`motion` / `animate-element-entry-exit` / `natural-interactions`）を参照します。
   - PDF 紙面やハイライト位置がちらつく派手なアニメーションは入れません。
+  - 現状はネイティブ `<dialog>`（設定モーダル・コマンドパレット・提出前チェック）、オーバーフローメニュー、コンテキストメニュー、サイドバー、モバイルボトムシート、ファイルツリー開閉（アイコン回転・子一覧フェード）、保存状態・モード切替・Suggestion 採用フィードバック（`.is-accepted` / `data-accepted="true"`）へ適用済みです（`prefers-reduced-motion: no-preference` のみ空間移動・回転・透明度遷移を有効化）。
 
 ## 日英 i18n（アプリ UI）
 

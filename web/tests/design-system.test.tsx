@@ -127,11 +127,13 @@ describe("デザインシステムの部品（#58）", () => {
     );
     try {
       const toggle = host.querySelector<HTMLButtonElement>(".folder-toggle");
-      expect(toggle?.querySelector('[data-icon="chevron-down"] path')).not.toBeNull();
+      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+      expect(toggle?.querySelector('[data-icon="chevron-right"] path')).not.toBeNull();
       expect(host.querySelector('.file-delete [data-icon="x"]')).not.toBeNull();
       expect(host.textContent).not.toMatch(/[×▾▸]/);
       toggle?.click();
       await vi.waitFor(() => {
+        expect(toggle?.getAttribute("aria-expanded")).toBe("false");
         expect(toggle?.querySelector('[data-icon="chevron-right"]')).not.toBeNull();
       });
     } finally {

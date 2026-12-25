@@ -254,12 +254,14 @@ button.status-button:hover {
   color: var(--muted);
   font-size: var(--font-small);
   white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .save-failed {
   background: var(--error-bg);
   color: var(--accent);
-  font-weight: 700;
 }
 
 .overflow-wrap {
@@ -514,6 +516,14 @@ button.status-button:hover {
   }
 }
 
+.button.layout-option {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
 .button.layout-option[aria-pressed="true"],
 .button.review-filter[aria-pressed="true"] {
   background: var(--surface);
@@ -544,6 +554,19 @@ button.status-button:hover {
 .sidebar-review {
   flex-basis: var(--review-width);
   min-width: 180px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar:not(.collapsed) > :not(.sidebar-head) {
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      translate var(--duration-base) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
 }
 
 .sidebar > :not(.sidebar-head) {
@@ -920,12 +943,45 @@ button.status-button:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .settings-dialog[open] {
-    transition: opacity var(--duration-base) var(--ease-out);
+  .command-palette,
+  .preflight,
+  .settings-dialog {
+    opacity: 0;
+    translate: 0 -6px;
+    transition-property: opacity, translate, display, overlay;
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
   }
 
-  @starting-style {
-    .settings-dialog[open] {
+  .command-palette[open],
+  .preflight[open],
+  .settings-dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  .command-palette::backdrop,
+  .preflight::backdrop,
+  .settings-dialog::backdrop {
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  .command-palette[open]::backdrop,
+  .preflight[open]::backdrop,
+  .settings-dialog[open]::backdrop {
+    opacity: 1;
+
+    @starting-style {
       opacity: 0;
     }
   }
@@ -1342,6 +1398,32 @@ button.preflight-item:hover {
   line-height: 1;
 }
 
+.file-tree .folder-toggle .icon {
+  display: inline-block;
+  rotate: 0deg;
+}
+
+.file-tree .folder-toggle[aria-expanded="true"] .icon {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .file-tree .folder-toggle .icon {
+    transition: rotate var(--duration-fast) var(--ease-out);
+  }
+
+  .file-tree .folder-children {
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      translate var(--duration-fast) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -2px;
+    }
+  }
+}
+
 .file-tree .folder-name {
   flex: 1;
   min-width: 0;
@@ -1565,7 +1647,10 @@ button.preflight-item:hover {
   border-left: 3px solid var(--border);
   margin-bottom: 6px;
   padding: 4px 8px;
-  transition: background-color var(--duration-base) var(--ease-out);
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-left-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
 }
 
 /* 項目の出現は淡色とわずかな下からの入りで示す。空間移動は動きを減らす設定では行わない */
@@ -1574,6 +1659,8 @@ button.preflight-item:hover {
   .diagnostics li {
     transition:
       background-color var(--duration-base) var(--ease-out),
+      border-left-color var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-base) var(--ease-out),
       opacity var(--duration-base) var(--ease-out),
       translate var(--duration-base) var(--ease-out);
   }
@@ -1602,6 +1689,11 @@ button.preflight-item:hover {
 
 .review-item.selected {
   background: var(--selected-bg);
+}
+
+.review-item.is-accepted {
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .review-item-head {
@@ -2361,6 +2453,19 @@ button.preflight-item:hover {
     flex: 0 0 65%;
     border-top: 1px solid var(--border);
     border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .app[data-tab="comments"] .sidebar-review {
+      transition:
+        opacity var(--duration-base) var(--ease-out),
+        translate var(--duration-base) var(--ease-out);
+
+      @starting-style {
+        opacity: 0;
+        translate: 0 12px;
+      }
+    }
   }
 
   .diagnostics {

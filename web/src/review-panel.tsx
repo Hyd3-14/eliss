@@ -47,6 +47,7 @@ export function ReviewPanel(props: {
   /** 他のファイルを対象にするスレッドの件数 */
   otherCount: number;
   selectedId?: string;
+  acceptedId?: string;
   /** focus が false なら、エディタへフォーカスを移さずに示す */
   onSelect: (resolved: ResolvedThread, focus?: boolean) => void;
   /** コメントを追加する。失敗したら理由の文字列を返す */
@@ -197,8 +198,9 @@ export function ReviewPanel(props: {
               <li
                 class={`review-item status-${item().status}${
                   props.selectedId === item().thread.id ? " selected" : ""
-                }`}
+                }${props.acceptedId === item().thread.id ? " is-accepted" : ""}`}
                 data-thread-id={item().thread.id}
+                data-accepted={props.acceptedId === item().thread.id ? "true" : undefined}
               >
                 <button
                   type="button"
