@@ -1,6 +1,7 @@
 import "gen-interface-jp/400.css";
 import "gen-interface-jp/700.css";
 import "@fontsource/fraunces/700.css";
+import "./eliss-mono.css";
 import { render } from "@solidjs/web";
 import { App } from "./App";
 

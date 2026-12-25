@@ -19,8 +19,8 @@
   --font-ui: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   --font-brand: "Fraunces", serif;
   --font-editor-mono:
-    "HackGen Console NF", "HackGen35 Console NF", "HackGen", "SFMono-Regular", Consolas,
-    "Noto Sans Mono", monospace;
+    "HackGen Console NF", "HackGen Console", "HackGen35 Console NF", "HackGen", "Eliss Mono",
+    "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
   --font-editor-mincho:
     "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
   --font-editor-gothic: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;

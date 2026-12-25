@@ -32,13 +32,15 @@ Web エディタ（`web/`）の見た目の基準になる記録。トークン�
 
 ### 書体
 
-UI 全体は `gen-interface-jp` の 400 / 700 の 2 ウェイトのみを `web/src/main.tsx` で読み込む（CSS の `font-family` 名は `"Gen Interface JP"`）。ブランドロゴ `"Eliss"` と OGP は `@fontsource/fraunces/700.css`（`"Fraunces"`）を使う。エディタの等幅フォントはローカルの HackGen 系を優先し、Web 配信はしない。
+UI 全体（12〜15px）は `gen-interface-jp` の 400 / 700 の 2 ウェイトのみを `web/src/main.tsx` で読み込む（CSS の `font-family` 名は `"Gen Interface JP"`）。20px 以上の大見出し（ランディング・オンボーディング `h1`/`h2` 等、#61 向け）では `Gen Interface JP Display` を採用する。ブランドロゴ `"Eliss"` と OGP は `@fontsource/fraunces/700.css`（`"Fraunces"`）を使う。
+
+エディタの等幅フォントはローカルの HackGen 系を `local()` とスタック先頭で最優先し（追加通信ゼロ）、未導入環境向けには非 NF 版 `HackGen Console v2.10.0`（Regular 400 / Bold 700）を SIL OFL 1.1 に従い予約フォント名（`HackGen` / `白源`）を外した別名 `Eliss Mono` として `unicode-range` 分割 WOFF2（`/fonts/eliss-mono/`、40チャンク計 9.48MB、JIS X 0208 第1・第2水準＋ASCII/Latin/数式/かな）でオンデマンド配信する。著作権表示とライセンス全文は `THIRD_PARTY_LICENSES.md` と `web/public/fonts/eliss-mono/OFL.txt` に同梱する。
 
 | 変数 | 値 | 用途 |
 |---|---|---|
-| `--font-ui` | `"Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif` | UI 全体、コメント入力ツールチップ |
+| `--font-ui` | `"Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif` | UI 全体（12〜15px）、コメント入力ツールチップ |
 | `--font-brand` | `"Fraunces", serif` | ヘッダーの `"Eliss"` ワードマーク |
-| `--font-editor-mono` | `"HackGen Console NF", "HackGen35 Console NF", "HackGen", "SFMono-Regular", Consolas, "Noto Sans Mono", monospace` | エディタ等幅（既定）、ファイル名 |
+| `--font-editor-mono` | `"HackGen Console NF", "HackGen Console", "HackGen35 Console NF", "HackGen", "Eliss Mono", "SFMono-Regular", Consolas, "Noto Sans Mono", monospace` | エディタ等幅（既定）、ファイル名 |
 | `--font-editor-mincho` | `"Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif` | エディタ明朝 |
 | `--font-editor-gothic` | `"Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif` | エディタゴシック |
 
