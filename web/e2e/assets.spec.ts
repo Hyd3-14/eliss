@@ -63,7 +63,8 @@ test("画像を入れて図を出す（#63）", async ({ page }) => {
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   await page.getByLabel("新しいファイルのパス").fill("figures/note.typ");
   await page.getByRole("button", { name: "追加" }).click();
-  await page.getByRole("button", { name: "figures", exact: true }).click();
+  await page.getByRole("button", { name: "figures にファイルを追加" }).click();
+  await expect(page.locator(".file-add-target")).toHaveText("追加先: figures/");
   await page.locator('input[type="file"]').setInputFiles(CHART);
   await expect(page.locator(".image-preview figcaption")).toContainText("chart.png・");
   await expect(page.locator(".image-preview img")).toBeVisible();
