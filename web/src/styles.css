@@ -16,11 +16,22 @@
   --review-bg-selected: rgba(194, 65, 12, 0.48);
   --review-resolved-bg: rgba(92, 92, 82, 0.25);
   /* 文字サイズと角丸はテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
+  --font-ui: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-brand: "Fraunces", serif;
+  --font-editor-mono:
+    "HackGen Console NF", "HackGen35 Console NF", "HackGen", "SFMono-Regular", Consolas,
+    "Noto Sans Mono", monospace;
+  --font-editor-mincho:
+    "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --font-editor-gothic: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   --font-caption: 11px;
   --font-small: 12px;
   --font-body: 12.5px;
   --font-editor: 13px;
   --font-title: 15px;
+  --editor-font-family: var(--font-editor-mono);
+  --editor-line-height: 1.8;
+  --editor-line-width: 48em;
   --radius: 2px;
   /* モーションはテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
   --duration-fast: 120ms;
@@ -84,7 +95,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  font-family: var(--font-ui);
 }
 
 .app {
@@ -106,9 +117,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-family: var(--font-brand);
   font-size: var(--font-title);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 .app-logo {
@@ -657,6 +669,150 @@ body {
   overflow: auto;
 }
 
+.settings-dialog {
+  width: min(520px, calc(100vw - 16px));
+  max-height: 85dvh;
+  margin-top: 8dvh;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-body);
+  overflow: auto;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: var(--font-title);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-section:first-of-type {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 0;
+}
+
+.settings-section h3 {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: var(--font-small);
+  font-weight: 700;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.settings-label {
+  flex: none;
+  color: var(--text);
+  font-size: var(--font-body);
+}
+
+.settings-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.button.settings-option {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--font-small);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.button.settings-option:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.button.settings-option[aria-pressed="true"] {
+  background: var(--selected-bg);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.settings-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-range input[type="range"] {
+  width: 140px;
+  accent-color: var(--accent);
+}
+
+.settings-value {
+  min-width: 36px;
+  color: var(--text);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-input {
+  width: 180px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body);
+}
+
+.settings-input:hover,
+.settings-input:focus {
+  border-color: var(--accent);
+}
+
+.settings-number {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-dialog[open] {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+
+  @starting-style {
+    .settings-dialog[open] {
+      opacity: 0;
+    }
+  }
+}
+
 .preflight-head {
   display: flex;
   align-items: center;
@@ -865,7 +1021,7 @@ button.preflight-item:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-family: "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
+  font-family: var(--font-editor-mono);
 }
 
 .file-tree li.active .file-name {
@@ -1134,7 +1290,7 @@ button.preflight-item:hover {
 /* 選択範囲の上の入力。面と枠は .cm-tooltip（エディタのテーマ）に任せる */
 .comment-tooltip {
   border-radius: var(--radius);
-  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  font-family: var(--font-ui);
   font-size: var(--font-body);
 }
 
@@ -1506,11 +1662,11 @@ button.preflight-item:hover {
    余白は .cm-line 側に付け、行の面と空白のクリックをペインの端まで効かせる */
 .editor-pane .cm-scroller {
   --editor-gutter: 48px;
-  --editor-margin: max(8px, (100cqi - var(--editor-gutter) - 48em) / 2);
+  --editor-margin: max(8px, (100cqi - var(--editor-gutter) - var(--editor-line-width, 48em)) / 2);
   container-type: inline-size;
-  font-family: "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
-  font-size: var(--font-editor);
-  line-height: 1.8;
+  font-family: var(--editor-font-family, var(--font-editor-mono));
+  font-size: var(--editor-font-size, var(--font-editor));
+  line-height: var(--editor-line-height, 1.8);
 }
 
 .editor-pane .cm-content {
@@ -1851,6 +2007,32 @@ button.preflight-item:hover {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .button.settings-option {
+    min-height: 40px;
+  }
+
+  .settings-dialog {
+    padding: 12px;
+  }
+
+  .settings-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .settings-group {
+    justify-content: flex-start;
+  }
+
+  .settings-input {
+    width: 100%;
+    font-size: var(--font-editor);
+  }
+
+  .settings-number {
+    width: 120px;
   }
 
   .theme-toggle .icon {
