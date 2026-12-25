@@ -30,6 +30,7 @@ UI を新規作成・改修・レビューするときは、[`gwevans/skills/des
 - 等幅フォントはコード・コマンド・ID・ファイル名など機械テキストに限定し、ドロップダウンやメニューの選択肢は本文書体を使う。
 - エディタ等幅フォントは、ローカルに HackGen 系がある環境を `local()` とフォントスタック先頭で最優先し（追加通信ゼロ）、未導入環境には非 NF 版 `HackGen Console v2.10.0` を SIL OFL 1.1 正攻法（予約フォント名 `HackGen` / `白源` を外した別名 `Eliss Mono`＋著作権表示・OFL 本文同梱）で `unicode-range` 分割した WOFF2（Regular 400 / Bold 700、JIS X 0208 第1・第2水準＋ASCII/Latin/数式/かな、40チャンク計 9.48MB）をオンデマンド配信する。レア文字は OS 等幅へフォールバックする。
 - UI 大見出しの書体方針（#61 向け）: 20px 以上の大見出し（ランディング・オンボーディング `h1`/`h2` 等）では `Gen Interface JP Display` を採用し、12〜15px のエディタ UI では通常の `Gen Interface JP` を維持する。
+- `Gen Interface JP` の小サイズ英字が Chromium 既定 `text-rendering: auto` で 1px 整数丸めされて字間がガタつく現象を防ぐため、UI 全体に `text-rendering: geometricPrecision` を指定する。
 
 ### 操作とレイアウト
 
