@@ -569,6 +569,47 @@ export function App() {
     if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
     else if (wasActive) setEntry(entryFor(to, files(), entry()));
   };
+  const duplicateFile = (from: string, to: string) => {
+    const content = files()[from];
+    if (content === undefined) return;
+    setFiles((prev) => ({ ...prev, [to]: content }));
+    flush();
+    openFile(to);
+  };
+  const renameFolder = (from: string, to: string) => {
+    const prefix = `${from}/`;
+    const targets = Object.keys(files()).filter((path) => path.startsWith(prefix));
+    if (targets.length === 0) return;
+    const mapPath = (path: string) =>
+      path.startsWith(prefix) ? `${to}/${path.slice(prefix.length)}` : path;
+    const prevActive = active();
+    const prevEntry = entry();
+    setFiles((prev) => {
+      let next = prev;
+      for (const path of targets) {
+        next = renameFile(next, path, mapPath(path));
+      }
+      return next;
+    });
+    if (prevActive.startsWith(prefix)) setActive(mapPath(prevActive));
+    if (prevEntry.startsWith(prefix)) setEntry(mapPath(prevEntry));
+  };
+  const deleteFolder = (folderPath: string) => {
+    const prefix = `${folderPath}/`;
+    const targets = Object.keys(files()).filter((path) => path.startsWith(prefix));
+    if (targets.length === 0) return true;
+    if (targets.includes(MAIN_FILE)) return false;
+    if (!confirm(`${folderPath}/（${targets.length}件のファイル）を削除しますか？`)) return false;
+    const rest = Object.fromEntries(
+      Object.entries(files()).filter(([path]) => !path.startsWith(prefix)),
+    );
+    setFiles(rest);
+    const prevEntry = entry();
+    const nextEntry = prevEntry.startsWith(prefix) ? fallbackEntry(prevEntry, rest) : prevEntry;
+    setEntry(nextEntry);
+    if (active().startsWith(prefix)) setActive(nextEntry);
+    return true;
+  };
   const selectDiagnostic = (d: Diagnostic) => {
     if (d.path !== active()) {
       // 削除済みなど、開けないファイルの診断では、開いているファイルの上へ移動しない
@@ -895,8 +936,11 @@ export function App() {
                 onSetEntry={selectEntry}
                 onSelect={openFile}
                 onAdd={addFile}
+                onDuplicate={duplicateFile}
                 onRename={renamePath}
                 onDelete={deleteFile}
+                onRenameFolder={renameFolder}
+                onDeleteFolder={deleteFolder}
               />
               <Outline
                 headings={outline()}

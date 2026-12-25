@@ -103,6 +103,23 @@ export function validateNewPath(path: string, existing: readonly string[]): stri
   return undefined;
 }
 
+/** 既存のパスと衝突しない複製先のパスを返す */
+export function duplicatePath(path: string, existing: readonly string[]): string {
+  const slash = path.lastIndexOf("/");
+  const dir = slash >= 0 ? path.slice(0, slash + 1) : "";
+  const file = slash >= 0 ? path.slice(slash + 1) : path;
+  const dot = file.lastIndexOf(".");
+  const stem = dot > 0 ? file.slice(0, dot) : file;
+  const ext = dot > 0 ? file.slice(dot) : "";
+  let candidate = `${dir}${stem}-copy${ext}`;
+  let index = 2;
+  while (existing.includes(candidate)) {
+    candidate = `${dir}${stem}-copy-${index}${ext}`;
+    index++;
+  }
+  return candidate;
+}
+
 /** buildTree がパスから導くフォルダ階層の1ノード。フォルダは表示上の派生で、保存はしない */
 export type TreeNode =
   | { kind: "folder"; name: string; path: string; children: TreeNode[] }
@@ -110,16 +127,20 @@ export type TreeNode =
 
 /**
  * パス一覧からフォルダ階層の木を作る。中間要素をフォルダ、末尾をファイルにする。
+ * extraFolders は空フォルダ作成直後など、配下ファイルがまだ無いフォルダの表示に使う。
  * 各階層ではフォルダを先に、次にファイルを並べ（名前の localeCompare 順）、
  * ルートのファイルだけは main.typ、main.tex を先頭にする。
  */
-export function buildTree(paths: readonly string[]): TreeNode[] {
+export function buildTree(
+  paths: readonly string[],
+  extraFolders: readonly string[] = [],
+): TreeNode[] {
   const root: TreeNode[] = [];
-  for (const path of paths) {
-    const segments = path.split("/");
+  const ensureFolder = (segments: readonly string[]): TreeNode[] => {
     let level = root;
     let prefix = "";
-    for (const segment of segments.slice(0, -1)) {
+    for (const segment of segments) {
+      if (segment === "") continue;
       prefix = prefix === "" ? segment : `${prefix}/${segment}`;
       let folder = level.find(
         (node): node is Extract<TreeNode, { kind: "folder" }> =>
@@ -131,6 +152,14 @@ export function buildTree(paths: readonly string[]): TreeNode[] {
       }
       level = folder.children;
     }
+    return level;
+  };
+  for (const folderPath of extraFolders) {
+    ensureFolder(folderPath.split("/"));
+  }
+  for (const path of paths) {
+    const segments = path.split("/");
+    const level = ensureFolder(segments.slice(0, -1));
     const name = segments[segments.length - 1] ?? "";
     if (!level.some((node) => node.kind === "file" && node.path === path)) {
       level.push({ kind: "file", name, path });

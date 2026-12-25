@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree } from "../src/files";
+import { buildTree, duplicatePath } from "../src/files";
 
 describe("buildTree", () => {
   it("ルートだけのファイルでは main.typ を先頭にし、残りを名前順にする", () => {
@@ -50,5 +50,29 @@ describe("buildTree", () => {
 
   it("空配列では空の木になる", () => {
     expect(buildTree([])).toEqual([]);
+  });
+
+  it("extraFolders で配下ファイルがまだ無いフォルダも表示できる", () => {
+    expect(buildTree(["main.typ"], ["chapters/drafts"])).toEqual([
+      {
+        kind: "folder",
+        name: "chapters",
+        path: "chapters",
+        children: [{ kind: "folder", name: "drafts", path: "chapters/drafts", children: [] }],
+      },
+      { kind: "file", name: "main.typ", path: "main.typ" },
+    ]);
+  });
+});
+
+describe("duplicatePath", () => {
+  it("拡張子を保ったまま衝突しない複製パスを返す", () => {
+    expect(duplicatePath("chapters/intro.typ", ["chapters/intro.typ"])).toBe(
+      "chapters/intro-copy.typ",
+    );
+    expect(
+      duplicatePath("chapters/intro.typ", ["chapters/intro.typ", "chapters/intro-copy.typ"]),
+    ).toBe("chapters/intro-copy-2.typ");
+    expect(duplicatePath("README", ["README"])).toBe("README-copy");
   });
 });
