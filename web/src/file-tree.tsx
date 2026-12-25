@@ -11,6 +11,7 @@ import {
   validateNewPath,
   type TreeNode,
 } from "./files";
+import { t } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
 type ContextMenuState = {
@@ -254,7 +255,7 @@ export function FileTree(props: {
       const existingFolders = [...collectFolderPaths(tree())];
       const problem =
         validateNewPath(to, existingFolders) ??
-        (to.startsWith(`${from}/`) ? "自分の配下へは移動できません" : undefined);
+        (to.startsWith(`${from}/`) ? t("tree.error.moveIntoSelf") : undefined);
       setRenameError(problem);
       if (problem) return;
       openAncestors(to);
@@ -276,9 +277,7 @@ export function FileTree(props: {
 
     const problem =
       validateNewPath(to, props.paths) ??
-      (!imageTypeOf(from) !== !imageTypeOf(to)
-        ? "画像とそれ以外の拡張子は入れ替えられません"
-        : undefined);
+      (!imageTypeOf(from) !== !imageTypeOf(to) ? t("tree.error.swapImageExt") : undefined);
     setRenameError(problem);
     if (problem) return;
     // 移動先のフォルダが閉じていると、変更後の行が見えなくなる
@@ -324,7 +323,7 @@ export function FileTree(props: {
 
     const problem =
       validateNewPath(fullPath, props.paths) ??
-      (imageTypeOf(fullPath) ? "画像は下のボタンから取り込んでください" : undefined);
+      (imageTypeOf(fullPath) ? t("tree.error.importImageBelow") : undefined);
     setCreateError(problem);
     if (problem) return;
     openAncestors(fullPath);
@@ -363,7 +362,7 @@ export function FileTree(props: {
     if (current.kind === "folder") {
       return [
         {
-          label: "新規ファイル",
+          label: t("tree.menu.newFile"),
           icon: "file-plus",
           disabled: isReviewPath(current.path),
           onSelect: () => {
@@ -372,7 +371,7 @@ export function FileTree(props: {
           },
         },
         {
-          label: "新規フォルダ",
+          label: t("tree.menu.newFolder"),
           icon: "folder-plus",
           disabled: isReviewPath(current.path),
           onSelect: () => {
@@ -381,7 +380,7 @@ export function FileTree(props: {
           },
         },
         {
-          label: "名前を変更",
+          label: t("common.rename"),
           icon: "pencil",
           disabled: !canRenameFolder(current.path),
           separatorBefore: true,
@@ -391,7 +390,7 @@ export function FileTree(props: {
           },
         },
         {
-          label: "削除",
+          label: t("common.delete"),
           icon: "trash-2",
           danger: true,
           disabled: !canDeleteFolder(current.path),
@@ -407,7 +406,7 @@ export function FileTree(props: {
     const isEntry = current.path === props.entry;
     const actions: MenuAction[] = [
       {
-        label: "名前を変更",
+        label: t("common.rename"),
         icon: "pencil",
         disabled: !canRename(current.path),
         onSelect: () => {
@@ -416,7 +415,7 @@ export function FileTree(props: {
         },
       },
       {
-        label: "複製",
+        label: t("common.duplicate"),
         icon: "copy",
         disabled: isReviewPath(current.path),
         onSelect: () => {
@@ -425,7 +424,7 @@ export function FileTree(props: {
         },
       },
       {
-        label: "相対パスをコピー",
+        label: t("common.copyPath"),
         icon: "clipboard",
         separatorBefore: true,
         onSelect: () => {
@@ -436,7 +435,7 @@ export function FileTree(props: {
     ];
     if (canSetEntry) {
       actions.push({
-        label: "メインファイルに設定",
+        label: t("tree.menu.setMain"),
         icon: "target",
         disabled: isEntry,
         onSelect: () => {
@@ -446,7 +445,7 @@ export function FileTree(props: {
       });
     }
     actions.push({
-      label: "削除",
+      label: t("common.delete"),
       icon: "trash-2",
       danger: true,
       disabled: current.path === MAIN_FILE,
@@ -548,8 +547,8 @@ export function FileTree(props: {
                   <span
                     class="entry-mark"
                     role="img"
-                    aria-label="コンパイル対象"
-                    title="コンパイル対象"
+                    aria-label={t("tree.entryMark")}
+                    title={t("tree.entryMark")}
                   >
                     <Icon name="target" />
                   </span>
@@ -558,8 +557,8 @@ export function FileTree(props: {
                   <button
                     type="button"
                     class="file-action file-entry-button"
-                    aria-label={`${node.path} をコンパイル対象にする`}
-                    title="コンパイル対象にする"
+                    aria-label={t("tree.setEntryAria", { path: node.path })}
+                    title={t("tree.setEntry")}
                     onClick={() => props.onSetEntry(node.path)}
                   >
                     <Icon name="play" />
@@ -569,8 +568,8 @@ export function FileTree(props: {
                   <button
                     type="button"
                     class="file-action file-rename-button"
-                    aria-label={`${node.path} の名前を変更`}
-                    title="名前を変更（F2）"
+                    aria-label={t("tree.renameAria", { path: node.path })}
+                    title={t("tree.renameTitle")}
                     onClick={() => startRename(node.path, "file")}
                   >
                     <Icon name="pencil" />
@@ -580,8 +579,8 @@ export function FileTree(props: {
                   <button
                     type="button"
                     class="file-action file-delete"
-                    aria-label={`${node.path} を削除`}
-                    title="削除"
+                    aria-label={t("tree.deleteAria", { path: node.path })}
+                    title={t("common.delete")}
                     onClick={() => props.onDelete(node.path)}
                   >
                     <Icon name="x" />
@@ -593,7 +592,7 @@ export function FileTree(props: {
             <form class="file-rename" onSubmit={(event) => submitRename(event, node.path, "file")}>
               <input
                 type="text"
-                aria-label={`${node.path} の新しい名前`}
+                aria-label={t("tree.newNameAria", { path: node.path })}
                 aria-invalid={renameError() ? "true" : undefined}
                 onKeyDown={(event) => {
                   if (event.key !== "Escape" || event.isComposing) return;
@@ -643,7 +642,11 @@ export function FileTree(props: {
                   type="button"
                   class="folder-toggle"
                   aria-expanded={isOpen() ? "true" : "false"}
-                  aria-label={isOpen() ? `${node.path} を閉じる` : `${node.path} を開く`}
+                  aria-label={
+                    isOpen()
+                      ? t("tree.folderCloseAria", { path: node.path })
+                      : t("tree.folderOpenAria", { path: node.path })
+                  }
                   onClick={() => toggleFolder(node.path)}
                 >
                   <Icon name="chevron-right" />
@@ -661,8 +664,8 @@ export function FileTree(props: {
                   <button
                     type="button"
                     class="file-action folder-add"
-                    aria-label={`${node.path} にファイルを追加`}
-                    title="ファイルを追加"
+                    aria-label={t("tree.addFileToFolderAria", { path: node.path })}
+                    title={t("tree.addFileToFolderTitle")}
                     onClick={() => addInto(node.path)}
                   >
                     <Icon name="file-plus" />
@@ -677,7 +680,7 @@ export function FileTree(props: {
             >
               <input
                 type="text"
-                aria-label={`${node.path} の新しい名前`}
+                aria-label={t("tree.newNameAria", { path: node.path })}
                 aria-invalid={renameError() ? "true" : undefined}
                 onKeyDown={(event) => {
                   if (event.key !== "Escape" || event.isComposing) return;
@@ -706,15 +709,15 @@ export function FileTree(props: {
                       type="text"
                       placeholder={
                         state().kind === "folder"
-                          ? "新しいフォルダ名"
+                          ? t("tree.newFolderPlaceholder")
                           : props.active.endsWith(".tex")
                             ? "chapter.tex"
                             : "chapter.typ"
                       }
                       aria-label={
                         state().kind === "folder"
-                          ? `${state().parent} 配下に作成するフォルダ名`
-                          : `${state().parent} 配下に作成するファイル名`
+                          ? t("tree.createFolderAria", { path: state().parent })
+                          : t("tree.createFileAria", { path: state().parent })
                       }
                       aria-invalid={createError() ? "true" : undefined}
                       onKeyDown={(event) => {
@@ -757,7 +760,7 @@ export function FileTree(props: {
     for (const { file, path } of sources) {
       const type = imageTypeOf(path);
       if (!type && !path.endsWith(".bib")) {
-        problems.push(`${file.name} は画像でも .bib でもありません`);
+        problems.push(t("tree.error.unsupportedFile", { name: file.name }));
         continue;
       }
       try {
@@ -768,10 +771,10 @@ export function FileTree(props: {
         if (problem) problems.push(problem);
         else props.onAdd(path, content);
       } catch {
-        problems.push(`${file.name} を読み込めませんでした`);
+        problems.push(t("tree.error.readFailed", { name: file.name }));
       }
     }
-    setError(problems.join("、") || undefined);
+    setError(problems.join(t("tree.error.separator")) || undefined);
   };
 
   const submit = (event: SubmitEvent) => {
@@ -780,7 +783,7 @@ export function FileTree(props: {
     const path = inTarget(normalizePath(input.value));
     const problem =
       validateNewPath(path, props.paths) ??
-      (imageTypeOf(path) ? "画像は右のボタンから取り込んでください" : undefined);
+      (imageTypeOf(path) ? t("tree.error.importImageRight") : undefined);
     setError(problem);
     if (problem) return;
     input.value = "";
@@ -788,17 +791,19 @@ export function FileTree(props: {
   };
 
   return (
-    <nav ref={nav} class="file-tree" aria-label="ファイル">
+    <nav ref={nav} class="file-tree" aria-label={t("tree.ariaLabel")}>
       <ul onKeyDown={onTreeKeyDown}>
         <For each={tree()}>{(node) => renderNode(node, 0)}</For>
       </ul>
-      <Show when={target()}>{(dest) => <p class="file-add-target">追加先: {dest()}/</p>}</Show>
+      <Show when={target()}>
+        {(dest) => <p class="file-add-target">{t("tree.addTarget", { path: dest() })}</p>}
+      </Show>
       <form class="file-add" onSubmit={submit}>
         <input
           ref={input}
           type="text"
           placeholder={props.active.endsWith(".tex") ? "chapter.tex" : "chapter.typ"}
-          aria-label="新しいファイルのパス"
+          aria-label={t("tree.newFileAria")}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.isComposing) return;
             event.currentTarget.value = "";
@@ -808,13 +813,13 @@ export function FileTree(props: {
         />
         <button type="submit">
           <Icon name="file-plus" />
-          追加
+          {t("common.add")}
         </button>
         <button
           type="button"
           class="file-import"
-          aria-label="画像・bibを取り込む"
-          title="画像・bibを取り込む"
+          aria-label={t("tree.importAria")}
+          title={t("tree.importAria")}
           onClick={() => picker?.click()}
         >
           <Icon name="image-plus" />
@@ -839,7 +844,7 @@ export function FileTree(props: {
             ref={menuEl}
             class="tree-context-menu"
             role="menu"
-            aria-label={`${current().path} の操作`}
+            aria-label={t("tree.menuAria", { path: current().path })}
             style={`left: ${menuPos().x}px; top: ${menuPos().y}px`}
             onKeyDown={onMenuKeyDown}
           >

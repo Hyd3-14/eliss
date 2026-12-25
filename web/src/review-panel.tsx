@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { TagFields } from "./comment-composer";
+import { formatDateTime, t, type MessageKey } from "./i18n";
 import { Icon } from "./icons";
 import {
   isStaleSuggestion,
@@ -8,30 +9,27 @@ import {
   suggestionRange,
   type ReanchorCandidate,
   type ResolvedThread,
+  type ReviewKind,
   type ReviewStatus,
   type ReviewTags,
 } from "./review";
 
-const STATUS_LABEL: Record<ReviewStatus, string> = {
-  open: "未対応",
-  resolved: "解決",
-  orphaned: "孤児",
+const STATUS_KEY: Record<ReviewStatus, MessageKey> = {
+  open: "review.status.open",
+  resolved: "review.status.resolved",
+  orphaned: "review.status.orphaned",
+};
+
+const KIND_KEY: Record<ReviewKind, MessageKey> = {
+  typo: "review.kind.typo",
+  phrasing: "review.kind.phrasing",
+  logic: "review.kind.logic",
+  citation: "review.kind.citation",
+  question: "review.kind.question",
 };
 
 function flatQuote(exact: string): string {
   return exact.replace(/\s+/g, " ").trim();
-}
-
-/** ISO 8601 の日時を「12/16 19:05」の形にする。解釈できなければ元の文字列を返す */
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("ja-JP", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /**
@@ -75,9 +73,7 @@ export function ReviewPanel(props: {
         (kindFilter() === "" || r.thread.kind === kindFilter()),
     );
   const kindLabel = (kind: string | undefined) =>
-    kind && Object.hasOwn(KIND_LABEL, kind)
-      ? KIND_LABEL[kind as keyof typeof KIND_LABEL]
-      : undefined;
+    kind && Object.hasOwn(KIND_KEY, kind) ? t(KIND_KEY[kind as ReviewKind]) : undefined;
 
   // 未対応の巡回は原稿の出現順。末尾の次は先頭、先頭の前は末尾に戻る
   const openThreads = () =>
@@ -111,7 +107,7 @@ export function ReviewPanel(props: {
     event.preventDefault();
     const body = draft();
     if (body.trim() === "") {
-      setError("コメント本文を入力してください");
+      setError(t("review.error.emptyBody"));
       return;
     }
     const problem = props.onAdd(body, tags());
@@ -123,15 +119,15 @@ export function ReviewPanel(props: {
   };
 
   return (
-    <section class="review-panel" aria-label="レビューコメント" tabindex={-1}>
+    <section class="review-panel" aria-label={t("review.ariaLabel")} tabindex={-1}>
       <div class="review-head">
-        <h2>コメント（{visible().length}件）</h2>
+        <h2>{t("review.heading", { count: visible().length })}</h2>
         <div class="review-nav">
           <button
             type="button"
             class="icon-button"
-            aria-label="前の未対応へ"
-            title="前の未対応へ"
+            aria-label={t("review.prevOpen")}
+            title={t("review.prevOpen")}
             disabled={openThreads().length === 0}
             onClick={() => step(-1)}
           >
@@ -140,8 +136,8 @@ export function ReviewPanel(props: {
           <button
             type="button"
             class="icon-button"
-            aria-label="次の未対応へ"
-            title="次の未対応へ"
+            aria-label={t("review.nextOpen")}
+            title={t("review.nextOpen")}
             disabled={openThreads().length === 0}
             onClick={() => step(1)}
           >
@@ -155,19 +151,19 @@ export function ReviewPanel(props: {
           onClick={() => setOpenOnly(!openOnly())}
         >
           <Icon name="list-filter" />
-          未対応のみ
+          {t("review.openOnly")}
         </button>
       </div>
       <div class="review-filters">
         <select
           class="review-select"
-          aria-label="種別で絞り込む"
+          aria-label={t("review.filterKindAria")}
           value={kindFilter()}
           onChange={(event) => setKindFilter(event.currentTarget.value)}
         >
-          <option value="">すべての種別</option>
-          <For each={Object.entries(KIND_LABEL)}>
-            {([value, label]) => <option value={value}>{label}</option>}
+          <option value="">{t("review.allKinds")}</option>
+          <For each={Object.keys(KIND_LABEL) as ReviewKind[]}>
+            {(value) => <option value={value}>{t(KIND_KEY[value])}</option>}
           </For>
         </select>
         <button
@@ -177,7 +173,7 @@ export function ReviewPanel(props: {
           onClick={() => setBlockingOnly(!blockingOnly())}
         >
           <Icon name="list-filter" />
-          ブロッカーのみ
+          {t("review.blockingOnly")}
         </button>
       </div>
       <Show
@@ -185,10 +181,10 @@ export function ReviewPanel(props: {
         fallback={
           <p class="review-empty">
             {props.threads.length === 0
-              ? "このファイルへのコメントはまだありません。"
+              ? t("review.empty.none")
               : blockingOnly() || kindFilter() !== ""
-                ? "条件に合うコメントはありません。"
-                : "未対応のコメントはありません。"}
+                ? t("review.empty.filtered")
+                : t("review.empty.noOpen")}
           </p>
         }
       >
@@ -209,16 +205,19 @@ export function ReviewPanel(props: {
                   onClick={() => props.onSelect(item())}
                 >
                   <span class={`review-badge badge-${item().status}`}>
-                    {STATUS_LABEL[item().status]}
+                    {t(STATUS_KEY[item().status])}
                   </span>
                   <Show when={item().thread.blocking === true}>
-                    <span class="review-tag review-tag-blocking">ブロッカー</span>
+                    <span class="review-tag review-tag-blocking">{t("review.blocking")}</span>
                   </Show>
                   <Show when={kindLabel(item().thread.kind)}>
                     <span class="review-tag">{kindLabel(item().thread.kind)}</span>
                   </Show>
                   <span class="review-meta">
-                    {item().position.line}行目 · コメント{item().thread.comments.length}件 ·{" "}
+                    {t("review.metaLine", {
+                      line: item().position.line,
+                      count: item().thread.comments.length,
+                    })}
                     {formatDateTime(item().thread.created_at)}
                   </span>
                 </button>
@@ -227,30 +226,31 @@ export function ReviewPanel(props: {
                 </blockquote>
                 <Show when={item().status === "orphaned"}>
                   <p class="review-orphaned-note">
-                    引用文が原稿から見つかりません（最後に解決できたのは {item().position.line}
-                    行目付近です）。
+                    {t("review.orphanedNote", { line: item().position.line })}
                   </p>
                 </Show>
                 <Show when={item().status === "orphaned" && props.selectedId === item().thread.id}>
-                  <div class="review-candidates" role="group" aria-label="再アンカー候補">
+                  <div
+                    class="review-candidates"
+                    role="group"
+                    aria-label={t("review.reanchorCandidates")}
+                  >
                     <For
                       each={reanchorCandidates(props.text, item().thread.anchor, item().position)}
-                      fallback={
-                        <p class="review-candidates-empty">
-                          似た箇所がありません。原稿を選択して付け直すか、解決してください。
-                        </p>
-                      }
+                      fallback={<p class="review-candidates-empty">{t("review.reanchorEmpty")}</p>}
                     >
                       {(candidate) => (
                         <div class="review-candidate">
-                          <span class="review-meta">{candidate.line}行目</span>
+                          <span class="review-meta">
+                            {t("review.line", { line: candidate.line })}
+                          </span>
                           <blockquote class="review-quote-text">{candidate.text}</blockquote>
                           <button
                             type="button"
                             class="button review-accept"
                             onClick={() => setReanchorError(props.onReanchor(item(), candidate))}
                           >
-                            ここに再アンカー
+                            {t("review.reanchorHere")}
                           </button>
                         </div>
                       )}
@@ -260,7 +260,7 @@ export function ReviewPanel(props: {
                       class="button review-status"
                       onClick={() => setReanchorError(props.onReanchor(item()))}
                     >
-                      選択範囲に再アンカー
+                      {t("review.reanchorSelection")}
                     </button>
                     <Show when={reanchorError()}>
                       <p class="review-error" role="alert">
@@ -281,11 +281,19 @@ export function ReviewPanel(props: {
                         </div>
                         <p class="review-body">{comment.body}</p>
                         <Show when={comment.suggestion !== undefined}>
-                          <div class="review-suggestion" role="group" aria-label="修正案">
+                          <div
+                            class="review-suggestion"
+                            role="group"
+                            aria-label={t("review.suggestionAria")}
+                          >
                             <del>{comment.suggestion_for ?? item().thread.anchor.exact}</del>
                             <Show
                               when={comment.suggestion !== ""}
-                              fallback={<p class="review-suggestion-empty">削除</p>}
+                              fallback={
+                                <p class="review-suggestion-empty">
+                                  {t("review.suggestionDelete")}
+                                </p>
+                              }
                             >
                               <ins>{comment.suggestion}</ins>
                             </Show>
@@ -300,7 +308,7 @@ export function ReviewPanel(props: {
                                 onClick={() => props.onAccept(item(), comment.suggestion!)}
                               >
                                 <Icon name="circle-check" />
-                                採用
+                                {t("review.accept")}
                               </button>
                               <Show
                                 when={
@@ -311,8 +319,8 @@ export function ReviewPanel(props: {
                                 <p class="review-orphaned-note">
                                   {item().status === "orphaned" ||
                                   isStaleSuggestion(item().thread, comment)
-                                    ? "原稿が変わったため採用できません。"
-                                    : "引用文の位置を一意に特定できないため採用できません。"}
+                                    ? t("review.cannotAcceptChanged")
+                                    : t("review.cannotAcceptAmbiguous")}
                                 </p>
                               </Show>
                             </Show>
@@ -325,10 +333,10 @@ export function ReviewPanel(props: {
                 <Show when={props.selectedId === item().thread.id}>
                   <form class="review-reply" onSubmit={(event) => submitReply(event, item())}>
                     <textarea
-                      aria-label="返信"
+                      aria-label={t("review.reply")}
                       rows={2}
                       value={replies()[item().thread.id] ?? ""}
-                      placeholder="返信"
+                      placeholder={t("review.reply")}
                       onInput={(event) => {
                         const id = item().thread.id;
                         const value = event.currentTarget.value;
@@ -338,7 +346,7 @@ export function ReviewPanel(props: {
                     <div class="review-actions">
                       <button type="submit" class="button">
                         <Icon name="reply" />
-                        返信
+                        {t("review.reply")}
                       </button>
                       <button
                         type="button"
@@ -352,10 +360,10 @@ export function ReviewPanel(props: {
                       >
                         <Icon name={item().status === "resolved" ? "rotate-ccw" : "circle-check"} />
                         {item().status === "resolved"
-                          ? "再オープン"
+                          ? t("review.reopen")
                           : item().status === "orphaned"
-                            ? "修正済みとして解決"
-                            : "解決"}
+                            ? t("review.resolveAsFixed")
+                            : t("review.resolve")}
                       </button>
                     </div>
                   </form>
@@ -366,24 +374,21 @@ export function ReviewPanel(props: {
         </ul>
       </Show>
       <Show when={props.otherCount > 0}>
-        <p class="review-other">
-          他のファイルを対象にするコメントが {props.otherCount}{" "}
-          件あります（そのファイルを開くと表示されます）。
-        </p>
+        <p class="review-other">{t("review.otherFiles", { count: props.otherCount })}</p>
       </Show>
       <form class="review-add" onSubmit={submit}>
-        <label for="review-draft">コメントを付ける</label>
+        <label for="review-draft">{t("review.addComment")}</label>
         <textarea
           id="review-draft"
           rows={2}
           value={draft()}
-          placeholder="選択した範囲（無ければカーソルのある文）へのコメント"
+          placeholder={t("review.draftPlaceholder")}
           onInput={(event) => setDraft(event.currentTarget.value)}
         />
         <TagFields tags={tags()} onChange={setTags} />
         <button type="submit" class="button">
           <Icon name="message-square-plus" />
-          コメントを付ける
+          {t("review.addComment")}
         </button>
         <Show when={error()}>
           <p class="review-error" role="alert">

@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { t, type MessageKey } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
 /** 760px 以下の1カラムで表示する画面（#57）。CSS が `.app[data-tab]` で切り替える */
@@ -6,16 +7,16 @@ export type Tab = "files" | "edit" | "preview" | "comments";
 
 export const MOBILE_QUERY = "(max-width: 760px)";
 
-const TABS: ReadonlyArray<{ tab: Tab; label: string; icon: IconName }> = [
-  { tab: "files", label: "ファイル", icon: "folder" },
-  { tab: "edit", label: "編集", icon: "pencil" },
-  { tab: "preview", label: "プレビュー", icon: "eye" },
-  { tab: "comments", label: "コメント", icon: "message-square" },
+const TABS: ReadonlyArray<{ tab: Tab; key: MessageKey; icon: IconName }> = [
+  { tab: "files", key: "tab.files", icon: "folder" },
+  { tab: "edit", key: "tab.edit", icon: "pencil" },
+  { tab: "preview", key: "tab.preview", icon: "eye" },
+  { tab: "comments", key: "tab.comments", icon: "message-square" },
 ];
 
 export function TabBar(props: { tab: Tab; onChange: (tab: Tab) => void }) {
   return (
-    <nav class="tab-bar" aria-label="画面の切り替え">
+    <nav class="tab-bar" aria-label={t("tab.group")}>
       <For each={TABS}>
         {(item) => (
           <button
@@ -25,7 +26,7 @@ export function TabBar(props: { tab: Tab; onChange: (tab: Tab) => void }) {
             onClick={() => props.onChange(item.tab)}
           >
             <Icon name={item.icon} />
-            {item.label}
+            {t(item.key)}
           </button>
         )}
       </For>
@@ -86,33 +87,37 @@ export const LIMITS = {
 const clamp = (value: number, [min, max]: readonly [number, number]) =>
   Math.min(max, Math.max(min, Math.round(value)));
 
-const MODES: ReadonlyArray<{ mode: ViewMode; label: string }> = [
-  { mode: "editor", label: "エディタのみ" },
-  { mode: "split", label: "分割" },
-  { mode: "preview", label: "PDFのみ" },
+const MODES: ReadonlyArray<{ mode: ViewMode; label: string; key: MessageKey }> = [
+  { mode: "editor", label: "エディタのみ", key: "viewMode.editor" },
+  { mode: "split", label: "分割", key: "viewMode.split" },
+  { mode: "preview", label: "PDFのみ", key: "viewMode.preview" },
 ];
 
 export const PURPOSES: ReadonlyArray<{
   purpose: Purpose;
   label: string;
+  key: MessageKey;
   icon: IconName;
   preset: Pick<Layout, "mode" | "treeOpen" | "reviewOpen">;
 }> = [
   {
     purpose: "write",
     label: "執筆",
+    key: "purpose.write",
     icon: "pencil",
     preset: { mode: "editor", treeOpen: false, reviewOpen: false },
   },
   {
     purpose: "review",
     label: "添削",
+    key: "purpose.review",
     icon: "highlighter",
     preset: { mode: "preview", treeOpen: false, reviewOpen: true },
   },
   {
     purpose: "compare",
     label: "比較",
+    key: "purpose.compare",
     icon: "columns-2",
     preset: { mode: "split", treeOpen: true, reviewOpen: true },
   },
@@ -175,7 +180,7 @@ export function loadLayout(storage: Storage): Layout {
 
 export function PurposeSwitch(props: { purpose: Purpose; onChange: (purpose: Purpose) => void }) {
   return (
-    <div class="layout-switch" role="group" aria-label="目的別モード">
+    <div class="layout-switch" role="group" aria-label={t("purpose.group")}>
       <For each={PURPOSES}>
         {(item, index) => (
           <button
@@ -183,12 +188,12 @@ export function PurposeSwitch(props: { purpose: Purpose; onChange: (purpose: Pur
             class="button layout-option"
             data-purpose={item.purpose}
             aria-pressed={props.purpose === item.purpose ? "true" : "false"}
-            aria-label={item.label}
-            title={`${item.label} (Ctrl+Shift+${index() + 1})`}
+            aria-label={t(item.key)}
+            title={`${t(item.key)} (Ctrl+Shift+${index() + 1})`}
             onClick={() => props.onChange(item.purpose)}
           >
             <Icon name={item.icon} />
-            <span class="purpose-name">{item.label}</span>
+            <span class="purpose-name">{t(item.key)}</span>
           </button>
         )}
       </For>
@@ -198,7 +203,7 @@ export function PurposeSwitch(props: { purpose: Purpose; onChange: (purpose: Pur
 
 export function LayoutSwitch(props: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {
   return (
-    <div class="layout-switch" role="group" aria-label="表示モード">
+    <div class="layout-switch" role="group" aria-label={t("viewMode.group")}>
       <For each={MODES}>
         {(item) => (
           <button
@@ -208,7 +213,7 @@ export function LayoutSwitch(props: { mode: ViewMode; onChange: (mode: ViewMode)
             aria-pressed={props.mode === item.mode ? "true" : "false"}
             onClick={() => props.onChange(item.mode)}
           >
-            {item.label}
+            {t(item.key)}
           </button>
         )}
       </For>
@@ -223,7 +228,7 @@ export function SidebarToggle(props: {
   open: boolean;
   onToggle: () => void;
 }) {
-  const label = () => `${props.name}を${props.open ? "閉じる" : "開く"}`;
+  const label = () => t(props.open ? "sidebar.close" : "sidebar.open", { name: props.name });
   return (
     <button
       type="button"

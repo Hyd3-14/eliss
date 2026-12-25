@@ -1,28 +1,51 @@
 import { For, onSettled } from "solid-js";
+import { locale, LOCALE_LABEL, LOCALES, t, type Locale, type MessageKey } from "./i18n";
 import { Icon } from "./icons";
 import {
-  COMPILE_MODE_OPTIONS,
-  EDITOR_FONT_OPTIONS,
   LINE_HEIGHT_OPTIONS,
-  LINE_WIDTH_OPTIONS,
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
   normalizeMaxPages,
   TAB_WIDTH_OPTIONS,
+  type CompileMode,
+  type EditorFont,
+  type EditorLineWidth,
   type Settings,
 } from "./settings";
-import { THEME_LABEL, type Theme } from "./theme";
+import type { Theme } from "./theme";
 
 const THEMES: readonly Theme[] = ["light", "dark", "navy"];
+const THEME_KEY: Record<Theme, MessageKey> = {
+  light: "theme.light",
+  dark: "theme.dark",
+  navy: "theme.navy",
+};
+const FONT_OPTIONS: readonly { value: EditorFont; key: MessageKey }[] = [
+  { value: "mono", key: "settings.font.mono" },
+  { value: "mincho", key: "settings.font.mincho" },
+  { value: "gothic", key: "settings.font.gothic" },
+];
+const WIDTH_OPTIONS: readonly { value: EditorLineWidth; label?: string; key?: MessageKey }[] = [
+  { value: 40, label: "40" },
+  { value: 48, label: "48" },
+  { value: "none", key: "settings.lineWidth.none" },
+];
+const COMPILE_OPTIONS: readonly { value: CompileMode; key: MessageKey }[] = [
+  { value: "auto", key: "settings.compileMode.auto" },
+  { value: "manual", key: "settings.compileMode.manual" },
+];
 
 /** 設定モーダル（3 カテゴリ: 見た目・書体 / 執筆・操作 / レビュー・提出） */
 export function SettingsDialog(props: {
   theme: Theme;
   settings: Settings;
+  locale?: Locale;
   onThemeChange: (theme: Theme) => void;
+  onLocaleChange?: (locale: Locale) => void;
   onChange: (patch: Partial<Settings>) => void;
   onClose: () => void;
 }) {
+  const activeLocale = () => props.locale ?? locale();
   let dialog: HTMLDialogElement | undefined = undefined;
   onSettled(() => {
     dialog?.showModal?.();
@@ -39,12 +62,12 @@ export function SettingsDialog(props: {
       }}
     >
       <div class="settings-head">
-        <h2 id="settings-title">設定</h2>
+        <h2 id="settings-title">{t("settings.title")}</h2>
         <button
           type="button"
           class="icon-button"
-          aria-label="閉じる"
-          title="閉じる"
+          aria-label={t("common.close")}
+          title={t("common.close")}
           onClick={() => props.onClose()}
         >
           <Icon name="x" />
@@ -52,10 +75,29 @@ export function SettingsDialog(props: {
       </div>
 
       <section class="settings-section" aria-labelledby="settings-cat-appearance">
-        <h3 id="settings-cat-appearance">見た目・書体</h3>
+        <h3 id="settings-cat-appearance">{t("settings.cat.appearance")}</h3>
         <div class="settings-row">
-          <span class="settings-label">テーマ</span>
-          <div class="settings-group" role="group" aria-label="テーマ">
+          <span class="settings-label">{t("locale.label")}</span>
+          <div class="settings-group" role="group" aria-label={t("locale.label")}>
+            <For each={LOCALES}>
+              {(loc) => (
+                <button
+                  type="button"
+                  class="button settings-option"
+                  data-setting-locale={loc}
+                  aria-pressed={activeLocale() === loc ? "true" : "false"}
+                  onClick={() => props.onLocaleChange?.(loc)}
+                >
+                  {LOCALE_LABEL[loc]}
+                </button>
+              )}
+            </For>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <span class="settings-label">{t("theme.label")}</span>
+          <div class="settings-group" role="group" aria-label={t("theme.label")}>
             <For each={THEMES}>
               {(theme) => (
                 <button
@@ -65,7 +107,7 @@ export function SettingsDialog(props: {
                   aria-pressed={props.theme === theme ? "true" : "false"}
                   onClick={() => props.onThemeChange(theme)}
                 >
-                  {THEME_LABEL[theme]}
+                  {t(THEME_KEY[theme])}
                 </button>
               )}
             </For>
@@ -73,9 +115,9 @@ export function SettingsDialog(props: {
         </div>
 
         <div class="settings-row">
-          <span class="settings-label">エディタ書体</span>
-          <div class="settings-group" role="group" aria-label="エディタ書体">
-            <For each={EDITOR_FONT_OPTIONS}>
+          <span class="settings-label">{t("settings.editorFont")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.editorFont")}>
+            <For each={FONT_OPTIONS}>
               {(option) => (
                 <button
                   type="button"
@@ -84,7 +126,7 @@ export function SettingsDialog(props: {
                   aria-pressed={props.settings.editorFont === option.value ? "true" : "false"}
                   onClick={() => props.onChange({ editorFont: option.value })}
                 >
-                  {option.label}
+                  {t(option.key)}
                 </button>
               )}
             </For>
@@ -92,7 +134,7 @@ export function SettingsDialog(props: {
         </div>
 
         <label class="settings-row">
-          <span class="settings-label">文字サイズ</span>
+          <span class="settings-label">{t("settings.fontSize")}</span>
           <div class="settings-range">
             <input
               type="range"
@@ -107,8 +149,8 @@ export function SettingsDialog(props: {
         </label>
 
         <div class="settings-row">
-          <span class="settings-label">行間</span>
-          <div class="settings-group" role="group" aria-label="行間">
+          <span class="settings-label">{t("settings.lineHeight")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.lineHeight")}>
             <For each={LINE_HEIGHT_OPTIONS}>
               {(value) => (
                 <button
@@ -126,9 +168,9 @@ export function SettingsDialog(props: {
         </div>
 
         <div class="settings-row">
-          <span class="settings-label">1 行文字数</span>
-          <div class="settings-group" role="group" aria-label="1 行文字数">
-            <For each={LINE_WIDTH_OPTIONS}>
+          <span class="settings-label">{t("settings.lineWidth")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.lineWidth")}>
+            <For each={WIDTH_OPTIONS}>
               {(option) => (
                 <button
                   type="button"
@@ -137,7 +179,7 @@ export function SettingsDialog(props: {
                   aria-pressed={props.settings.lineWidth === option.value ? "true" : "false"}
                   onClick={() => props.onChange({ lineWidth: option.value })}
                 >
-                  {option.label}
+                  {option.key ? t(option.key) : option.label}
                 </button>
               )}
             </For>
@@ -146,10 +188,10 @@ export function SettingsDialog(props: {
       </section>
 
       <section class="settings-section" aria-labelledby="settings-cat-editing">
-        <h3 id="settings-cat-editing">執筆・操作</h3>
+        <h3 id="settings-cat-editing">{t("settings.cat.editing")}</h3>
         <div class="settings-row">
-          <span class="settings-label">タブ幅</span>
-          <div class="settings-group" role="group" aria-label="タブ幅">
+          <span class="settings-label">{t("settings.tabWidth")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.tabWidth")}>
             <For each={TAB_WIDTH_OPTIONS}>
               {(value) => (
                 <button
@@ -167,9 +209,9 @@ export function SettingsDialog(props: {
         </div>
 
         <div class="settings-row">
-          <span class="settings-label">自動コンパイル</span>
-          <div class="settings-group" role="group" aria-label="自動コンパイル">
-            <For each={COMPILE_MODE_OPTIONS}>
+          <span class="settings-label">{t("settings.compileMode")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.compileMode")}>
+            <For each={COMPILE_OPTIONS}>
               {(option) => (
                 <button
                   type="button"
@@ -178,7 +220,7 @@ export function SettingsDialog(props: {
                   aria-pressed={props.settings.compileMode === option.value ? "true" : "false"}
                   onClick={() => props.onChange({ compileMode: option.value })}
                 >
-                  {option.label}
+                  {t(option.key)}
                 </button>
               )}
             </For>
@@ -187,9 +229,9 @@ export function SettingsDialog(props: {
       </section>
 
       <section class="settings-section" aria-labelledby="settings-cat-review">
-        <h3 id="settings-cat-review">レビュー・提出</h3>
+        <h3 id="settings-cat-review">{t("settings.cat.review")}</h3>
         <label class="settings-row">
-          <span class="settings-label">コメント著者名</span>
+          <span class="settings-label">{t("settings.author")}</span>
           <input
             type="text"
             class="settings-input"
@@ -201,7 +243,7 @@ export function SettingsDialog(props: {
         </label>
 
         <label class="settings-row">
-          <span class="settings-label">上限ページ数</span>
+          <span class="settings-label">{t("settings.maxPages")}</span>
           <input
             type="number"
             min="1"

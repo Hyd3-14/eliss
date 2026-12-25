@@ -16,6 +16,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: BASE_URL,
+    locale: "ja-JP",
     trace: "retain-on-failure",
   },
   webServer: [

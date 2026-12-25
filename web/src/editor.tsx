@@ -12,6 +12,7 @@ import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
 import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
+import { t } from "./i18n";
 import type { ReviewTags } from "./review";
 import type { Files } from "./files";
 import type { ReviewStatus } from "./review";
@@ -348,8 +349,8 @@ export function DiagnosticsPanel(props: {
 }) {
   return (
     <Show when={props.diagnostics.length > 0}>
-      <section class="diagnostics" aria-label="コンパイル診断">
-        <h2>診断（{props.diagnostics.length}件）</h2>
+      <section class="diagnostics" aria-label={t("diagnostics.ariaLabel")}>
+        <h2>{t("diagnostics.heading", { count: props.diagnostics.length })}</h2>
         <ul>
           <For each={props.diagnostics}>
             {(d) => (
@@ -357,8 +358,12 @@ export function DiagnosticsPanel(props: {
                 <button type="button" onClick={() => props.onSelect(d)}>
                   <span class="diag-pos">
                     {d.line !== undefined
-                      ? `${d.path || "main.typ"} ${d.line}行 ${d.column ?? 1}列`
-                      : d.path || "位置なし"}
+                      ? t("diagnostics.pos", {
+                          path: d.path || "main.typ",
+                          line: d.line,
+                          column: d.column ?? 1,
+                        })
+                      : d.path || t("diagnostics.noPos")}
                   </span>
                   {`: ${d.severity}: ${d.message}`}
                 </button>

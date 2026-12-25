@@ -1,5 +1,6 @@
 import { Show, untrack } from "solid-js";
 import { CommentComposer, CommentTrigger } from "./comment-composer";
+import { t } from "./i18n";
 import { Icon } from "./icons";
 import type { ReviewTags } from "./review";
 
@@ -45,7 +46,7 @@ function OpenComment(props: PdfCommentProps) {
         <div
           class="comment-composer"
           role="group"
-          aria-label="選択範囲へのコメント"
+          aria-label={t("review.composerAria")}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -53,16 +54,16 @@ function OpenComment(props: PdfCommentProps) {
           }}
         >
           <p class="comment-note" role="alert">
-            選んだ範囲と一致する原稿が見つかりません。エディタで範囲を選んでください。
+            {t("review.pdfNoteNotFound")}
           </p>
           <div class="review-actions">
             <button type="button" class="button" onClick={() => props.onEditor()}>
-              エディタで選ぶ
+              {t("review.pickInEditor")}
             </button>
             <button
               type="button"
               class="icon-button"
-              aria-label="閉じる"
+              aria-label={t("common.close")}
               onClick={() => props.onClose()}
             >
               <Icon name="x" />
@@ -75,7 +76,7 @@ function OpenComment(props: PdfCommentProps) {
         note={
           <Show when={props.target?.exact === false}>
             <p class="comment-note" role="alert">
-              原稿と完全には一致しないため、次の段落に付けます。
+              {t("review.pdfNoteFallback")}
             </p>
             <blockquote class="review-quote-text">{props.target?.quote}</blockquote>
           </Show>

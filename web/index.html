@@ -17,6 +17,18 @@
       } catch {
         document.documentElement.dataset.theme = "light";
       }
+      // 初回描画前に lang を決める。保存済みの選択があればそれを、無ければブラウザ言語を初期値にする（#143）
+      try {
+        var storedLocale = localStorage.getItem("eliss-web:locale");
+        document.documentElement.lang =
+          storedLocale === "ja" || storedLocale === "en"
+            ? storedLocale
+            : (navigator.language || "").toLowerCase().indexOf("ja") === 0
+              ? "ja"
+              : "en";
+      } catch {
+        document.documentElement.lang = "en";
+      }
     </script>
     <title>Eliss — Typst・LaTeX エディタ</title>
     <meta

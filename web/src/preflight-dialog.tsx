@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { t } from "./i18n";
 import { Icon } from "./icons";
 import {
   checkPreflight,
@@ -57,19 +58,19 @@ export function PreflightDialog(props: {
       }}
     >
       <div class="preflight-head">
-        <h2 id="preflight-title">提出前チェック</h2>
+        <h2 id="preflight-title">{t("preflight.title")}</h2>
         <button
           type="button"
           class="icon-button"
-          aria-label="閉じる"
-          title="閉じる"
+          aria-label={t("common.close")}
+          title={t("common.close")}
           onClick={() => props.onClose()}
         >
           <Icon name="x" />
         </button>
       </div>
       <p class="preflight-summary" role="status">
-        {failed() === 0 ? "すべて OK" : `NG ${failed()}件`}
+        {failed() === 0 ? t("preflight.allOk") : t("preflight.ngCount", { count: failed() })}
       </p>
       <ul class="preflight-list">
         <For each={checks()} keyed={(c) => c.id}>
@@ -78,7 +79,7 @@ export function PreflightDialog(props: {
               <div class="preflight-row">
                 <span class="preflight-mark">
                   <Icon name={check().ok ? "circle-check" : "circle-x"} />
-                  {check().ok ? "OK" : "NG"}
+                  {check().ok ? t("common.ok") : t("common.ng")}
                 </span>
                 <span>{check().label}</span>
                 <span class="preflight-detail">{check().detail}</span>
@@ -110,7 +111,7 @@ export function PreflightDialog(props: {
         </For>
       </ul>
       <label class="preflight-limit">
-        ページ上限
+        {t("preflight.pageLimit")}
         <input
           type="number"
           min="1"
