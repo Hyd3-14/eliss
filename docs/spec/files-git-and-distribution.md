@@ -1,0 +1,83 @@
+# ファイル・Git・配布（Files, Git & Distribution）
+
+保存境界、素材ファイル、最小 3 操作の Git UI、公開デモとライセンス境界、および既存 Open Issue 10 件と新設 BDD Issue 候補の対応表を定義します。
+
+## 保存境界
+
+正式な記録は Git リポジトリだけに置き、アプリ内に独自の永続データベースを持ちません。
+
+| 層 | 保存内容 | 性質 |
+| --- | --- | --- |
+| Git リポジトリ（本文 + `.review/`） | 原稿（`.typ` / `.tex`）、素材ファイル、`.review/threads/*.json`、`.review/authors.json` | 唯一の正式な記録（Stage 2 以降） |
+| ブラウザ `localStorage` | ログイン不要エディタの原稿、レイアウト設定（`eliss-web:layout`）、テーマ（`eliss-web:theme`）、ページ上限（`eliss-web:max-pages`） | 端末ローカルの一時状態・設定 |
+| ブラウザ OPFS | LaTeX（retex）キャッシュなど再取得・再生成できる大きなデータ（ADR 0002） | 再生成可能なキャッシュ |
+| サーバー側（Cloudflare Workers + Hono） | GitHub OAuth トークン交換や Git API 中継（Stage 2 で導入） | 状態を保持しない中継層 |
+
+- コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
+- TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
+
+## 素材ファイル
+
+- 画像（PNG / JPEG / SVG など）や文献データベース（`.bib`）は、原稿ファイルと同様にプロジェクト内の相対パスで扱います（[#63](https://github.com/Hyd3-14/eliss/issues/63) で Web 取り込み対応済み）。
+- 画像を開いたときはエディタ面（`--surface`）にプレビューとファイル名・サイズを表示します。
+- `.review/` 配下はレビュー専用領域とし、素材ファイルやビルド成果物を混ぜません。
+- CLI と MCP は `--project` ルート外を指すパス（`..`、絶対パス、ルート外への symlink）を拒否します。
+
+## 最小 3 操作の Git UI
+
+フル機能の Git クライアントは Non-Goal です（[vision-and-non-goals.md](vision-and-non-goals.md)）。学生と先生が迷わず使えるよう、Web UI で提供する Git 操作は次の **3 操作** に限定します。
+
+| 操作 | 役割 | 補足 |
+| --- | --- | --- |
+| 1. チェックポイント保存 | 現在の原稿・`.review/` を意味のある単位でコミット・保存する | 自動下書き保存とは別に、節の完成や提出時点を残す |
+| 2. 前回 / タグとの比較 | 直前のチェックポイントや提出タグとの差分（本文・PDF・解決済みコメント）を確認する | [#64](https://github.com/Hyd3-14/eliss/issues/64) と `report --since` に接続 |
+| 3. 共有・提出 | 先生への共有リンク発行、または提出先リポジトリ・提出タグへの送信を行う | [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#12](https://github.com/Hyd3-14/eliss/issues/12) に接続 |
+
+- `rebase`、`cherry-pick`、手動マージ戦略切替、複雑なブランチ管理は Web UI へ持ち込みません。必要な開発者はローカル Git を使います。
+
+## 公開デモとライセンス境界
+
+### 公開デモ（ログイン不要）
+
+- 現行の公開 URL（https://eliss-web.hyd3-14.workers.dev/）は、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せるデモとして維持します。
+- Git 連携・認証（[#9](https://github.com/Hyd3-14/eliss/issues/9), [#10](https://github.com/Hyd3-14/eliss/issues/10)）の導入後も、初回訪問者がスターを付ける前に価値を体験できるよう、ログイン不要デモと認証済みプロジェクト画面を分けます。
+
+### OSS / ライセンス境界
+
+- **確認済みの現状（2026-12-25 時点）**: リポジトリ直下の `LICENSE` は **MIT License**（`Copyright (c) 2026 Hyd3-14`）です。
+- **検討方針**: 外部からの採用・貢献のしやすさ（MIT）と、ホスティング版や派生物の公開義務（AGPL-3.0）の境界は、Git 連携・サーバー層（Hono API）を外部公開する前に整理します。仕様（`.review/` スキーマとフォーマット）は他ツールが自由に実装できるオープンな形式に保ちます。
+- ライセンス変更そのものは不可逆な影響が大きいため、この文書では決定済みとせず、オーナー判断で別途 Issue 化して決めます。
+
+## 既存 Open Issue 10 件の対応表
+
+2026-12-25 時点の Open Issue 10 件と、各領域 SSoT の対応関係です。
+
+| Issue | タイトル（要約） | 関連 SSoT | 位置づけ・接続 |
+| --- | --- | --- | --- |
+| [#9](https://github.com/Hyd3-14/eliss/issues/9) | Git 連携（Hono 導入と GitHub OAuth、repo の読み書き） | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Stage 2 本体。最小 3 操作 Git UI と学生オンボーディングの土台 |
+| [#10](https://github.com/Hyd3-14/eliss/issues/10) | Cloudflare Access で eliss-web に認証をかける | `files-git-and-distribution.md` / `ux-and-onboarding.md` | アカウント基盤を自作しない認証境界。デモとの分離に注意 |
+| [#11](https://github.com/Hyd3-14/eliss/issues/11) | レビュー待ち横断ダッシュボードを作る | `review-and-quality-gate.md` / `docs/roadmap.md` | Stage 4。`.review/` の再計算のみで集計（文字数・コミット数は出さない） |
+| [#12](https://github.com/Hyd3-14/eliss/issues/12) | テンプレからの配布・回収の流れを作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Stage 3。学生オンボーディングの「テンプレ自動作成」と「共有・提出」 |
+| [#13](https://github.com/Hyd3-14/eliss/issues/13) | Typst から LaTeX への書き出し（提出用の片道変換） | `vision-and-non-goals.md` / `docs/roadmap.md` | LaTeX 提出の逃がし道。レビュー・入力支援は Non-Goal のまま |
+| [#23](https://github.com/Hyd3-14/eliss/issues/23) | E2E フレームワーク e2e の試行 | `docs/bdd-issue.md` / `docs/README.md` | BDD シナリオと E2E テスト名の対応を検証する基盤候補 |
+| [#61](https://github.com/Hyd3-14/eliss/issues/61) | プロジェクト一覧と入り口画面を作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | 学生・先生の入口。ログイン不要デモと認証済み一覧の分岐 |
+| [#64](https://github.com/Hyd3-14/eliss/issues/64) | Git の履歴と差分をブラウザで読めるようにする | `files-git-and-distribution.md` / `review-and-quality-gate.md` | 最小 3 操作のうち「前回 / タグとの比較」を担う（#9 に依存） |
+| [#71](https://github.com/Hyd3-14/eliss/issues/71) | ブラウザで LaTeX 原稿（.tex）をコンパイルして PDF プレビューを表示する | `vision-and-non-goals.md` / `docs/roadmap.md` | 子 Issue はマージ済み、親は open。コンパイルのみ対応（レビューは対象外） |
+| [#81](https://github.com/Hyd3-14/eliss/issues/81) | R2 の無料枠を超えそうになると通知が届き、ミラー配信を止められる | `files-git-and-distribution.md` / `docs/operations/tlnet-mirror.md` | 手動設定が残る運用タスク（ADR 0006） |
+
+## 新設すべき BDD Issue 候補
+
+SSoT で明文化した方針のうち、既存 Open Issue にまだ含まれていない縦切りの候補です。着手前に [`docs/bdd-issue.md`](../bdd-issue.md) の形式で起票します。
+
+| 候補 | 対象 SSoT | 期待する振る舞い（BDD 観点） |
+| --- | --- | --- |
+| ヘッダー 4 塊への整理と低頻度操作の退避 | `ux-and-onboarding.md` | 常時表示が 4 塊に収まり、退避した操作へパレット／設定／オーバーフローから到達できる |
+| コメント展開時のツリー自動収納と PDF 幅死守 | `ux-and-onboarding.md` | コメント欄を開くとファイルツリーが収納され、狭いデスクトップ幅でも PDF の閲覧幅が保たれる |
+| ファイルツリーの行全体クリック開閉と右クリックメニュー | `ux-and-onboarding.md` | 行クリックで開閉でき、右クリックから新規・改名・複製・削除・パスコピー・メイン指定が完結する |
+| UX モーション・状態遷移と `prefers-reduced-motion` 対応 | `ux-and-onboarding.md` | 開閉・切替・Suggestion 採用の遷移が動き、`reduce` 設定時は移動・透明度遷移が抑えられる |
+| アプリ UI の日英 i18n（`en` / `ja` 切替と辞書分離） | `ux-and-onboarding.md` | ブラウザ言語の自動判定と設定モーダルからの切替ができ、ユーザー向け文言に禁止語が残らない |
+| 公開面の英語ファースト化（`README.md` / `README.ja.md` / OGP） | `vision-and-non-goals.md` | 英語の入口と日本語版が相互リンクされ、デモ URL へ即到達できる |
+| 最小 3 操作 Git UI（「チェックポイント保存」「比較」「共有・提出」） | `files-git-and-distribution.md` | #9・#64 と接続し、非対応の高度な Git 操作を出さずに 3 操作だけで往復できる |
+| `preflight` と共通 Linter / 論文 Skill の品質ゲート統合 | `review-and-quality-gate.md` | ページ上限・ブロッカー 0・警告 0 と共通 Linter の結果を CLI / CI / Web から同じ基準で確認できる |
+| 学生最速オンボーディング導線（登録→作成→コンパイル→共有） | `ux-and-onboarding.md` | 初回利用の学生が途中で迷わず先生への共有リンク発行まで 1 本の導線で完結できる |
+| 公開デモと認証済みプロジェクトのライセンス・境界整理 | `files-git-and-distribution.md` | MIT と AGPL-3.0 等の比較判断を記録し、デモ導線と認証境界の前提を確定する |
