@@ -646,9 +646,7 @@ export function FileTree(props: {
                   aria-label={isOpen() ? `${node.path} を閉じる` : `${node.path} を開く`}
                   onClick={() => toggleFolder(node.path)}
                 >
-                  <Show when={isOpen()} fallback={<Icon name="chevron-right" />}>
-                    <Icon name="chevron-down" />
-                  </Show>
+                  <Icon name="chevron-right" />
                 </button>
                 <button
                   type="button"
@@ -699,7 +697,7 @@ export function FileTree(props: {
           </Show>
         </div>
         <Show when={isOpen()}>
-          <ul>
+          <ul class="folder-children">
             <Show when={isCreatingHere() && creating()}>
               {(state) => (
                 <li class="file-create-row" style={`padding-left: ${(depth + 1) * 14}px`}>

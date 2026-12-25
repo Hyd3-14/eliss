@@ -548,6 +548,12 @@ export function App() {
     selectThread({ ...resolved, thread: next, status: "open", range: { start: from, end: to } });
     return undefined;
   };
+  const [acceptedThreadId, setAcceptedThreadId] = createSignal<string>();
+  createEffect(acceptedThreadId, (id) => {
+    if (!id) return;
+    const timer = setTimeout(() => setAcceptedThreadId(undefined), 1600);
+    return () => clearTimeout(timer);
+  });
   // 本文の置換と解決を1回の更新にする。再コンパイルは files の変化で走る
   const acceptThreadSuggestion = (resolved: ResolvedThread, suggestion: string) => {
     const target = resolved.thread.target;
@@ -558,6 +564,7 @@ export function App() {
       [target]: accepted.text,
       [resolved.path]: serializeThread(accepted.thread),
     }));
+    setAcceptedThreadId(resolved.thread.id);
   };
 
   const updateActiveFile = (value: string) => {
@@ -1225,6 +1232,7 @@ export function App() {
             onAccept={acceptThreadSuggestion}
             otherCount={otherThreadCount()}
             selectedId={selectedThreadId()}
+            acceptedId={acceptedThreadId()}
             onSelect={selectThread}
             onAdd={(body, tags) => addReviewComment(body, undefined, tags)}
             onReply={replyToThread}

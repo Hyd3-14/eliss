@@ -257,27 +257,32 @@ test("フォルダ行のラベル領域クリックで開閉できる", async ({
 
   const folderLabel = page.getByRole("button", { name: "chapters", exact: true });
   const folderRow = page.locator(".folder-row").filter({ has: folderLabel });
-  const toggleIcon = folderRow.locator(".folder-toggle [data-icon]");
+  const toggle = folderRow.locator(".folder-toggle");
+  const toggleIcon = toggle.locator("[data-icon]");
   const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
 
   await expect(introButton).toBeVisible();
-  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-down");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
   // 矢印ではなくフォルダ名ラベルをクリックして閉じる
   await folderLabel.click();
   await expect(introButton).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
   // もう一度クリックして開く
   await folderLabel.click();
   await expect(introButton).toBeVisible();
-  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-down");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
   // 行の右端の余白クリックでも閉じる
   const rowBox = await folderRow.boundingBox();
   expect(rowBox).not.toBeNull();
   await page.mouse.click(rowBox!.x + rowBox!.width - 36, rowBox!.y + rowBox!.height / 2);
   await expect(introButton).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 });
 
