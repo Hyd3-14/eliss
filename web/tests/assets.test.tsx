@@ -55,10 +55,10 @@ describe("素材の取り込みと表示（#63）", () => {
   });
 
   it("選んだフォルダへ画像を足すと、プレビューを出して保存し、再読み込み後も同じ内容になる", async () => {
-    await vi.waitFor(() => expect(host.querySelector(".folder-name")).not.toBeNull());
-    host.querySelector<HTMLButtonElement>(".folder-name")!.click();
+    await vi.waitFor(() => expect(host.querySelector(".folder-add")).not.toBeNull());
+    button("figures にファイルを追加").click();
     await vi.waitFor(() =>
-      expect(host.querySelector(".folder-name")?.getAttribute("aria-pressed")).toBe("true"),
+      expect(host.querySelector(".file-add-target")?.textContent).toContain("figures/"),
     );
     importFiles(png());
 

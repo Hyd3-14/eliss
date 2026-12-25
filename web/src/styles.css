@@ -1022,10 +1022,11 @@ button.preflight-item:hover {
   white-space: nowrap;
   text-align: left;
   font-family: var(--font-editor-mono);
+  font-weight: 400;
 }
 
 .file-tree li.active .file-name {
-  font-weight: 700;
+  color: var(--text);
 }
 
 .file-tree .entry-mark {
@@ -1089,13 +1090,15 @@ button.preflight-item:hover {
   }
 }
 
-.file-rename {
+.file-rename,
+.file-create {
   flex: 1;
   min-width: 0;
   padding: 2px 6px;
 }
 
-.file-rename input {
+.file-rename input,
+.file-create input {
   box-sizing: border-box;
   width: 100%;
 }
@@ -1109,7 +1112,8 @@ button.preflight-item:hover {
   margin-right: 0;
 }
 
-.file-rename .file-error {
+.file-rename .file-error,
+.file-create .file-error {
   margin: 4px 0 0;
 }
 
@@ -1122,7 +1126,8 @@ button.preflight-item:hover {
 
 /* 入力欄の識別に要る枠だけは残す（面コントラスト優先でも入力境界は例外） */
 .file-add input,
-.file-rename input {
+.file-rename input,
+.file-create input {
   flex: 1;
   min-width: 0;
   padding: 4px 6px;
@@ -1135,19 +1140,22 @@ button.preflight-item:hover {
 
 .file-add input:hover,
 .file-add input.state-hover,
-.file-rename input:hover {
+.file-rename input:hover,
+.file-create input:hover {
   border-color: var(--accent);
 }
 
 .file-add input:active,
 .file-add input.state-active,
-.file-rename input:active {
+.file-rename input:active,
+.file-create input:active {
   border-color: var(--accent);
 }
 
 .file-add input:focus,
 .file-add input.state-focus,
-.file-rename input:focus {
+.file-rename input:focus,
+.file-create input:focus {
   border-color: var(--accent);
 }
 
@@ -1193,11 +1201,24 @@ button.preflight-item:hover {
 .file-tree .folder-row {
   display: flex;
   align-items: center;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.file-tree .folder-row:hover {
+  background: var(--surface);
+}
+
+.file-tree .folder-row:active {
+  background: var(--active-line);
+}
+
+.file-tree li.folder:hover {
+  background: transparent;
 }
 
 .file-tree .folder-toggle {
   flex: 0 0 auto;
-  padding: 2px 4px;
+  padding: 5px 4px 5px 6px;
   color: var(--muted);
   font-size: var(--font-small);
   line-height: 1;
@@ -1206,17 +1227,93 @@ button.preflight-item:hover {
 .file-tree .folder-name {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5px 8px 5px 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.file-tree .folder-name[aria-pressed="true"] {
+.tree-context-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 196px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: var(--font-body);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tree-context-menu {
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
+  }
+
+  @starting-style {
+    .tree-context-menu {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}
+
+.tree-context-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.tree-context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-body);
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.tree-context-item .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.tree-context-item:hover:not(:disabled),
+.tree-context-item:focus-visible:not(:disabled) {
+  background: var(--selected-bg);
+  color: var(--text);
+  outline: none;
+}
+
+.tree-context-item.is-danger:hover:not(:disabled),
+.tree-context-item.is-danger:focus-visible:not(:disabled) {
   color: var(--accent);
-  font-weight: 700;
+}
+
+.tree-context-item.is-danger:hover:not(:disabled) .icon,
+.tree-context-item.is-danger:focus-visible:not(:disabled) .icon {
+  color: var(--accent);
+}
+
+.tree-context-item:disabled {
+  color: var(--muted);
+  opacity: 0.5;
 }
 
 .file-add-target {

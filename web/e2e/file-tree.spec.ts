@@ -63,9 +63,7 @@ test("選んだフォルダ配下へファイルを追加できる", async ({ pa
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   const editor = page.locator(".cm-content");
 
-  const folderButton = page.getByRole("button", { name: "chapters", exact: true });
-  await folderButton.click();
-  await expect(folderButton).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "chapters にファイルを追加" }).click();
   await expect(page.locator(".file-add-target")).toHaveText("追加先: chapters/");
 
   await page.getByLabel("新しいファイルのパス").fill("conclusion.typ");
@@ -89,18 +87,15 @@ test("選んだフォルダ配下へファイルを追加できる", async ({ pa
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 });
 
-test("選んだフォルダをもう一度選ぶと追加先がルートに戻る", async ({ page }) => {
+test("追加先のフォルダを Escape で解除するとルートに戻る", async ({ page }) => {
   await seedProject(page);
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 
-  const folderButton = page.getByRole("button", { name: "chapters", exact: true });
-  await folderButton.click();
-  await expect(folderButton).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "chapters にファイルを追加" }).click();
   await expect(page.locator(".file-add-target")).toHaveText("追加先: chapters/");
 
-  await folderButton.click();
-  await expect(folderButton).toHaveAttribute("aria-pressed", "false");
+  await page.getByLabel("新しいファイルのパス").press("Escape");
   await expect(page.locator(".file-add-target")).toBeHidden();
 
   await page.getByLabel("新しいファイルのパス").fill("root-note.typ");
@@ -230,4 +225,170 @@ test("キーボードで名前を変え、フォルダ行から配下へ追加�
   await expect(
     page.getByRole("button", { name: "chapters/conclusion.typ", exact: true }),
   ).toHaveAttribute("aria-current", "true");
+});
+
+async function seedIssue139Project(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("eliss-web:project") === null) {
+      localStorage.setItem(
+        "eliss-web:project",
+        JSON.stringify({
+          files: {
+            "main.typ": '= Main\n#import "chapters/intro.typ": intro\n#intro',
+            "sub.typ": "= Sub Document\n独立したサブ原稿です。",
+            "chapters/intro.typ": "#let intro = [Intro body]",
+            "chapters/method.typ": "= Method",
+            "chapters/nested/detail.typ": "= Detail",
+            "figures/chart.svg":
+              "data:image/svg+xml;base64," +
+              btoa('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'),
+          },
+          active: "main.typ",
+        }),
+      );
+    }
+  });
+}
+
+test("フォルダ行のラベル領域クリックで開閉できる", async ({ page }) => {
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const folderLabel = page.getByRole("button", { name: "chapters", exact: true });
+  const folderRow = page.locator(".folder-row").filter({ has: folderLabel });
+  const toggleIcon = folderRow.locator(".folder-toggle [data-icon]");
+  const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
+
+  await expect(introButton).toBeVisible();
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-down");
+
+  // 矢印ではなくフォルダ名ラベルをクリックして閉じる
+  await folderLabel.click();
+  await expect(introButton).toBeHidden();
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
+
+  // もう一度クリックして開く
+  await folderLabel.click();
+  await expect(introButton).toBeVisible();
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-down");
+
+  // 行の右端の余白クリックでも閉じる
+  const rowBox = await folderRow.boundingBox();
+  expect(rowBox).not.toBeNull();
+  await page.mouse.click(rowBox!.x + rowBox!.width - 36, rowBox!.y + rowBox!.height / 2);
+  await expect(introButton).toBeHidden();
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
+});
+
+test("フォルダの右クリックメニューから配下へ新規作成できる", async ({ page }) => {
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const chaptersLabel = page.getByRole("button", { name: "chapters", exact: true });
+  await chaptersLabel.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "chapters の操作" });
+  await expect(menu).toBeVisible();
+
+  await menu.getByRole("menuitem", { name: "新規ファイル" }).click();
+  const fileInput = page.getByLabel("chapters 配下に作成するファイル名");
+  await expect(fileInput).toBeFocused();
+  await fileInput.fill("summary.typ");
+  await fileInput.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "chapters/summary.typ", exact: true }),
+  ).toBeVisible();
+
+  await chaptersLabel.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "新規フォルダ" }).click();
+  const folderInput = page.getByLabel("chapters 配下に作成するフォルダ名");
+  await expect(folderInput).toBeFocused();
+  await folderInput.fill("drafts");
+  await folderInput.press("Enter");
+  await expect(page.getByRole("button", { name: "drafts", exact: true })).toBeVisible();
+});
+
+test("右クリックメニューから改名・複製・削除ができる", async ({ page }) => {
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  page.on("dialog", async (dialog) => {
+    await dialog.accept();
+  });
+
+  const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
+  await introButton.click();
+  await expect(introButton).toHaveAttribute("aria-current", "true");
+
+  // 名前を変更
+  await introButton.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "名前を変更" }).click();
+  await page.keyboard.type("introduction");
+  await page.keyboard.press("Enter");
+  const renamed = page.getByRole("button", { name: "chapters/introduction.typ", exact: true });
+  await expect(renamed).toHaveAttribute("aria-current", "true");
+  await expect(introButton).toBeHidden();
+
+  // 複製
+  await renamed.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "複製" }).click();
+  const duplicated = page.getByRole("button", {
+    name: "chapters/introduction-copy.typ",
+    exact: true,
+  });
+  await expect(duplicated).toBeVisible();
+  await expect(duplicated).toHaveAttribute("aria-current", "true");
+
+  // 削除
+  await duplicated.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "削除" }).click();
+  await expect(duplicated).toBeHidden();
+});
+
+test("右クリックメニューから相対パスコピーとメインファイル指定ができる", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const subButton = page.getByRole("button", { name: "sub.typ", exact: true });
+  await subButton.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "相対パスをコピー" }).click();
+  await expect
+    .poll(async () => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("sub.typ");
+
+  await subButton.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "メインファイルに設定" }).click();
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const subRow = page.locator(".file-tree li").filter({ has: subButton });
+  await expect(subRow.locator(".entry-mark")).toBeVisible();
+});
+
+test("メニュー外クリックまたは Escape でコンテキストメニューを閉じられる", async ({ page }) => {
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
+  const menu = page.getByRole("menu", { name: "chapters/intro.typ の操作" });
+
+  // 右クリックで開き、メニュー外クリックで閉じて元の項目へフォーカスが戻る
+  await introButton.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await page.mouse.click(900, 300);
+  await expect(menu).toBeHidden();
+  await expect(introButton).toBeFocused();
+
+  // Shift+F10 で開き、Escape で閉じて元の項目へフォーカスが戻る
+  await introButton.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(introButton).toBeFocused();
 });
