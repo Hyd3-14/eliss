@@ -103,9 +103,19 @@ body {
 }
 
 .app-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: var(--font-title);
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+.app-logo {
+  flex: none;
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 
 .compile-target {

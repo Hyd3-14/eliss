@@ -684,7 +684,17 @@ export function App() {
   return (
     <div class="app" data-tab={tab()}>
       <header class="app-header">
-        <div class="app-title">Eliss</div>
+        <div class="app-title">
+          <img
+            class="app-logo"
+            src="/favicon.svg"
+            alt=""
+            width="22"
+            height="22"
+            aria-hidden="true"
+          />
+          <span>Eliss</span>
+        </div>
         <div class="compile-target">
           <EngineBadge engine={engine()} />
           <select
