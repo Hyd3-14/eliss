@@ -93,7 +93,8 @@ test("単体の章ファイルを対象にしてプレビューでき、再読�
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   const select = page.getByRole("combobox", { name: "コンパイル対象" });
   await expect(select).toHaveValue("chapters/one.typ");
-  await expect(page.getByRole("link", { name: "PDFを保存" })).toHaveAttribute(
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await expect(page.getByRole("menuitem", { name: "PDFを保存" })).toHaveAttribute(
     "download",
     "one.pdf",
   );

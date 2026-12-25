@@ -74,10 +74,14 @@ describe("App のマウント", () => {
       expect(title?.textContent).toContain("Eliss");
       expect(host.querySelector(".editor-pane")).not.toBeNull();
       expect(host.querySelector(".preview-pane")).not.toBeNull();
-      expect(host.querySelector("a.button")?.textContent).toContain("PDFを保存");
+      // ヘッダー4塊化により PDF保存・テーマ切替はオーバーフローメニュー内に配置される
+      host.querySelector<HTMLButtonElement>(".overflow-open")?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector(".overflow-download")?.textContent).toContain("PDFを保存");
+      });
       for (const [selector, icon] of [
         [".theme-toggle", "sun"],
-        ["a.button", "download"],
+        [".overflow-download", "download"],
         [".file-add button", "file-plus"],
         [".review-add button", "message-square-plus"],
       ]) {
@@ -151,6 +155,9 @@ describe("App のマウント", () => {
     try {
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("dark");
+      });
+      host.querySelector<HTMLButtonElement>(".overflow-open")?.click();
+      await vi.waitFor(() => {
         expect(host.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
       });
       expect(host.querySelector(".theme-toggle")?.getAttribute("aria-label")).toBe(
@@ -181,6 +188,7 @@ describe("App のマウント", () => {
     try {
       // OS はライト → 初期値はライト
       const first = mount();
+      first.querySelector<HTMLButtonElement>(".overflow-open")?.click();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("light");
         expect(first.querySelector(".theme-toggle")?.textContent).toContain("ライト");
@@ -197,6 +205,7 @@ describe("App のマウント", () => {
 
       // 再マウント → OS がライトでも、保存済みのダークが保持される
       const second = mount();
+      second.querySelector<HTMLButtonElement>(".overflow-open")?.click();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("dark");
         expect(second.querySelector(".theme-toggle")?.textContent).toContain("ダーク");
@@ -221,6 +230,7 @@ describe("App のマウント", () => {
       restore = stubPrefersDark(true);
 
       const third = mount();
+      third.querySelector<HTMLButtonElement>(".overflow-open")?.click();
       await vi.waitFor(() => {
         expect(document.documentElement.dataset.theme).toBe("light");
         expect(third.querySelector(".theme-toggle")?.textContent).toContain("ライト");

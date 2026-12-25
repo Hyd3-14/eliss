@@ -107,10 +107,37 @@ body {
 .app-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
   height: 48px;
   padding: 0 16px;
   background: var(--bg);
+}
+
+.header-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.header-brand {
+  flex: 0 1 auto;
+}
+
+.header-modes {
+  flex: 0 0 auto;
+}
+
+.header-status {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.header-tools {
+  flex: 0 0 auto;
+  gap: 4px;
 }
 
 .app-title {
@@ -128,14 +155,6 @@ body {
   display: block;
   width: 22px;
   height: 22px;
-}
-
-.compile-target {
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .engine-badge {
@@ -200,6 +219,16 @@ body {
   font-weight: 700;
 }
 
+button.status-button {
+  border: 0;
+  font: inherit;
+  font-size: var(--font-small);
+}
+
+button.status-button:hover {
+  text-decoration: underline;
+}
+
 .status-running .icon {
   color: var(--accent);
 }
@@ -233,11 +262,102 @@ body {
   font-weight: 700;
 }
 
-.header-actions {
+.overflow-wrap {
+  position: relative;
+}
+
+.overflow-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overflow-menu {
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      translate var(--duration-fast) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+}
+
+.overflow-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overflow-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border);
+}
+
+.overflow-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-small);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.overflow-item:hover,
+.overflow-item:focus-visible {
+  background: var(--active-line);
+  color: var(--accent);
+}
+
+.overflow-item[aria-checked="true"] {
+  background: var(--selected-bg);
+  color: var(--text);
+}
+
+.overflow-item[aria-disabled="true"] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.overflow-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  flex: none;
+  color: var(--accent);
+}
+
+.overflow-label {
+  flex: 1;
+}
+
+.overflow-item kbd {
+  margin-left: 16px;
+  color: var(--muted);
+  font-family: var(--font-editor-mono);
+  font-size: var(--font-caption);
 }
 
 .button {
@@ -296,7 +416,6 @@ body {
 }
 
 /* 塗りは、いま書き込みを確定する操作だけに使う */
-.header-actions .button[download],
 .review-add:has(textarea:placeholder-shown) .button,
 .review-reply:has(textarea:placeholder-shown) .button[type="submit"] {
   background: transparent;
@@ -309,7 +428,6 @@ body {
   color: var(--text);
 }
 
-.header-actions .button[download]:hover,
 .review-add:has(textarea:placeholder-shown) .button:hover,
 .review-reply:has(textarea:placeholder-shown) .button[type="submit"]:hover {
   background: var(--accent);
@@ -386,12 +504,12 @@ body {
 }
 
 /* ヘッダーが詰まる幅では目的別モードをアイコンだけにする（操作名は aria-label） */
-@media (max-width: 1500px) {
-  .header-actions .purpose-name {
+@media (max-width: 1100px) {
+  .header-modes .purpose-name {
     display: none;
   }
 
-  .header-actions .layout-option[data-purpose] .icon {
+  .header-modes .layout-option[data-purpose] .icon {
     margin-right: 0;
   }
 }
@@ -403,7 +521,7 @@ body {
   color: var(--text);
 }
 
-.header-actions .button,
+.header-group .button,
 .app-title {
   white-space: nowrap;
 }
@@ -2034,13 +2152,13 @@ button.preflight-item:hover {
     padding: 0 8px;
   }
 
-  .header-actions .button {
+  .header-group .button {
     padding: 6px 8px;
   }
 }
 
-/* 操作が1行に収まらない幅では、状態表示を潰さずに操作を次の行へ送る */
-@media (min-width: 761px) and (max-width: 1279px) {
+/* 操作が1行に収まらない幅では、状態表示を潰さずに折り返す */
+@media (min-width: 761px) and (max-width: 1023px) {
   .app-header {
     flex-wrap: wrap;
     height: auto;
@@ -2049,13 +2167,8 @@ button.preflight-item:hover {
     row-gap: 4px;
   }
 
-  .compile-target {
+  .header-status {
     flex: 1 0 auto;
-  }
-
-  .header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 }
 
@@ -2083,20 +2196,16 @@ button.preflight-item:hover {
   }
 
   .app-title,
-  .theme-name,
+  .header-tree-toggle,
+  .header-modes,
   .layout-switch,
   .resize-handle,
   .sidebar-head {
     display: none;
   }
 
-  /* 375px 幅でヘッダーの操作を1段に収める。検索と提出前チェックはコマンドパレットから開ける。
+  /* 375px 幅でヘッダーの操作をすっきりと収める。
      保存の失敗だけは文言を残し、他の状態は読み上げ用に残して隠す */
-  .search-open,
-  .preflight-open {
-    display: none;
-  }
-
   .save-saved .save-label,
   .save-saving .save-label {
     position: absolute;
@@ -2132,24 +2241,32 @@ button.preflight-item:hover {
     width: 120px;
   }
 
-  .theme-toggle .icon {
-    margin-right: 0;
+  .header-brand {
+    flex: 1 1 auto;
+    order: 0;
   }
 
-  .compile-target {
-    flex: 1 1 100%;
+  .header-tools {
+    flex: 0 0 auto;
     order: 1;
   }
 
-  .header-actions {
-    flex: 1;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  .header-status {
+    flex: 1 1 100%;
+    order: 2;
+    justify-content: space-between;
     gap: 4px;
   }
 
-  .header-actions .button {
+  .header-status .button {
     padding: 6px 8px;
+  }
+
+  .overflow-menu {
+    position: fixed;
+    top: 48px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
   }
 
   .button,

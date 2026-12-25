@@ -20,7 +20,8 @@ test("コンパイラの初期化が完了し、エディタが操作できる",
 test("既定の原稿でコンパイルが成功し、PDF プレビューが出る", async ({ page }) => {
   await expect(page.locator(".pdf-page canvas")).toBeVisible();
   await expect(page.locator(".pdf-page")).toContainText("はじめに");
-  await expect(page.getByRole("link", { name: "PDFを保存" })).toHaveAttribute("href", /^blob:/);
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await expect(page.getByRole("menuitem", { name: "PDFを保存" })).toHaveAttribute("href", /^blob:/);
 });
 
 test("壊れた原稿で診断マーカーとエラー表示が出る", async ({ page }) => {
