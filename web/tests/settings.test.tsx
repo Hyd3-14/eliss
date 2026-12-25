@@ -219,7 +219,17 @@ describe("設定モーダルとアプリ連動", () => {
     });
 
     // 提出前チェック側で上限ページ数が反映されており、そこからの変更も設定へ戻る
-    $("button.preflight-open").click();
+    $("button.overflow-open").click();
+    await vi.waitFor(() =>
+      expect(
+        [...host.querySelectorAll<HTMLButtonElement>(".overflow-item")].find((el) =>
+          el.textContent?.includes("提出前チェック"),
+        ),
+      ).toBeTruthy(),
+    );
+    [...host.querySelectorAll<HTMLButtonElement>(".overflow-item")]
+      .find((el) => el.textContent?.includes("提出前チェック"))!
+      .click();
     await vi.waitFor(() => expect($(".preflight-limit input")).not.toBeNull());
     const preflightPages = $(".preflight-limit input") as HTMLInputElement;
     expect(preflightPages.value).toBe("10");

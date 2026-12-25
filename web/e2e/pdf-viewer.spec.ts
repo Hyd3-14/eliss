@@ -102,7 +102,7 @@ test("2ページ目を125%で見ながら1文字編集しても、位置と倍�
     };
     watch();
   });
-  const link = page.getByRole("link", { name: "PDFを保存" });
+  const link = page.locator("a[download]");
   const oldPdf = (await link.getAttribute("href"))!;
   const oldPage = await page.locator(".pdf-page").first().elementHandle();
   await typeOneCharacter(page);
@@ -127,11 +127,13 @@ test("プレビューを隠している間に再コンパイルしても、戻�
 }) => {
   await openSecondPageAt125(page);
   const before = await scrollTop(page);
-  await page.getByRole("button", { name: "エディタのみ" }).click();
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "エディタのみ" }).click();
   const oldPage = await page.locator(".pdf-page").first().elementHandle();
   await typeOneCharacter(page);
   await expect.poll(() => oldPage!.evaluate((element) => element.isConnected)).toBe(false);
-  await page.getByRole("button", { name: "分割" }).click();
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "分割" }).click();
   await expect(page.locator(".pdf-page").nth(1).locator("canvas")).toBeVisible();
   expect(Math.abs((await scrollTop(page)) - before)).toBeLessThanOrEqual(2);
   await expect(pageCount(page)).toHaveText("2 / 4");

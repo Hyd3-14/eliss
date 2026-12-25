@@ -98,7 +98,17 @@ describe("提出前検査の画面", () => {
     document.body.appendChild(host);
     dispose = render(() => <App />, host);
     await vi.waitFor(() => expect($(".status").textContent).toContain("エラー 1件"));
-    $("button.preflight-open").click();
+    $("button.overflow-open").click();
+    await vi.waitFor(() =>
+      expect(
+        [...host.querySelectorAll<HTMLButtonElement>(".overflow-item")].find((el) =>
+          el.textContent?.includes("提出前チェック"),
+        ),
+      ).toBeTruthy(),
+    );
+    [...host.querySelectorAll<HTMLButtonElement>(".overflow-item")]
+      .find((el) => el.textContent?.includes("提出前チェック"))!
+      .click();
     await vi.waitFor(() => expect($(".preflight")).toBeTruthy());
   });
   afterEach(() => {

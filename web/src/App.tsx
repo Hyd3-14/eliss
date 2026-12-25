@@ -16,7 +16,6 @@ import { ImagePreview } from "./image-preview";
 import { Icon } from "./icons";
 import {
   LAYOUT_STORAGE_KEY,
-  LayoutSwitch,
   LIMITS,
   loadLayout,
   MOBILE_QUERY,
@@ -29,6 +28,7 @@ import {
   type Layout,
   type Purpose,
   type Tab,
+  type ViewMode,
 } from "./layout";
 import {
   engineOf,
@@ -150,8 +150,42 @@ export function App() {
   const currentAuthor = () => settings().author.trim() || DEFAULT_AUTHOR;
 
   const [layout, setLayout] = createSignal<Layout>(loadLayout(localStorage));
+  const [treeAutoCollapsed, setTreeAutoCollapsed] = createSignal(false);
   const updateLayout = (patch: Partial<Layout>) => setLayout((prev) => ({ ...prev, ...patch }));
-  const changePurpose = (purpose: Purpose) => setLayout((prev) => switchPurpose(prev, purpose));
+  const isMobile = () => window.matchMedia?.(MOBILE_QUERY).matches ?? false;
+  const toggleTree = () => {
+    setTreeAutoCollapsed(false);
+    updateLayout({ treeOpen: !layout().treeOpen });
+  };
+  const openReview = () => {
+    if (!isMobile() && layout().treeOpen) {
+      setTreeAutoCollapsed(true);
+      updateLayout({ reviewOpen: true, treeOpen: false });
+      return;
+    }
+    updateLayout({ reviewOpen: true });
+  };
+  const closeReview = () => {
+    if (treeAutoCollapsed()) {
+      setTreeAutoCollapsed(false);
+      updateLayout({ reviewOpen: false, treeOpen: true });
+      return;
+    }
+    updateLayout({ reviewOpen: false });
+  };
+  const toggleReview = () => {
+    if (layout().reviewOpen) closeReview();
+    else openReview();
+  };
+  const changePurpose = (purpose: Purpose) => {
+    const prev = layout();
+    if (purpose === "review" && prev.purpose !== "review" && prev.treeOpen && !isMobile()) {
+      setTreeAutoCollapsed(true);
+    } else if (purpose !== "review") {
+      setTreeAutoCollapsed(false);
+    }
+    setLayout((current) => switchPurpose(current, purpose));
+  };
   createEffect(
     () => layout(),
     (next) => {
@@ -169,7 +203,6 @@ export function App() {
   const percentPx = () =>
     ((editorColumn?.offsetWidth ?? 0) + (previewPane?.offsetWidth ?? 0)) / 100;
   const [tab, setTab] = createSignal<Tab>("edit");
-  const isMobile = () => window.matchMedia?.(MOBILE_QUERY).matches ?? false;
   // エディタへ移動する操作は、エディタが見えない表示では先に見える状態へ戻す。
   // コメントタブはシートの上にエディタが見えるので切り替えない
   const revealEditor = () => {
@@ -372,7 +405,7 @@ export function App() {
   let reviewSidebar: HTMLDivElement | undefined = undefined;
   const showReview = () => {
     setTab("comments");
-    updateLayout({ reviewOpen: true });
+    openReview();
     flush();
     // focus は画面外（狭い画面の縦積み）ならそこまでスクロールもする
     reviewSidebar?.querySelector<HTMLElement>(".review-panel")?.focus();
@@ -405,7 +438,7 @@ export function App() {
     const resolved = activeThreads().find((r) => r.thread.id === threadId);
     if (!resolved) return;
     setTab("comments");
-    updateLayout({ reviewOpen: true });
+    openReview();
     selectThread(resolved);
     flush();
     reviewSidebar?.querySelector(`[data-thread-id="${threadId}"]`)?.scrollIntoView?.({
@@ -704,10 +737,61 @@ export function App() {
     }
     selectThreadById(thread.id);
   };
+  const jumpToFirstError = () => {
+    const first = diagnostics().find((d) => d.severity === "error") ?? diagnostics()[0];
+    if (first) selectDiagnostic(first);
+  };
+
+  const [overflowOpen, setOverflowOpen] = createSignal(false);
+  let overflowContainer: HTMLDivElement | undefined = undefined;
+  let overflowButton: HTMLButtonElement | undefined = undefined;
+  const closeOverflow = (restoreFocus = false) => {
+    if (!overflowOpen()) return;
+    setOverflowOpen(false);
+    if (restoreFocus) {
+      flush();
+      overflowButton?.focus();
+    }
+  };
+  onSettled(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (!overflowOpen()) return;
+      if (overflowContainer && !overflowContainer.contains(event.target as Node)) {
+        closeOverflow(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && overflowOpen()) {
+        event.preventDefault();
+        closeOverflow(true);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  });
+
+  const VIEW_MODES: ReadonlyArray<{ mode: ViewMode; label: string }> = [
+    { mode: "editor", label: "エディタのみ" },
+    { mode: "split", label: "分割" },
+    { mode: "preview", label: "PDFのみ" },
+  ];
+
   let downloadLink: HTMLAnchorElement | undefined = undefined;
   const commands = (): Command[] => [
     { label: "全ファイルを検索・置換", keys: "Ctrl+Shift+F", run: () => showTreeSidebar(true) },
     { label: "アウトラインを表示", run: () => showTreeSidebar(false) },
+    {
+      label: layout().treeOpen ? "ファイル一覧を閉じる" : "ファイル一覧を開く",
+      run: toggleTree,
+    },
+    {
+      label: "サイドバーの左右を入れ替える",
+      run: () => updateLayout({ swapped: !layout().swapped }),
+    },
     ...targets().map((path) => ({
       label: `コンパイル対象: ${path}`,
       run: () => selectEntry(path),
@@ -722,6 +806,7 @@ export function App() {
     { label: "表示: 分割", run: () => updateLayout({ mode: "split" }) },
     { label: "表示: PDFのみ", run: () => updateLayout({ mode: "preview" }) },
     { label: "コメント欄を表示", run: showReview },
+    ...(layout().reviewOpen ? [{ label: "コメント欄を閉じる", run: closeReview }] : []),
     { label: "PDFを保存", run: () => downloadLink?.click() },
     { label: "提出前チェック", run: () => setPreflightOpen(true) },
     { label: "手動コンパイル", keys: "Ctrl+S", run: runManualCompile },
@@ -781,19 +866,28 @@ export function App() {
   return (
     <div class="app" data-tab={tab()}>
       <header class="app-header">
-        <div class="app-title">
-          <img
-            class="app-logo"
-            src="/favicon.svg"
-            alt=""
-            width="22"
-            height="22"
-            aria-hidden="true"
-          />
-          <span>Eliss</span>
-        </div>
-        <div class="compile-target">
-          <EngineBadge engine={engine()} />
+        <div class="header-group header-brand">
+          <div class="app-title">
+            <img
+              class="app-logo"
+              src="/favicon.svg"
+              alt=""
+              width="22"
+              height="22"
+              aria-hidden="true"
+            />
+            <span>Eliss</span>
+          </div>
+          <button
+            type="button"
+            class="icon-button header-tree-toggle"
+            aria-label="ファイル一覧の表示を切り替え"
+            aria-pressed={layout().treeOpen ? "true" : "false"}
+            title={layout().treeOpen ? "ファイル一覧を閉じる" : "ファイル一覧を開く"}
+            onClick={toggleTree}
+          >
+            <Icon name={`panel-${treeSide()}-${layout().treeOpen ? "close" : "open"}`} />
+          </button>
           <select
             class="entry-select"
             aria-label="コンパイル対象"
@@ -808,10 +902,20 @@ export function App() {
               )}
             </For>
           </select>
+          <EngineBadge engine={engine()} />
+        </div>
+
+        <div class="header-group header-modes">
+          <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
+        </div>
+
+        <div class="header-group header-status">
+          <SaveStatus state={saveState()} />
           <CompileStatus
             state={compileState()}
             text={statusText()}
             detail={progress() && progressDetail(progress()!)}
+            onErrorClick={jumpToFirstError}
           />
           <Show when={settings().compileMode === "manual"}>
             <button
@@ -824,18 +928,10 @@ export function App() {
               <Icon name="play" />
             </button>
           </Show>
+          <OpenCommentsButton count={openCount()} onClick={showReview} />
         </div>
-        <div class="header-actions">
-          <SaveStatus state={saveState()} />
-          <button
-            type="button"
-            class="icon-button search-open"
-            aria-label="全ファイルを検索"
-            title="全ファイルを検索 (Ctrl+Shift+F)"
-            onClick={() => showTreeSidebar(true)}
-          >
-            <Icon name="search" />
-          </button>
+
+        <div class="header-group header-tools">
           <button
             type="button"
             class="icon-button palette-open"
@@ -844,16 +940,6 @@ export function App() {
             onClick={openPalette}
           >
             <Icon name="command" />
-          </button>
-          <OpenCommentsButton count={openCount()} onClick={showReview} />
-          <button
-            type="button"
-            class="icon-button preflight-open"
-            aria-label="提出前チェック"
-            title="提出前チェック"
-            onClick={() => setPreflightOpen(true)}
-          >
-            <Icon name="list-checks" />
           </button>
           <button
             type="button"
@@ -864,27 +950,137 @@ export function App() {
           >
             <Icon name="settings" />
           </button>
-          <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
-          <LayoutSwitch mode={layout().mode} onChange={(mode) => updateLayout({ mode })} />
-          <button
-            class="button theme-toggle"
-            type="button"
-            onClick={toggleTheme}
-            aria-label={`テーマ: ${THEME_LABEL[theme()]}（${THEME_LABEL[nextTheme(theme())]}に切り替え）`}
-          >
-            <Icon name={THEME_ICON[theme()]} />
-            <span class="theme-name">{THEME_LABEL[theme()]}</span>
-          </button>
+          <div class="overflow-wrap" ref={overflowContainer}>
+            <button
+              type="button"
+              class="icon-button overflow-open"
+              ref={overflowButton}
+              aria-label="その他の操作"
+              title="その他の操作"
+              aria-haspopup="menu"
+              aria-expanded={overflowOpen() ? "true" : "false"}
+              onClick={() => setOverflowOpen((prev) => !prev)}
+            >
+              <Icon name="ellipsis" />
+            </button>
+            <Show when={overflowOpen()}>
+              <div class="overflow-menu" role="menu" aria-label="その他の操作">
+                <div class="overflow-section" role="group" aria-label="表示モード">
+                  <For each={VIEW_MODES}>
+                    {(item) => (
+                      <button
+                        type="button"
+                        class="overflow-item"
+                        role="menuitemradio"
+                        data-mode={item.mode}
+                        aria-checked={layout().mode === item.mode ? "true" : "false"}
+                        onClick={() => {
+                          updateLayout({ mode: item.mode });
+                          closeOverflow(true);
+                        }}
+                      >
+                        <span class="overflow-check" aria-hidden="true">
+                          {layout().mode === item.mode ? "✓" : ""}
+                        </span>
+                        <span class="overflow-label">{item.label}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <div class="overflow-divider" role="separator" />
+                <div class="overflow-section">
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeOverflow(false);
+                      showTreeSidebar(true);
+                    }}
+                  >
+                    <Icon name="search" />
+                    <span class="overflow-label">全ファイルを検索</span>
+                    <kbd>Ctrl+Shift+F</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeOverflow(false);
+                      runManualCompile();
+                    }}
+                  >
+                    <Icon name="play" />
+                    <span class="overflow-label">手動コンパイル</span>
+                    <kbd>Ctrl+S</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeOverflow(false);
+                      setPreflightOpen(true);
+                    }}
+                  >
+                    <Icon name="list-checks" />
+                    <span class="overflow-label">提出前チェック</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      updateLayout({ swapped: !layout().swapped });
+                      closeOverflow(true);
+                    }}
+                  >
+                    <Icon name="arrow-left-right" />
+                    <span class="overflow-label">サイドバーの左右を入れ替える</span>
+                  </button>
+                </div>
+                <div class="overflow-divider" role="separator" />
+                <div class="overflow-section">
+                  <button
+                    type="button"
+                    class="overflow-item theme-toggle"
+                    role="menuitem"
+                    aria-label={`テーマ: ${THEME_LABEL[theme()]}（${THEME_LABEL[nextTheme(theme())]}に切り替え）`}
+                    onClick={toggleTheme}
+                  >
+                    <Icon name={THEME_ICON[theme()]} />
+                    <span class="overflow-label theme-name">{THEME_LABEL[theme()]}</span>
+                  </button>
+                  <a
+                    class="overflow-item overflow-download"
+                    role="menuitem"
+                    href={pdf()?.url}
+                    download={pdfName()}
+                    aria-disabled={pdf() === undefined ? "true" : "false"}
+                    onClick={(event) => {
+                      if (pdf() === undefined) {
+                        event.preventDefault();
+                        return;
+                      }
+                      closeOverflow(false);
+                    }}
+                  >
+                    <Icon name="download" />
+                    <span class="overflow-label">PDFを保存</span>
+                  </a>
+                </div>
+              </div>
+            </Show>
+          </div>
           <a
-            class="button"
             ref={downloadLink}
             href={pdf()?.url}
             download={pdfName()}
-            aria-disabled={pdf() === undefined}
-          >
-            <Icon name="download" />
-            PDFを保存
-          </a>
+            hidden
+            aria-hidden="true"
+            tabindex={-1}
+          />
         </div>
       </header>
       <main
@@ -905,7 +1101,7 @@ export function App() {
               name="ファイル一覧"
               side={treeSide()}
               open={layout().treeOpen}
-              onToggle={() => updateLayout({ treeOpen: !layout().treeOpen })}
+              onToggle={toggleTree}
             />
             <button
               type="button"
@@ -1020,7 +1216,7 @@ export function App() {
               name="コメント欄"
               side={reviewSide()}
               open={layout().reviewOpen}
-              onToggle={() => updateLayout({ reviewOpen: !layout().reviewOpen })}
+              onToggle={toggleReview}
             />
           </div>
           <ReviewPanel

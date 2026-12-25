@@ -95,10 +95,16 @@ describe("ペイン配置（#66）", () => {
 
   it("エディタのみ・PDFのみ・分割を切り替えられ、選択が保たれる", async () => {
     for (const mode of ["editor", "preview", "split"]) {
+      $(".overflow-open").click();
+      await vi.waitFor(() => expect($(`[data-mode="${mode}"]`)).not.toBeNull());
       $(`[data-mode="${mode}"]`).click();
       await vi.waitFor(() => expect($(".panes").classList.contains(`mode-${mode}`)).toBe(true));
       mount();
-      expect($(`[data-mode="${mode}"]`).getAttribute("aria-pressed")).toBe("true");
+      $(".overflow-open").click();
+      await vi.waitFor(() => expect($(`[data-mode="${mode}"]`)).not.toBeNull());
+      expect($(`[data-mode="${mode}"]`).getAttribute("aria-checked")).toBe("true");
+      $(".overflow-open").click();
+      await vi.waitFor(() => expect($(".overflow-menu")).toBeNull());
     }
   });
 

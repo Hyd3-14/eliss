@@ -52,6 +52,13 @@ const ICONS = {
       <path d="m3 7 2 2 4-4" />
     </>
   ),
+  ellipsis: () => (
+    <>
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </>
+  ),
   sun: () => (
     <>
       <circle cx="12" cy="12" r="4" />

@@ -22,10 +22,12 @@ test("境界を PDF の上までドラッグすると幅が追従し、再読み
 });
 
 test("表示モードと左右入れ替えが画面の並びに反映される", async ({ page }) => {
-  await page.getByRole("button", { name: "PDFのみ" }).click();
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "PDFのみ" }).click();
   await expect(page.locator(".editor-column")).toBeHidden();
   await expect(page.locator(".pdf-page canvas")).toBeVisible();
-  await page.getByRole("button", { name: "エディタのみ" }).click();
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "エディタのみ" }).click();
   await expect(page.locator(".preview-pane")).toBeHidden();
   await page.getByRole("button", { name: "サイドバーの左右を入れ替える" }).click();
   const tree = (await page.locator(".sidebar-tree").boundingBox())!;

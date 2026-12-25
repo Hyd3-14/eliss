@@ -51,13 +51,34 @@ export function EngineBadge(props: { engine: Engine }) {
   );
 }
 
-export function CompileStatus(props: { state: CompileState; text: string; detail?: string }) {
+export function CompileStatus(props: {
+  state: CompileState;
+  text: string;
+  detail?: string;
+  onErrorClick?: () => void;
+}) {
   return (
     <>
-      <div class={`status status-${props.state}`} role="status">
-        <Icon name={STATE_ICON[props.state]} />
-        {props.text}
-      </div>
+      <Show
+        when={props.state === "error" && props.onErrorClick}
+        fallback={
+          <div class={`status status-${props.state}`} role="status">
+            <Icon name={STATE_ICON[props.state]} />
+            {props.text}
+          </div>
+        }
+      >
+        <button
+          type="button"
+          class={`status status-${props.state} status-button`}
+          role="status"
+          title="最初の診断エラーへ移動"
+          onClick={() => props.onErrorClick?.()}
+        >
+          <Icon name={STATE_ICON[props.state]} />
+          {props.text}
+        </button>
+      </Show>
       {/* 数十件続く取得の通知を読み上げさせないよう、role="status" の外に置く */}
       <Show when={props.detail !== undefined}>
         <div class="status-detail" aria-hidden="true">

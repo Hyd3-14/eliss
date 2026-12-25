@@ -34,7 +34,8 @@ test("提出前チェックは PDF のページ数と「??」を調べ、コメ�
   await page.goto("/");
   await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
 
-  await page.getByRole("button", { name: "提出前チェック" }).click();
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitem", { name: "提出前チェック" }).click();
   const dialog = page.getByRole("dialog", { name: "提出前チェック" });
   await dialog.getByLabel("ページ上限").fill("1");
   await expect(dialog.locator('[data-check="pages"]')).toContainText("2ページ（上限 1）");
