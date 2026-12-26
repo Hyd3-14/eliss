@@ -38,11 +38,11 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 2026-12-27 に、リリース版の表記を SemVer（release-please による自動化）から CalVer へ移行した。`v0.1.0`・`v0.2.0` は旧 SemVer のタグとして履歴に残し、新しい番号の算出では無視する。
 
-- リリース版は Calendar Versioning（`YYYY.M.MICRO`）で付ける。`YYYY.M` は日本標準時（JST、`Asia/Tokyo`）のリリース月、`MICRO` は同じ月の何番目のリリースかを 0 から数える。月は先頭ゼロを付けない（例: `2026.12.0`、`2026.12.1`、`2027.1.0`。`2027.01.0` にはしない）。npm の SemVer パーサーが先頭ゼロを拒否するため、この形にすれば `package.json` の `version` にそのまま入る
-- 基準は Git タグ（`vYYYY.M.MICRO` の形）に置く。root の `package.json` と `web/package.json` の `version` はタグと揃える
+- リリース版は Calendar Versioning（`YYYY.M.MICRO`）で付ける。`YYYY.M` は日本標準時（JST、`Asia/Tokyo`）のリリース月、`MICRO` は同じ月の何番目のリリースかを 0 から数える。月は先頭ゼロを付けない（例: `2026.12.0`、`2026.12.1`、`2027.1.0`。`2027.01.0` にはしない）。npm の SemVer パーサーが先頭ゼロを拒否するため、将来 `package.json` の `version` へ入れる必要が出ても、この形ならそのまま入る
+- 正本は Git タグ（`vYYYY.M.MICRO` の形）と GitHub Release に置く。`main` へは何も書き戻さず、root の `package.json` と `web/package.json` の `version`、`CHANGELOG.md` はリリースで更新しない。理由は、`default-branch-baseline` ruleset（`pull_request` 必須、`bypass_actors` なし）がワークフローからの `main` 直接 push を拒否することと、Eliss が npm 公開しない Web アプリで `version` を参照する箇所がないことである。将来 CLI 配布などで `package.json` の同期が必要になったら、リリース PR で版を更新する方式へ、タグの形式を変えずに切り替えられる
 - 次の版は `scripts/calver-release` が既存の Git タグから算出する。同じ `YYYY.M` のタグがあれば `MICRO` の最大値に 1 を足し、なければ 0 にする
-- リリースは `.github/workflows/calver-release.yml` を手動実行（`workflow_dispatch`）して行う。`dry_run`（既定は `true`）で次の版と生成予定の CHANGELOG 節を確かめ、`false` にすると `scripts/calver-release --apply` で `package.json`・`web/package.json`・`CHANGELOG.md` を更新し、commit、タグ作成、GitHub Release の作成まで行う。CHANGELOG の節は、直前の CalVer タグ以降の Conventional Commits を Breaking Changes / Features / Bug Fixes / Other に分けて作る
-- 破壊的変更やデータの移行は、版の番号では表さない。Release Notes と `CHANGELOG.md` の `Breaking Changes` 節で知らせ、データの移行は移行処理で吸収する
+- リリースは `.github/workflows/calver-release.yml` を手動実行（`workflow_dispatch`）して行う。`dry_run`（既定は `true`）で次の版と生成予定のリリースノートを確かめ、`false` にすると、`main` の先頭 commit に対して `gh release create` でタグと GitHub Release を一括作成する。リリースノートは `scripts/calver-release --print-notes` が、直前の CalVer タグ（なければ旧 SemVer の最新タグ）以降の Conventional Commits を Breaking Changes / Features / Bug Fixes / Other に分けて作る
+- 破壊的変更やデータの移行は、版の番号では表さない。GitHub Release のリリースノートの `Breaking Changes` 節で知らせ、データの移行は移行処理で吸収する
 - 将来、外部ライブラリとして切り出すパッケージが出たときだけ、そのパッケージの版を SemVer で別に管理する
 - レビュー形式の版（整数、`docs/review-format.md`）は別の軸で、この版管理の対象外とする
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import json
+import contextlib
+import io
 import shutil
 import tempfile
 import unittest
@@ -43,6 +44,17 @@ class NextVersion(unittest.TestCase):
         self.assertIsNone(calver.previous_tag([]))
 
 
+class RenderNotes(unittest.TestCase):
+    def test_sections_in_order_with_compare_link(self):
+        out = calver.render_notes("2026.12.1", "v2026.12.0", COMMITS)
+        heads = [l for l in out.splitlines() if l.startswith("### ")]
+        self.assertEqual(heads, ["### Breaking Changes", "### Features", "### Bug Fixes", "### Other"])
+        self.assertIn("compare/v2026.12.0...v2026.12.1", out)
+
+    def test_first_release_without_previous_tag_has_no_compare_link(self):
+        self.assertNotIn("Full Changelog", calver.render_notes("2026.12.0", None, COMMITS))
+
+
 class Classify(unittest.TestCase):
     def test_sections(self):
         got = calver.classify(COMMITS)
@@ -57,11 +69,6 @@ class Cli(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        (self.tmp / "web").mkdir()
-        for name in calver.VERSION_FILES:
-            (self.tmp / name).write_text('{\n  "name": "x",\n  "version": "0.2.0"\n}\n')
-        self.changelog = "# Changelog\n\n導入文。\n\n## [0.2.0](u) (2026-12-23)\n\n### Features\n\n* old\n"
-        (self.tmp / "CHANGELOG.md").write_text(self.changelog)
         self.run_git("init", "-q")
         self.run_git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "feat: 初期")
         self.run_git("tag", "v0.2.0")
@@ -73,31 +80,28 @@ class Cli(unittest.TestCase):
     def main(self, *args):
         return calver.main(["--root", str(self.tmp), "--date", "2026-12", *args])
 
-    def test_dry_run_changes_nothing(self):
-        self.assertEqual(self.main("--dry-run"), 0)
-        self.assertEqual(json.loads((self.tmp / "package.json").read_text())["version"], "0.2.0")
-        self.assertEqual((self.tmp / "CHANGELOG.md").read_text(), self.changelog)
+    def capture(self, *args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(self.main(*args), 0)
+        return buf.getvalue()
 
-    def test_apply_updates_versions_and_changelog(self):
-        self.assertEqual(self.main("--apply"), 0)
-        for name in calver.VERSION_FILES:
-            self.assertEqual(json.loads((self.tmp / name).read_text())["version"], "2026.12.0")
-        text = (self.tmp / "CHANGELOG.md").read_text()
-        self.assertTrue(text.startswith("# Changelog\n\n導入文。\n\n## [2026.12.0]"))
-        self.assertIn("compare/v0.2.0...v2026.12.0", text)
-        self.assertIn("### Bug Fixes\n\n* 直す", text)
-        self.assertNotIn("* 初期", text.split("## [0.2.0]")[0])
-        self.assertTrue(text.endswith("* old\n"))
+    def test_dry_run_shows_version_and_notes_without_writing(self):
+        out = self.capture("--dry-run")
+        self.assertTrue(out.startswith("next version: 2026.12.0\ntag: v2026.12.0\nprevious tag: v0.2.0\n"))
+        self.assertIn("### Bug Fixes\n\n* 直す", out)
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), [".git"])
+
+    def test_print_notes_is_release_body_only(self):
+        out = self.capture("--print-notes")
+        self.assertTrue(out.startswith("### Bug Fixes\n\n* 直す"))
+        self.assertNotIn("* 初期", out)
+        self.assertNotIn("next version", out)
+        self.assertTrue(out.endswith("**Full Changelog**: https://github.com/Hyd3-14/eliss/compare/v0.2.0...v2026.12.0\n"))
 
     def test_print_next_and_tag(self):
-        import contextlib
-        import io
-
         for flag, want in (("--print-next", "2026.12.0\n"), ("--print-tag", "v2026.12.0\n")):
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                self.main(flag)
-            self.assertEqual(buf.getvalue(), want)
+            self.assertEqual(self.capture(flag), want)
 
 
 if __name__ == "__main__":

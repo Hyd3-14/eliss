@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 次の版と CHANGELOG の生成予定だけを表示し、何も書き換えない
+        description: 次の版とリリースノートの生成予定だけを表示し、タグも Release も作らない
         type: boolean
         default: true
 
@@ -24,8 +24,8 @@ jobs:
     env:
       DRY_RUN: ${{ inputs.dry_run }}
       GH_TOKEN: ${{ github.token }}
-      REPOSITORY: ${{ github.repository }}
       REF: ${{ github.ref }}
+      SHA: ${{ github.sha }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,15 +45,7 @@ jobs:
             echo "::error::リリースは main から実行する"
             exit 1
           fi
-          version="$(./scripts/calver-release --print-next)"
-          tag="v${version}"
-          ./scripts/calver-release --apply
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json web/package.json CHANGELOG.md
-          git commit -m "chore(release): ${version}"
-          git tag "$tag"
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
-          git push "$remote" HEAD:main
-          git push "$remote" "$tag"
-          gh release create "$tag" --generate-notes --title "$tag" --verify-tag
+          tag="$(./scripts/calver-release --print-tag)"
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          ./scripts/calver-release --print-notes > "$notes_file"
+          gh release create "$tag" --target "$SHA" --title "$tag" --notes-file "$notes_file"
