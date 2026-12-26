@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""CalVer（YYYY.M.MICRO、JST基準、先頭ゼロなし）の次の版を算出し、版上げとCHANGELOG追記を行う。
+"""CalVer（YYYY.M.MICRO、JST基準、先頭ゼロなし）の次の版を算出し、GitHub Release用のノートを生成する。
 
-既定は--dry-run（何も書き換えない）。--applyで package.json・web/package.json・CHANGELOG.md を更新する。
-タグ・commitの作成とpushはworkflow（.github/workflows/calver-release.yml）が担う。
+何も書き換えない（読み取りと計算のみ）。既定は--dry-runで、次の版・タグ・直前のタグとノートを表示する。
+タグとGitHub Releaseの作成はworkflow（.github/workflows/calver-release.yml）が担う。
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
 import sys
@@ -19,10 +18,8 @@ from zoneinfo import ZoneInfo
 REPO_URL = "https://github.com/Hyd3-14/eliss"
 CALVER_TAG = re.compile(r"^v(\d{4})\.([1-9]|1[0-2])\.(0|[1-9]\d*)$")
 SEMVER_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-VERSION_FILES = ("package.json", "web/package.json")
 SECTIONS = ("Breaking Changes", "Features", "Bug Fixes", "Other")
 SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?: (?P<desc>.+)$")
-INTRO_END = "\n## "
 
 
 def next_version(tags: list[str], year: int, month: int) -> str:
@@ -63,12 +60,10 @@ def classify(commits: list[tuple[str, str, str]]) -> dict[str, list[str]]:
     return result
 
 
-def render_section(version: str, prev: str | None, date: str, commits: list[tuple[str, str, str]]) -> str:
-    head = f"## [{version}]({REPO_URL}/compare/{prev}...v{version}) ({date})" if prev else f"## {version} ({date})"
-    parts = [head]
-    for name, entries in classify(commits).items():
-        if entries:
-            parts.append(f"### {name}\n\n" + "\n".join(entries))
+def render_notes(version: str, prev: str | None, commits: list[tuple[str, str, str]]) -> str:
+    parts = [f"### {name}\n\n" + "\n".join(entries) for name, entries in classify(commits).items() if entries]
+    if prev:
+        parts.append(f"**Full Changelog**: {REPO_URL}/compare/{prev}...v{version}")
     return "\n\n".join(parts) + "\n"
 
 
@@ -87,29 +82,13 @@ def read_commits(prev: str | None, cwd: Path) -> list[tuple[str, str, str]]:
     return commits
 
 
-def apply(root: Path, version: str, section: str) -> None:
-    for name in VERSION_FILES:
-        path = root / name
-        text = path.read_text(encoding="utf-8")
-        new, n = re.subn(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1)
-        if n != 1:
-            raise SystemExit(f"error: {name} に \"version\" が見つからない")
-        json.loads(new)
-        path.write_text(new, encoding="utf-8")
-    changelog = root / "CHANGELOG.md"
-    text = changelog.read_text(encoding="utf-8")
-    i = text.find(INTRO_END)
-    head, rest = (text[: i + 1], text[i + 1 :]) if i >= 0 else (text.rstrip("\n") + "\n\n", "")
-    changelog.write_text(head + section + ("\n" + rest if rest else ""), encoding="utf-8")
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="何も書き換えず結果を表示する（既定）")
-    mode.add_argument("--apply", action="store_true", help="package.json・web/package.json・CHANGELOG.md を更新する")
     mode.add_argument("--print-next", action="store_true", help="次の版（例: 2026.12.1）だけを1行で出す")
     mode.add_argument("--print-tag", action="store_true", help="次のタグ（例: v2026.12.1）だけを1行で出す")
+    mode.add_argument("--print-notes", action="store_true", help="GitHub Releaseの本文にするMarkdownだけを出す")
     ap.add_argument("--date", metavar="YYYY-MM", help="対象年月。既定はJSTの現在")
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help=argparse.SUPPRESS)
     ap.add_argument("--tags", nargs="*", help="Gitタグの一覧を外部から与える（既定は git tag -l）")
@@ -134,12 +113,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     prev = previous_tag(tags)
-    section = render_section(version, prev, now.strftime("%Y-%m-%d"), read_commits(prev, args.root))
-    if args.apply:
-        apply(args.root, version, section)
-        print(f"applied: {version}")
+    notes = render_notes(version, prev, read_commits(prev, args.root))
+    if args.print_notes:
+        print(notes, end="")
     else:
-        print(f"next version: {version}\ntag: v{version}\nprevious tag: {prev or '(none)'}\n\n{section}", end="")
+        print(f"next version: {version}\ntag: v{version}\nprevious tag: {prev or '(none)'}\n\n{notes}", end="")
     return 0
 
 
