@@ -251,10 +251,10 @@ export function FileTree(props: {
     const to = normalizePath(field?.value ?? "");
     if (to === from) return endRename(from);
 
+    const existingFolders = [...collectFolderPaths(tree())];
     if (kind === "folder") {
-      const existingFolders = [...collectFolderPaths(tree())];
       const problem =
-        validateNewPath(to, existingFolders) ??
+        validateNewPath(to, props.paths, existingFolders) ??
         (to.startsWith(`${from}/`) ? t("tree.error.moveIntoSelf") : undefined);
       setRenameError(problem);
       if (problem) return;
@@ -276,7 +276,7 @@ export function FileTree(props: {
     }
 
     const problem =
-      validateNewPath(to, props.paths) ??
+      validateNewPath(to, props.paths, existingFolders) ??
       (!imageTypeOf(from) !== !imageTypeOf(to) ? t("tree.error.swapImageExt") : undefined);
     setRenameError(problem);
     if (problem) return;
@@ -310,9 +310,9 @@ export function FileTree(props: {
     const raw = normalizePath(field?.value ?? "");
     const fullPath = raw === "" ? "" : `${state.parent}/${raw}`;
 
+    const existingFolders = [...collectFolderPaths(tree())];
     if (state.kind === "folder") {
-      const existingFolders = [...collectFolderPaths(tree())];
-      const problem = validateNewPath(fullPath, existingFolders);
+      const problem = validateNewPath(fullPath, props.paths, existingFolders);
       setCreateError(problem);
       if (problem) return;
       openAncestors(fullPath);
@@ -322,7 +322,7 @@ export function FileTree(props: {
     }
 
     const problem =
-      validateNewPath(fullPath, props.paths) ??
+      validateNewPath(fullPath, props.paths, existingFolders) ??
       (imageTypeOf(fullPath) ? t("tree.error.importImageBelow") : undefined);
     setCreateError(problem);
     if (problem) return;
@@ -767,7 +767,7 @@ export function FileTree(props: {
         const content = type
           ? toDataUrl(type, new Uint8Array(await file.arrayBuffer()))
           : await file.text();
-        const problem = validateNewPath(path, props.paths);
+        const problem = validateNewPath(path, props.paths, [...collectFolderPaths(tree())]);
         if (problem) problems.push(problem);
         else props.onAdd(path, content);
       } catch {
@@ -782,7 +782,7 @@ export function FileTree(props: {
     if (!input) return;
     const path = inTarget(normalizePath(input.value));
     const problem =
-      validateNewPath(path, props.paths) ??
+      validateNewPath(path, props.paths, [...collectFolderPaths(tree())]) ??
       (imageTypeOf(path) ? t("tree.error.importImageRight") : undefined);
     setError(problem);
     if (problem) return;

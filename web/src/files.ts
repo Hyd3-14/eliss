@@ -92,14 +92,20 @@ export function normalizePath(path: string): string {
  * 追加するファイルのパスを検査する。問題があれば理由を返す。
  * ".." を許すと原稿ルートの外を指せてしまい、相対 import の解決と食い違うため拒否する
  */
-export function validateNewPath(path: string, existing: readonly string[]): string | undefined {
+export function validateNewPath(
+  path: string,
+  existing: readonly string[],
+  existingFolders: readonly string[] = [],
+): string | undefined {
   if (path === "") return "ファイル名を入力してください";
   if (path.includes("\\")) return "区切りには / を使ってください";
   const segments = path.split("/");
   if (segments.some((s) => s === "" || s === "." || s === "..")) {
     return "空の区切りや . / .. は使えません";
   }
-  if (existing.includes(path)) return `${path} はすでにあります`;
+  if (existing.includes(path) || existingFolders.includes(path)) return `${path} はすでにあります`;
+  const ancestor = existing.find((file) => path.startsWith(`${file}/`));
+  if (ancestor !== undefined) return `${ancestor} はすでにあります`;
   return undefined;
 }
 

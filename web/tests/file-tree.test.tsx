@@ -125,4 +125,125 @@ describe("ファイルツリーの操作（#97）", () => {
       app.unmount();
     }
   });
+
+  const folderButton = (host: HTMLElement, folder: string) =>
+    host.querySelector<HTMLButtonElement>(`.folder-name[data-path="${folder}"]`);
+
+  const openFolderMenu = (host: HTMLElement, folder: string) => {
+    const folderBtn = folderButton(host, folder)!;
+    folderBtn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  };
+
+  it("既存ファイルと同名のフォルダ作成を拒否し、ツリーを変更しない", async () => {
+    const app = mount();
+    try {
+      openFolderMenu(app.host, "chapters");
+      await vi.waitFor(() => {
+        const items = [...app.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        const newFolder = items.find((el) => el.textContent?.includes("新規フォルダ"));
+        expect(newFolder).toBeDefined();
+        newFolder!.click();
+      });
+      await vi.waitFor(() => {
+        const input = app.host.querySelector<HTMLInputElement>(".file-create input")!;
+        input.value = "intro.typ";
+        input.form!.requestSubmit();
+      });
+      await vi.waitFor(() => {
+        expect(app.host.querySelector(".file-create [role='alert']")?.textContent).toContain(
+          "すでにあります",
+        );
+      });
+      expect(app.saved().files).toHaveProperty(["chapters/intro.typ"]);
+      expect(folderButton(app.host, "chapters/intro.typ")).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("既存ファイル配下へのネストフォルダ作成を拒否する", async () => {
+    const app = mount();
+    try {
+      openFolderMenu(app.host, "chapters");
+      await vi.waitFor(() => {
+        const items = [...app.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        const newFolder = items.find((el) => el.textContent?.includes("新規フォルダ"));
+        expect(newFolder).toBeDefined();
+        newFolder!.click();
+      });
+      await vi.waitFor(() => {
+        const input = app.host.querySelector<HTMLInputElement>(".file-create input")!;
+        input.value = "intro.typ/sub";
+        input.form!.requestSubmit();
+      });
+      await vi.waitFor(() => {
+        expect(app.host.querySelector(".file-create [role='alert']")?.textContent).toContain(
+          "すでにあります",
+        );
+      });
+      expect(folderButton(app.host, "chapters/intro.typ/sub")).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("既存ファイルと同名へのフォルダ改名を拒否し、元のフォルダを保つ", async () => {
+    const app = mount();
+    try {
+      openFolderMenu(app.host, "chapters");
+      await vi.waitFor(() => {
+        const items = [...app.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        const renameItem = items.find((el) => el.textContent?.includes("名前を変更"));
+        expect(renameItem).toBeDefined();
+        renameItem!.click();
+      });
+      await vi.waitFor(() => {
+        app.field()!.value = "main.typ";
+        app.field()!.form!.requestSubmit();
+      });
+      await vi.waitFor(() => {
+        expect(app.host.querySelector(".file-rename [role='alert']")?.textContent).toContain(
+          "すでにあります",
+        );
+      });
+      app.field()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(app.field()).toBeNull());
+      expect(folderButton(app.host, "chapters")).not.toBeNull();
+      expect(app.saved().files).toHaveProperty(["main.typ"]);
+      expect(app.saved().files).toHaveProperty(["chapters/intro.typ"]);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("既存の空フォルダと同名のファイル作成を拒否する", async () => {
+    const app = mount();
+    try {
+      openFolderMenu(app.host, "chapters");
+      await vi.waitFor(() => {
+        const items = [...app.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        const newFolder = items.find((el) => el.textContent?.includes("新規フォルダ"));
+        expect(newFolder).toBeDefined();
+        newFolder!.click();
+      });
+      await vi.waitFor(() => {
+        const input = app.host.querySelector<HTMLInputElement>(".file-create input")!;
+        input.value = "drafts";
+        input.form!.requestSubmit();
+      });
+      await vi.waitFor(() => expect(folderButton(app.host, "chapters/drafts")).not.toBeNull());
+
+      const addInput = app.host.querySelector<HTMLInputElement>(".file-add input")!;
+      addInput.value = "chapters/drafts";
+      addInput.form!.requestSubmit();
+      await vi.waitFor(() => {
+        expect(app.host.querySelector(".file-tree > .file-error")?.textContent).toContain(
+          "すでにあります",
+        );
+      });
+      expect(app.saved().files).not.toHaveProperty(["chapters/drafts"]);
+    } finally {
+      app.unmount();
+    }
+  });
 });
