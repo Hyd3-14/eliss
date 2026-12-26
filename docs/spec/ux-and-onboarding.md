@@ -121,7 +121,7 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 - 共有 URL を開くだけで組版済み PDF を閲覧でき、PDF 上の文字・図表を選んでコメントや Suggestion を付けられます。
 - コメントと Suggestion は Git の変更として保存され、学生の執筆画面と CLI / MCP にそのまま反映されます。
 
-> 現状はログイン不要の単一エディタ（`localStorage` 保存）のため、共有 URL 経由の Git 連携コメント・Suggestion 保存は未実装です。[#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#61](https://github.com/Hyd3-14/eliss/issues/61) の実装とあわせて接続します。
+> 現状はローカル複数プロジェクトの一覧画面（`/?view=projects`）・テンプレート作成・エディタヘッダー（`.header-brand`）からの戻り導線を IndexedDB 保存（既存 `localStorage` からの非破壊移行＋フォールバック付き）で実装済みです（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。Git リポジトリの一覧接続と共有 URL 経由のコメント・Suggestion 保存は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10) の実装とあわせて接続します。
 
 ### 学生（アカウント登録から共有リンク発行まで）
 
@@ -133,4 +133,4 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 4. 初回コンパイルの自動実行と PDF プレビュー表示
 5. 先生への共有リンク発行（提出・添削依頼）
 
-> 現状はログイン不要の単一エディタ（localStorage 保存）として動作しています。上記 5 ステップは [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#12](https://github.com/Hyd3-14/eliss/issues/12)・[#61](https://github.com/Hyd3-14/eliss/issues/61) の実装とあわせて接続します。
+> 現状はログイン不要のローカル複数プロジェクト構成（IndexedDB 保存、`localStorage` から非破壊移行）と、プロジェクト一覧・入口画面（`/?view=projects`）＋テンプレート作成（Typst / LaTeX）＋戻り導線（`.header-brand`）が動作しています（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。`/` の直開きは後方互換性のため直近に開いたプロジェクトをそのままエディタで開きます。Git リポジトリの一覧・認証・自動作成（ステップ 1・2・5）は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#12](https://github.com/Hyd3-14/eliss/issues/12) の実装とあわせて接続します。

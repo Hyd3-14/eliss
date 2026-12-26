@@ -54,7 +54,22 @@ import {
   type Engine,
   type Entry,
   type Files,
+  type Project,
 } from "./files";
+import {
+  createProjectFromTemplate,
+  deleteProject,
+  ensureInitialProjects,
+  listProjects,
+  openProject,
+  readActiveProjectId,
+  renameProject,
+  saveProjectRecord,
+  writeActiveProjectId,
+  type ProjectRecord,
+  type TemplateId,
+} from "./projects";
+import { ProjectsView } from "./projects-view";
 import type { PdfSelection } from "./pdf-selection";
 import { locateSelection } from "./pdf-source";
 import { PdfViewer, type PdfCommenting, type PdfHighlight } from "./pdf-viewer";
@@ -241,6 +256,15 @@ export function App() {
     flush();
   };
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialView: "editor" | "projects" =
+    urlParams.get("view") === "projects" ? "projects" : "editor";
+  const [view, setView] = createSignal<"editor" | "projects">(initialView);
+  const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
+  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(
+    readActiveProjectId(localStorage),
+  );
+
   const initial = loadProject(localStorage, sampleSource);
   // 初回だけサンプルのコメントを .review/threads/ のファイルとして種付けする。
   // 保存済みのプロジェクトでは勝手に足さない（消したサンプルを復活させないため）
@@ -315,10 +339,140 @@ export function App() {
     startLatest();
   };
 
+  const persistProject = (project: Project, projectId = activeProjectId()) => {
+    if (Object.hasOwn(project.files, MAIN_FILE)) {
+      saveProject(localStorage, project);
+    }
+    if (projectId) {
+      void saveProjectRecord(projectId, project);
+    }
+  };
+
+  const applyProjectRecord = (record: ProjectRecord) => {
+    const nextEntry = record.project.entry ?? record.project.active;
+    setActiveProjectId(record.id);
+    writeActiveProjectId(localStorage, record.id);
+    setSelectedThreadId(undefined);
+    setFiles({ ...record.project.files });
+    setActive(record.project.active);
+    setEntry(nextEntry);
+    triggerCompile({ files: record.project.files, entry: nextEntry });
+  };
+
+  const syncUrl = (nextView: "editor" | "projects", projectId?: string) => {
+    const url = new URL(window.location.href);
+    if (nextView === "projects") {
+      url.searchParams.set("view", "projects");
+      url.searchParams.delete("project");
+    } else {
+      url.searchParams.delete("view");
+      if (projectId) url.searchParams.set("project", projectId);
+      else url.searchParams.delete("project");
+    }
+    window.history.pushState({}, "", url.toString());
+  };
+
+  const openProjectsView = () => {
+    const currentId = activeProjectId();
+    if (currentId) {
+      persistProject({ files: files(), active: active(), entry: entry() }, currentId);
+    }
+    syncUrl("projects");
+    setView("projects");
+    void listProjects().then(setProjects);
+  };
+
+  const handleOpenProject = async (id: string) => {
+    const opened = await openProject(id);
+    if (!opened) return;
+    applyProjectRecord(opened);
+    syncUrl("editor", opened.id);
+    setView("editor");
+    setProjects(await listProjects());
+  };
+
+  const handleCreateProject = async (templateId: TemplateId, title: string) => {
+    const created = await createProjectFromTemplate(templateId, {
+      title,
+      locale: appLocale(),
+    });
+    applyProjectRecord(created);
+    syncUrl("editor", created.id);
+    setView("editor");
+    setProjects(await listProjects());
+  };
+
+  const handleRenameProject = async (id: string, title: string) => {
+    const updated = await renameProject(id, title);
+    if (!updated) return;
+    setProjects(await listProjects());
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    await deleteProject(id);
+    const remaining = await listProjects();
+    setProjects(remaining);
+    if (activeProjectId() === id) {
+      const next = remaining[0];
+      if (next) {
+        applyProjectRecord(next);
+      } else {
+        setActiveProjectId(undefined);
+        writeActiveProjectId(localStorage, undefined);
+      }
+    }
+  };
+
+  let projectsInitialized = false;
+  createEffect(
+    () => undefined,
+    () => {
+      if (projectsInitialized) return;
+      projectsInitialized = true;
+      void ensureInitialProjects(localStorage, sampleSource, "Eliss サンプル原稿", {
+        seedFiles: () => initialFiles,
+      }).then((list) => {
+        setProjects(list);
+        const requestedId = new URLSearchParams(window.location.search).get("project");
+        const preferredId = requestedId ?? readActiveProjectId(localStorage);
+        const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
+        if (requestedId && matched) {
+          applyProjectRecord(matched);
+          return;
+        }
+        const resolvedId = matched?.id ?? list[0]?.id;
+        if (resolvedId) {
+          setActiveProjectId(resolvedId);
+          writeActiveProjectId(localStorage, resolvedId);
+        }
+      });
+
+      const onPopState = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("view") === "projects") {
+          setView("projects");
+          void listProjects().then(setProjects);
+          return;
+        }
+        const nextId = params.get("project");
+        if (nextId && nextId !== activeProjectId()) {
+          void openProject(nextId).then((opened) => {
+            if (opened) applyProjectRecord(opened);
+            setView("editor");
+          });
+          return;
+        }
+        setView("editor");
+      };
+      window.addEventListener("popstate", onPopState);
+      return () => window.removeEventListener("popstate", onPopState);
+    },
+  );
+
   const runManualCompile = () => {
     const project = { files: files(), active: active(), entry: entry() };
     try {
-      saveProject(localStorage, project);
+      persistProject(project);
       setSaveState("saved");
     } catch {
       setSaveState("failed");
@@ -326,7 +480,7 @@ export function App() {
     triggerCompile({ files: project.files, entry: project.entry });
   };
 
-  // 入力を debounce して localStorage 保存と（自動モードなら）再コンパイルへ流す
+  // 入力を debounce して保存（IndexedDB / localStorage）と（自動モードなら）再コンパイルへ流す
   // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
   // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
   createEffect(
@@ -335,7 +489,7 @@ export function App() {
       setSaveState("saving");
       const timer = setTimeout(() => {
         try {
-          saveProject(localStorage, project);
+          persistProject(project);
           setSaveState("saved");
         } catch {
           // 容量超過などで保存できなくても、プレビューの更新は止めない
@@ -863,6 +1017,7 @@ export function App() {
     { label: t("palette.cmd.savePdf"), run: () => downloadLink?.click() },
     { label: t("palette.cmd.preflight"), run: () => setPreflightOpen(true) },
     { label: t("palette.cmd.manualCompile"), keys: "Ctrl+S", run: runManualCompile },
+    { label: t("palette.cmd.projects"), run: openProjectsView },
     { label: t("palette.cmd.openSettings"), keys: "Ctrl+,", run: openSettings },
   ];
   const onShortcut = (event: KeyboardEvent) => {
@@ -918,418 +1073,442 @@ export function App() {
 
   return (
     <LocaleProvider value={appLocale}>
-      <div class="app" data-tab={tab()}>
-        <header class="app-header">
-          <div class="header-group header-brand">
-            <div class="app-title">
-              <img
-                class="app-logo"
-                src="/favicon.svg"
-                alt=""
-                width="22"
-                height="22"
+      <Show
+        when={view() === "editor"}
+        fallback={
+          <ProjectsView
+            projects={projects()}
+            activeProjectId={activeProjectId()}
+            locale={appLocale()}
+            onOpen={(id) => void handleOpenProject(id)}
+            onCreate={(tpl, title) => void handleCreateProject(tpl, title)}
+            onRename={(id, title) => void handleRenameProject(id, title)}
+            onDelete={(id) => void handleDeleteProject(id)}
+          />
+        }
+      >
+        <div class="app" data-tab={tab()}>
+          <header class="app-header">
+            <div class="header-group header-brand">
+              <button
+                type="button"
+                class="app-title header-projects-link"
+                aria-label={t("header.projectsAria")}
+                title={t("header.projectsAria")}
+                onClick={openProjectsView}
+              >
+                <img
+                  class="app-logo"
+                  src="/favicon.svg"
+                  alt=""
+                  width="22"
+                  height="22"
+                  aria-hidden="true"
+                />
+                <span>Eliss</span>
+              </button>
+              <button
+                type="button"
+                class="icon-button header-tree-toggle"
+                aria-label={t("header.toggleTree")}
+                aria-pressed={layout().treeOpen ? "true" : "false"}
+                title={layout().treeOpen ? t("header.closeTree") : t("header.openTree")}
+                onClick={toggleTree}
+              >
+                <Icon name={`panel-${treeSide()}-${layout().treeOpen ? "close" : "open"}`} />
+              </button>
+              <select
+                class="entry-select"
+                aria-label={t("header.compileTarget")}
+                title={t("header.compileTarget")}
+                onChange={(event) => selectEntry(event.currentTarget.value)}
+              >
+                <For each={targets()}>
+                  {(path) => (
+                    <option value={path} selected={path === entry()}>
+                      {paths().includes(path) ? path : t("header.newEntryOption", { path })}
+                    </option>
+                  )}
+                </For>
+              </select>
+              <EngineBadge engine={engine()} />
+            </div>
+
+            <div class="header-group header-modes">
+              <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
+            </div>
+
+            <div class="header-group header-status">
+              <SaveStatus state={saveState()} />
+              <CompileStatus
+                state={compileState()}
+                text={statusText()}
+                detail={progress() && progressDetail(progress()!)}
+                onErrorClick={jumpToFirstError}
+              />
+              <Show when={settings().compileMode === "manual"}>
+                <button
+                  type="button"
+                  class="icon-button compile-run"
+                  aria-label={t("header.manualCompileButton")}
+                  title={t("header.manualCompileTitle")}
+                  onClick={runManualCompile}
+                >
+                  <Icon name="play" />
+                </button>
+              </Show>
+              <OpenCommentsButton count={openCount()} onClick={showReview} />
+            </div>
+
+            <div class="header-group header-tools">
+              <button
+                type="button"
+                class="icon-button palette-open"
+                aria-label={t("header.palette")}
+                title={t("header.paletteTitle")}
+                onClick={openPalette}
+              >
+                <Icon name="command" />
+              </button>
+              <button
+                type="button"
+                class="icon-button settings-open"
+                aria-label={t("header.settings")}
+                title={t("header.settingsTitle")}
+                onClick={openSettings}
+              >
+                <Icon name="settings" />
+              </button>
+              <div class="overflow-wrap" ref={overflowContainer}>
+                <button
+                  type="button"
+                  class="icon-button overflow-open"
+                  ref={overflowButton}
+                  aria-label={t("header.overflow")}
+                  title={t("header.overflow")}
+                  aria-haspopup="menu"
+                  aria-expanded={overflowOpen() ? "true" : "false"}
+                  onClick={() => setOverflowOpen((prev) => !prev)}
+                >
+                  <Icon name="ellipsis" />
+                </button>
+                <Show when={overflowOpen()}>
+                  <div class="overflow-menu" role="menu" aria-label={t("header.overflow")}>
+                    <div class="overflow-section" role="group" aria-label={t("viewMode.group")}>
+                      <For each={VIEW_MODES}>
+                        {(item) => (
+                          <button
+                            type="button"
+                            class="overflow-item"
+                            role="menuitemradio"
+                            data-mode={item.mode}
+                            aria-checked={layout().mode === item.mode ? "true" : "false"}
+                            onClick={() => {
+                              updateLayout({ mode: item.mode });
+                              closeOverflow(true);
+                            }}
+                          >
+                            <span class="overflow-check" aria-hidden="true">
+                              {layout().mode === item.mode ? "✓" : ""}
+                            </span>
+                            <span class="overflow-label">{t(item.key)}</span>
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                    <div class="overflow-divider" role="separator" />
+                    <div class="overflow-section">
+                      <button
+                        type="button"
+                        class="overflow-item"
+                        role="menuitem"
+                        onClick={() => {
+                          closeOverflow(false);
+                          showTreeSidebar(true);
+                        }}
+                      >
+                        <Icon name="search" />
+                        <span class="overflow-label">{t("header.searchAll")}</span>
+                        <kbd>Ctrl+Shift+F</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        class="overflow-item"
+                        role="menuitem"
+                        onClick={() => {
+                          closeOverflow(false);
+                          runManualCompile();
+                        }}
+                      >
+                        <Icon name="play" />
+                        <span class="overflow-label">{t("header.manualCompile")}</span>
+                        <kbd>Ctrl+S</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        class="overflow-item"
+                        role="menuitem"
+                        onClick={() => {
+                          closeOverflow(false);
+                          setPreflightOpen(true);
+                        }}
+                      >
+                        <Icon name="list-checks" />
+                        <span class="overflow-label">{t("header.preflight")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="overflow-item"
+                        role="menuitem"
+                        onClick={() => {
+                          updateLayout({ swapped: !layout().swapped });
+                          closeOverflow(true);
+                        }}
+                      >
+                        <Icon name="arrow-left-right" />
+                        <span class="overflow-label">{t("header.swapSidebars")}</span>
+                      </button>
+                    </div>
+                    <div class="overflow-divider" role="separator" />
+                    <div class="overflow-section">
+                      <button
+                        type="button"
+                        class="overflow-item theme-toggle"
+                        role="menuitem"
+                        aria-label={t("theme.ariaLabel", {
+                          current: t(THEME_KEY[theme()]),
+                          next: t(THEME_KEY[nextTheme(theme())]),
+                        })}
+                        onClick={toggleTheme}
+                      >
+                        <Icon name={THEME_ICON[theme()]} />
+                        <span class="overflow-label theme-name">{t(THEME_KEY[theme()])}</span>
+                      </button>
+                      <a
+                        class="overflow-item overflow-download"
+                        role="menuitem"
+                        href={pdf()?.url}
+                        download={pdfName()}
+                        aria-disabled={pdf() === undefined ? "true" : "false"}
+                        onClick={(event) => {
+                          if (pdf() === undefined) {
+                            event.preventDefault();
+                            return;
+                          }
+                          closeOverflow(false);
+                        }}
+                      >
+                        <Icon name="download" />
+                        <span class="overflow-label">{t("header.savePdf")}</span>
+                      </a>
+                    </div>
+                  </div>
+                </Show>
+              </div>
+              <a
+                ref={downloadLink}
+                href={pdf()?.url}
+                download={pdfName()}
+                hidden
                 aria-hidden="true"
+                tabindex={-1}
               />
-              <span>Eliss</span>
             </div>
-            <button
-              type="button"
-              class="icon-button header-tree-toggle"
-              aria-label={t("header.toggleTree")}
-              aria-pressed={layout().treeOpen ? "true" : "false"}
-              title={layout().treeOpen ? t("header.closeTree") : t("header.openTree")}
-              onClick={toggleTree}
-            >
-              <Icon name={`panel-${treeSide()}-${layout().treeOpen ? "close" : "open"}`} />
-            </button>
-            <select
-              class="entry-select"
-              aria-label={t("header.compileTarget")}
-              title={t("header.compileTarget")}
-              onChange={(event) => selectEntry(event.currentTarget.value)}
-            >
-              <For each={targets()}>
-                {(path) => (
-                  <option value={path} selected={path === entry()}>
-                    {paths().includes(path) ? path : t("header.newEntryOption", { path })}
-                  </option>
-                )}
-              </For>
-            </select>
-            <EngineBadge engine={engine()} />
-          </div>
-
-          <div class="header-group header-modes">
-            <PurposeSwitch purpose={layout().purpose} onChange={changePurpose} />
-          </div>
-
-          <div class="header-group header-status">
-            <SaveStatus state={saveState()} />
-            <CompileStatus
-              state={compileState()}
-              text={statusText()}
-              detail={progress() && progressDetail(progress()!)}
-              onErrorClick={jumpToFirstError}
-            />
-            <Show when={settings().compileMode === "manual"}>
-              <button
-                type="button"
-                class="icon-button compile-run"
-                aria-label={t("header.manualCompileButton")}
-                title={t("header.manualCompileTitle")}
-                onClick={runManualCompile}
-              >
-                <Icon name="play" />
-              </button>
-            </Show>
-            <OpenCommentsButton count={openCount()} onClick={showReview} />
-          </div>
-
-          <div class="header-group header-tools">
-            <button
-              type="button"
-              class="icon-button palette-open"
-              aria-label={t("header.palette")}
-              title={t("header.paletteTitle")}
-              onClick={openPalette}
-            >
-              <Icon name="command" />
-            </button>
-            <button
-              type="button"
-              class="icon-button settings-open"
-              aria-label={t("header.settings")}
-              title={t("header.settingsTitle")}
-              onClick={openSettings}
-            >
-              <Icon name="settings" />
-            </button>
-            <div class="overflow-wrap" ref={overflowContainer}>
-              <button
-                type="button"
-                class="icon-button overflow-open"
-                ref={overflowButton}
-                aria-label={t("header.overflow")}
-                title={t("header.overflow")}
-                aria-haspopup="menu"
-                aria-expanded={overflowOpen() ? "true" : "false"}
-                onClick={() => setOverflowOpen((prev) => !prev)}
-              >
-                <Icon name="ellipsis" />
-              </button>
-              <Show when={overflowOpen()}>
-                <div class="overflow-menu" role="menu" aria-label={t("header.overflow")}>
-                  <div class="overflow-section" role="group" aria-label={t("viewMode.group")}>
-                    <For each={VIEW_MODES}>
-                      {(item) => (
-                        <button
-                          type="button"
-                          class="overflow-item"
-                          role="menuitemradio"
-                          data-mode={item.mode}
-                          aria-checked={layout().mode === item.mode ? "true" : "false"}
-                          onClick={() => {
-                            updateLayout({ mode: item.mode });
-                            closeOverflow(true);
-                          }}
-                        >
-                          <span class="overflow-check" aria-hidden="true">
-                            {layout().mode === item.mode ? "✓" : ""}
-                          </span>
-                          <span class="overflow-label">{t(item.key)}</span>
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                  <div class="overflow-divider" role="separator" />
-                  <div class="overflow-section">
-                    <button
-                      type="button"
-                      class="overflow-item"
-                      role="menuitem"
-                      onClick={() => {
-                        closeOverflow(false);
-                        showTreeSidebar(true);
-                      }}
-                    >
-                      <Icon name="search" />
-                      <span class="overflow-label">{t("header.searchAll")}</span>
-                      <kbd>Ctrl+Shift+F</kbd>
-                    </button>
-                    <button
-                      type="button"
-                      class="overflow-item"
-                      role="menuitem"
-                      onClick={() => {
-                        closeOverflow(false);
-                        runManualCompile();
-                      }}
-                    >
-                      <Icon name="play" />
-                      <span class="overflow-label">{t("header.manualCompile")}</span>
-                      <kbd>Ctrl+S</kbd>
-                    </button>
-                    <button
-                      type="button"
-                      class="overflow-item"
-                      role="menuitem"
-                      onClick={() => {
-                        closeOverflow(false);
-                        setPreflightOpen(true);
-                      }}
-                    >
-                      <Icon name="list-checks" />
-                      <span class="overflow-label">{t("header.preflight")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="overflow-item"
-                      role="menuitem"
-                      onClick={() => {
-                        updateLayout({ swapped: !layout().swapped });
-                        closeOverflow(true);
-                      }}
-                    >
-                      <Icon name="arrow-left-right" />
-                      <span class="overflow-label">{t("header.swapSidebars")}</span>
-                    </button>
-                  </div>
-                  <div class="overflow-divider" role="separator" />
-                  <div class="overflow-section">
-                    <button
-                      type="button"
-                      class="overflow-item theme-toggle"
-                      role="menuitem"
-                      aria-label={t("theme.ariaLabel", {
-                        current: t(THEME_KEY[theme()]),
-                        next: t(THEME_KEY[nextTheme(theme())]),
-                      })}
-                      onClick={toggleTheme}
-                    >
-                      <Icon name={THEME_ICON[theme()]} />
-                      <span class="overflow-label theme-name">{t(THEME_KEY[theme()])}</span>
-                    </button>
-                    <a
-                      class="overflow-item overflow-download"
-                      role="menuitem"
-                      href={pdf()?.url}
-                      download={pdfName()}
-                      aria-disabled={pdf() === undefined ? "true" : "false"}
-                      onClick={(event) => {
-                        if (pdf() === undefined) {
-                          event.preventDefault();
-                          return;
-                        }
-                        closeOverflow(false);
-                      }}
-                    >
-                      <Icon name="download" />
-                      <span class="overflow-label">{t("header.savePdf")}</span>
-                    </a>
-                  </div>
-                </div>
-              </Show>
-            </div>
-            <a
-              ref={downloadLink}
-              href={pdf()?.url}
-              download={pdfName()}
-              hidden
-              aria-hidden="true"
-              tabindex={-1}
-            />
-          </div>
-        </header>
-        <main
-          class={`panes mode-${layout().mode}${layout().swapped ? " swapped" : ""}`}
-          style={{
-            "--tree-width": `${layout().treeWidth}px`,
-            "--review-width": `${layout().reviewWidth}px`,
-            "--editor-grow": layout().editorPercent,
-            "--preview-grow": 100 - layout().editorPercent,
-          }}
-        >
-          <div
-            class={`sidebar sidebar-tree${layout().treeOpen ? "" : " collapsed"}`}
-            ref={treeSidebar}
+          </header>
+          <main
+            class={`panes mode-${layout().mode}${layout().swapped ? " swapped" : ""}`}
+            style={{
+              "--tree-width": `${layout().treeWidth}px`,
+              "--review-width": `${layout().reviewWidth}px`,
+              "--editor-grow": layout().editorPercent,
+              "--preview-grow": 100 - layout().editorPercent,
+            }}
           >
-            <div class="sidebar-head">
-              <SidebarToggle
-                name={t("sidebar.files")}
-                side={treeSide()}
-                open={layout().treeOpen}
-                onToggle={toggleTree}
-              />
-              <button
-                type="button"
-                class="icon-button sidebar-swap"
-                aria-label={t("header.swapSidebars")}
-                title={t("header.swapSidebars")}
-                onClick={() => updateLayout({ swapped: !layout().swapped })}
-              >
-                <Icon name="arrow-left-right" />
-              </button>
-            </div>
-            <div class="sidebar-body">
-              <Show when={searching()}>
-                <SearchPanel
-                  query={query()}
-                  results={results()}
-                  onQuery={setQuery}
-                  onSelect={(path: string, hit: Hit) => goTo(path, hit.from, hit.to)}
-                  onReplace={replaceAll}
-                  onClose={() => setSearching(false)}
+            <div
+              class={`sidebar sidebar-tree${layout().treeOpen ? "" : " collapsed"}`}
+              ref={treeSidebar}
+            >
+              <div class="sidebar-head">
+                <SidebarToggle
+                  name={t("sidebar.files")}
+                  side={treeSide()}
+                  open={layout().treeOpen}
+                  onToggle={toggleTree}
                 />
-              </Show>
-              <div class="sidebar-files" hidden={searching()}>
-                <FileTree
-                  paths={paths()}
-                  active={active()}
-                  entry={entry()}
-                  onSetEntry={selectEntry}
-                  onSelect={openFile}
-                  onAdd={addFile}
-                  onDuplicate={duplicateFile}
-                  onRename={renamePath}
-                  onDelete={deleteFile}
-                  onRenameFolder={renameFolder}
-                  onDeleteFolder={deleteFolder}
-                />
-                <Outline
-                  headings={outline()}
-                  onSelect={(heading) => goTo(active(), heading.from, heading.from)}
-                />
+                <button
+                  type="button"
+                  class="icon-button sidebar-swap"
+                  aria-label={t("header.swapSidebars")}
+                  title={t("header.swapSidebars")}
+                  onClick={() => updateLayout({ swapped: !layout().swapped })}
+                >
+                  <Icon name="arrow-left-right" />
+                </button>
+              </div>
+              <div class="sidebar-body">
+                <Show when={searching()}>
+                  <SearchPanel
+                    query={query()}
+                    results={results()}
+                    onQuery={setQuery}
+                    onSelect={(path: string, hit: Hit) => goTo(path, hit.from, hit.to)}
+                    onReplace={replaceAll}
+                    onClose={() => setSearching(false)}
+                  />
+                </Show>
+                <div class="sidebar-files" hidden={searching()}>
+                  <FileTree
+                    paths={paths()}
+                    active={active()}
+                    entry={entry()}
+                    onSetEntry={selectEntry}
+                    onSelect={openFile}
+                    onAdd={addFile}
+                    onDuplicate={duplicateFile}
+                    onRename={renamePath}
+                    onDelete={deleteFile}
+                    onRenameFolder={renameFolder}
+                    onDeleteFolder={deleteFolder}
+                  />
+                  <Outline
+                    headings={outline()}
+                    onSelect={(heading) => goTo(active(), heading.from, heading.from)}
+                  />
+                </div>
               </div>
             </div>
-          </div>
-          <Show when={layout().treeOpen}>
-            <ResizeHandle
-              class="handle-tree"
-              label={t("resize.treeWidth")}
-              value={layout().treeWidth}
-              limits={LIMITS.treeWidth}
-              direction={layout().swapped ? -1 : 1}
-              onChange={(treeWidth) => updateLayout({ treeWidth })}
-            />
-          </Show>
-          <div class={`editor-column${activeIsImage() ? " showing-image" : ""}`} ref={editorColumn}>
-            <Show when={activeIsImage()}>
-              <ImagePreview path={active()} content={files()[active()] ?? ""} />
+            <Show when={layout().treeOpen}>
+              <ResizeHandle
+                class="handle-tree"
+                label={t("resize.treeWidth")}
+                value={layout().treeWidth}
+                limits={LIMITS.treeWidth}
+                direction={layout().swapped ? -1 : 1}
+                onChange={(treeWidth) => updateLayout({ treeWidth })}
+              />
             </Show>
-            <Editor
-              path={active()}
-              files={files()}
-              initialValue={editorText()}
-              diagnostics={activeDiagnostics()}
-              reviewRanges={reviewRanges()}
-              theme={theme()}
-              tabWidth={settings().tabWidth}
-              onChange={updateActiveFile}
-              onReady={editorJump.setView}
-              onReviewRangeClick={selectThreadById}
-              onComment={addReviewComment}
-            />
-          </div>
-          <ResizeHandle
-            class="handle-split"
-            label={t("resize.splitWidth")}
-            value={layout().editorPercent}
-            limits={LIMITS.editorPercent}
-            direction={1}
-            pxPerUnit={percentPx}
-            onChange={(editorPercent) => updateLayout({ editorPercent })}
-          />
-          <div class="preview-pane" ref={previewPane}>
-            <Show
-              when={pdf()}
-              fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+            <div
+              class={`editor-column${activeIsImage() ? " showing-image" : ""}`}
+              ref={editorColumn}
             >
-              {(current) => (
-                <PdfViewer
-                  data={current().bytes}
-                  onSource={jumpToSource}
-                  commenting={pdfCommenting}
-                  highlight={pdfHighlight()}
-                />
-              )}
-            </Show>
-          </div>
-          <Show when={layout().reviewOpen}>
-            <ResizeHandle
-              class="handle-review"
-              label={t("resize.reviewWidth")}
-              value={layout().reviewWidth}
-              limits={LIMITS.reviewWidth}
-              direction={layout().swapped ? 1 : -1}
-              onChange={(reviewWidth) => updateLayout({ reviewWidth })}
-            />
-          </Show>
-          <div
-            class={`sidebar sidebar-review${layout().reviewOpen ? "" : " collapsed"}`}
-            ref={reviewSidebar}
-          >
-            <div class="sidebar-head">
-              <SidebarToggle
-                name={t("sidebar.comments")}
-                side={reviewSide()}
-                open={layout().reviewOpen}
-                onToggle={toggleReview}
+              <Show when={activeIsImage()}>
+                <ImagePreview path={active()} content={files()[active()] ?? ""} />
+              </Show>
+              <Editor
+                path={active()}
+                files={files()}
+                initialValue={editorText()}
+                diagnostics={activeDiagnostics()}
+                reviewRanges={reviewRanges()}
+                theme={theme()}
+                tabWidth={settings().tabWidth}
+                onChange={updateActiveFile}
+                onReady={editorJump.setView}
+                onReviewRangeClick={selectThreadById}
+                onComment={addReviewComment}
               />
             </div>
-            <ReviewPanel
-              threads={activeThreads()}
-              text={editorText()}
-              onAccept={acceptThreadSuggestion}
-              otherCount={otherThreadCount()}
-              selectedId={selectedThreadId()}
-              acceptedId={acceptedThreadId()}
-              onSelect={selectThread}
-              onAdd={(body, tags) => addReviewComment(body, undefined, tags)}
-              onReply={replyToThread}
-              onStatusChange={changeThreadStatus}
-              onReanchor={reanchor}
+            <ResizeHandle
+              class="handle-split"
+              label={t("resize.splitWidth")}
+              value={layout().editorPercent}
+              limits={LIMITS.editorPercent}
+              direction={1}
+              pxPerUnit={percentPx}
+              onChange={(editorPercent) => updateLayout({ editorPercent })}
             />
-          </div>
-        </main>
-        <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
-        <TabBar tab={tab()} onChange={setTab} />
-        <Show when={preflightOpen()}>
-          <PreflightDialog
-            input={{
-              threads: resolvedThreads(),
-              diagnostics: diagnostics(),
-              compiling: compiling(),
-              paths: paths(),
-            }}
-            pdfBytes={pdf()?.bytes}
-            maxPages={maxPages()}
-            onMaxPages={changeMaxPages}
-            onSelect={selectPreflightTarget}
-            onClose={() => setPreflightOpen(false)}
-          />
-        </Show>
-        <Show when={settingsOpen()}>
-          <SettingsDialog
-            theme={theme()}
-            settings={settings()}
-            locale={appLocale()}
-            onThemeChange={chooseTheme}
-            onLocaleChange={chooseLocale}
-            onChange={updateSettings}
-            onClose={closeSettings}
-          />
-        </Show>
-        <Show when={paletteOpen()}>
-          <CommandPalette
-            commands={commands()}
-            onRun={(command) => {
-              closePalette();
-              command.run();
-            }}
-            onClose={closePalette}
-          />
-        </Show>
-      </div>
+            <div class="preview-pane" ref={previewPane}>
+              <Show
+                when={pdf()}
+                fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+              >
+                {(current) => (
+                  <PdfViewer
+                    data={current().bytes}
+                    onSource={jumpToSource}
+                    commenting={pdfCommenting}
+                    highlight={pdfHighlight()}
+                  />
+                )}
+              </Show>
+            </div>
+            <Show when={layout().reviewOpen}>
+              <ResizeHandle
+                class="handle-review"
+                label={t("resize.reviewWidth")}
+                value={layout().reviewWidth}
+                limits={LIMITS.reviewWidth}
+                direction={layout().swapped ? 1 : -1}
+                onChange={(reviewWidth) => updateLayout({ reviewWidth })}
+              />
+            </Show>
+            <div
+              class={`sidebar sidebar-review${layout().reviewOpen ? "" : " collapsed"}`}
+              ref={reviewSidebar}
+            >
+              <div class="sidebar-head">
+                <SidebarToggle
+                  name={t("sidebar.comments")}
+                  side={reviewSide()}
+                  open={layout().reviewOpen}
+                  onToggle={toggleReview}
+                />
+              </div>
+              <ReviewPanel
+                threads={activeThreads()}
+                text={editorText()}
+                onAccept={acceptThreadSuggestion}
+                otherCount={otherThreadCount()}
+                selectedId={selectedThreadId()}
+                acceptedId={acceptedThreadId()}
+                onSelect={selectThread}
+                onAdd={(body, tags) => addReviewComment(body, undefined, tags)}
+                onReply={replyToThread}
+                onStatusChange={changeThreadStatus}
+                onReanchor={reanchor}
+              />
+            </div>
+          </main>
+          <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
+          <TabBar tab={tab()} onChange={setTab} />
+          <Show when={preflightOpen()}>
+            <PreflightDialog
+              input={{
+                threads: resolvedThreads(),
+                diagnostics: diagnostics(),
+                compiling: compiling(),
+                paths: paths(),
+              }}
+              pdfBytes={pdf()?.bytes}
+              maxPages={maxPages()}
+              onMaxPages={changeMaxPages}
+              onSelect={selectPreflightTarget}
+              onClose={() => setPreflightOpen(false)}
+            />
+          </Show>
+          <Show when={settingsOpen()}>
+            <SettingsDialog
+              theme={theme()}
+              settings={settings()}
+              locale={appLocale()}
+              onThemeChange={chooseTheme}
+              onLocaleChange={chooseLocale}
+              onChange={updateSettings}
+              onClose={closeSettings}
+            />
+          </Show>
+          <Show when={paletteOpen()}>
+            <CommandPalette
+              commands={commands()}
+              onRun={(command) => {
+                closePalette();
+                command.run();
+              }}
+              onClose={closePalette}
+            />
+          </Show>
+        </div>
+      </Show>
     </LocaleProvider>
   );
 }
