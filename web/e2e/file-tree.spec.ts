@@ -397,3 +397,34 @@ test("メニュー外クリックまたは Escape でコンテキストメニュ
   await expect(menu).toBeHidden();
   await expect(introButton).toBeFocused();
 });
+
+test("既存ファイルと同名のフォルダ作成・改名を拒否し、元のファイルを保つ", async ({ page }) => {
+  await seedIssue139Project(page);
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+
+  const chaptersLabel = page.getByRole("button", { name: "chapters", exact: true });
+  const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
+
+  // 既存ファイルと同名のフォルダ作成を拒否
+  await chaptersLabel.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "新規フォルダ" }).click();
+  const folderInput = page.getByLabel("chapters 配下に作成するフォルダ名");
+  await folderInput.fill("intro.typ");
+  await folderInput.press("Enter");
+  await expect(page.locator(".file-create [role='alert']")).toContainText("すでにあります");
+  await folderInput.press("Escape");
+  await expect(introButton).toBeVisible();
+
+  // 既存ファイルと同名へのフォルダ改名を拒否
+  await chaptersLabel.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "名前を変更" }).click();
+  const renameInput = page.locator(".file-rename input");
+  await renameInput.fill("main.typ");
+  await renameInput.press("Enter");
+  await expect(page.locator(".file-rename [role='alert']")).toContainText("すでにあります");
+  await renameInput.press("Escape");
+  await expect(chaptersLabel).toBeVisible();
+  await expect(page.getByRole("button", { name: "main.typ", exact: true })).toBeVisible();
+  await expect(introButton).toBeVisible();
+});

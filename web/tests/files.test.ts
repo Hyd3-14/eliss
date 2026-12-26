@@ -81,6 +81,14 @@ describe("validateNewPath", () => {
     expect(validateNewPath("a//b.typ", [])).toBeDefined();
     expect(validateNewPath("a\\b.typ", [])).toBeDefined();
   });
+
+  it("既存ファイルと既存フォルダの衝突を拒否し、既存フォルダ配下の作成は許可する", () => {
+    expect(validateNewPath("chapter.typ", ["chapter.typ"], ["chapters"])).toBeDefined();
+    expect(validateNewPath("chapter.typ/sub", ["chapter.typ"], ["chapters"])).toBeDefined();
+    expect(validateNewPath("chapters", ["chapter.typ"], ["chapters"])).toBeDefined();
+    expect(validateNewPath("chapters/intro.typ", ["chapter.typ"], ["chapters"])).toBeUndefined();
+    expect(validateNewPath("chapters/drafts", ["chapter.typ"], ["chapters"])).toBeUndefined();
+  });
 });
 
 describe("normalizePath", () => {
