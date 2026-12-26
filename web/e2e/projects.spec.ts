@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+
+test("テンプレから作る", async ({ page }) => {
+  await page.goto("/?view=projects");
+  await expect(page.locator(".projects-view")).toBeVisible();
+
+  const heading = page.locator(".projects-title");
+  await expect(heading).toBeVisible();
+  const headingStyle = await heading.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight };
+  });
+  expect(headingStyle.fontFamily).toContain("Gen Interface JP Display");
+  expect(headingStyle.fontSize).toBe("24px");
+  expect(headingStyle.fontWeight).toBe("700");
+
+  await page.locator(".projects-new-button").click();
+  await expect(page.locator(".projects-dialog")).toBeVisible();
+  await page.locator('.projects-dialog input[name="title"]').fill("卒業論文ドラフト");
+  await page.locator('.projects-template-option[data-template="tex-paper"]').click();
+  await page.locator(".projects-dialog-submit").click();
+
+  await expect(page.locator(".editor-pane")).toBeVisible();
+  await expect(page).toHaveURL(/\?project=proj-/);
+  await expect(page.locator(".cm-content")).toContainText("\\documentclass");
+});
+
+test("一覧から開く", async ({ page }) => {
+  await page.goto("/?view=projects");
+  await expect(page.locator(".projects-list")).toBeVisible();
+
+  // 1件目は移行された初期プロジェクト、2件目をテンプレから追加する
+  const initialRow = page.locator(".projects-row").first();
+  const initialId = await initialRow.getAttribute("data-project-id");
+  expect(initialId).toBeTruthy();
+
+  await page.locator(".projects-new-button").click();
+  await page.locator('.projects-dialog input[name="title"]').fill("2つ目の論文");
+  await page.locator('.projects-template-option[data-template="tex-paper"]').click();
+  await page.locator(".projects-dialog-submit").click();
+  await expect(page.locator(".editor-pane")).toBeVisible();
+
+  // ヘッダーのブランドボタンから一覧へ戻ると、新しい方が先頭に並ぶ
+  await page.locator(".header-projects-link").click();
+  await expect(page).toHaveURL(/\?view=projects/);
+  await expect(page.locator(".projects-row").first().locator(".projects-row-name")).toHaveText(
+    "2つ目の論文",
+  );
+
+  // 初期プロジェクト行をクリックするとエディタでその原稿が開き、再一覧では先頭になる
+  await page.locator(`.projects-row[data-project-id="${initialId}"] .projects-row-open`).click();
+  await expect(page.locator(".editor-pane")).toBeVisible();
+  await expect(page.locator(".cm-content")).toContainText("Eliss サンプル原稿");
+
+  await page.locator(".header-projects-link").click();
+  await expect(page.locator(".projects-row").first()).toHaveAttribute(
+    "data-project-id",
+    initialId!,
+  );
+});

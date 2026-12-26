@@ -48,6 +48,8 @@ export const ja = {
   "header.openTree": "ファイル一覧を開く",
   "header.closeTree": "ファイル一覧を閉じる",
   "header.compileTarget": "コンパイル対象",
+  "header.projects": "プロジェクト一覧",
+  "header.projectsAria": "プロジェクト一覧に戻る",
   "header.newEntryOption": "{path}（新規作成）",
   "header.manualCompileButton": "コンパイル",
   "header.manualCompileTitle": "コンパイル (Ctrl+S)",
@@ -104,6 +106,7 @@ export const ja = {
   "palette.cmd.preflight": "提出前チェック",
   "palette.cmd.manualCompile": "手動コンパイル",
   "palette.cmd.openSettings": "設定を開く",
+  "palette.cmd.projects": "プロジェクト一覧を開く",
 
   "outline.title": "アウトライン",
   "search.ariaLabel": "全ファイルの検索と置換",
@@ -265,6 +268,29 @@ export const ja = {
   "preflight.unresolvedPage": "PDF {page}ページに「??」",
   "preflight.pages": "{pages}ページ",
   "preflight.pagesWithLimit": "{pages}ページ（上限 {maxPages}）",
+
+  // プロジェクト一覧
+  "projects.heading": "プロジェクト",
+  "projects.new": "新規プロジェクト",
+  "projects.empty": "プロジェクトがまだありません。",
+  "projects.listAria": "プロジェクト一覧",
+  "projects.openAria": "{title} を開く",
+  "projects.renameTitle": "名前を変更",
+  "projects.renameAria": "{title} の名前を変更",
+  "projects.renameInputAria": "新しいプロジェクト名",
+  "projects.deleteTitle": "削除",
+  "projects.deleteAria": "{title} を削除",
+  "projects.confirmDelete": "「{title}」を削除しますか？",
+  "projects.dialogTitle": "プロジェクトを作成",
+  "projects.titleLabel": "プロジェクト名",
+  "projects.titlePlaceholder": "例: 卒業論文",
+  "projects.templateLabel": "テンプレート",
+  "projects.template.typst": "Typst 論文",
+  "projects.template.tex": "LaTeX 論文",
+  "projects.create": "作成して開く",
+  "projects.engine.typst": "Typst",
+  "projects.engine.tex": "LaTeX",
+  "projects.error.emptyTitle": "プロジェクト名を入力してください",
 } as const;
 
 export type MessageKey = keyof typeof ja;
