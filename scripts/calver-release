@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""CalVer（YYYY.M.MICRO、JST基準、先頭ゼロなし）の次の版を算出し、版上げとCHANGELOG追記を行う。
+
+既定は--dry-run（何も書き換えない）。--applyで package.json・web/package.json・CHANGELOG.md を更新する。
+タグ・commitの作成とpushはworkflow（.github/workflows/calver-release.yml）が担う。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+REPO_URL = "https://github.com/Hyd3-14/eliss"
+CALVER_TAG = re.compile(r"^v(\d{4})\.([1-9]|1[0-2])\.(0|[1-9]\d*)$")
+SEMVER_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+VERSION_FILES = ("package.json", "web/package.json")
+SECTIONS = ("Breaking Changes", "Features", "Bug Fixes", "Other")
+SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?: (?P<desc>.+)$")
+INTRO_END = "\n## "
+
+
+def next_version(tags: list[str], year: int, month: int) -> str:
+    micros = [
+        int(m.group(3))
+        for t in tags
+        if (m := CALVER_TAG.match(t)) and int(m.group(1)) == year and int(m.group(2)) == month
+    ]
+    return f"{year}.{month}.{max(micros) + 1 if micros else 0}"
+
+
+def previous_tag(tags: list[str]) -> str | None:
+    """直前の基準タグ。CalVerタグがなければ旧SemVerタグ（初回リリースの範囲決定用）を使う。"""
+    calver = [(tuple(map(int, m.groups())), t) for t in tags if (m := CALVER_TAG.match(t))]
+    if calver:
+        return max(calver)[1]
+    semver = [(tuple(map(int, m.groups())), t) for t in tags if (m := SEMVER_TAG.match(t))]
+    return max(semver)[1] if semver else None
+
+
+def classify(commits: list[tuple[str, str, str]]) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {name: [] for name in SECTIONS}
+    for sha, subject, body in commits:
+        m = SUBJECT.match(subject)
+        kind = m.group("type") if m else ""
+        breaking = bool(m and m.group("bang")) or "BREAKING CHANGE" in body
+        desc = f"**{m.group('scope')}:** {m.group('desc')}" if m and m.group("scope") else (m.group("desc") if m else subject)
+        desc = re.sub(r"\(#(\d+)\)\s*$", rf"([#\1]({REPO_URL}/issues/\1))", desc)
+        entry = f"* {desc} ([{sha[:7]}]({REPO_URL}/commit/{sha}))"
+        if breaking:
+            result["Breaking Changes"].append(entry)
+        elif kind == "feat":
+            result["Features"].append(entry)
+        elif kind == "fix":
+            result["Bug Fixes"].append(entry)
+        else:
+            result["Other"].append(entry)
+    return result
+
+
+def render_section(version: str, prev: str | None, date: str, commits: list[tuple[str, str, str]]) -> str:
+    head = f"## [{version}]({REPO_URL}/compare/{prev}...v{version}) ({date})" if prev else f"## {version} ({date})"
+    parts = [head]
+    for name, entries in classify(commits).items():
+        if entries:
+            parts.append(f"### {name}\n\n" + "\n".join(entries))
+    return "\n\n".join(parts) + "\n"
+
+
+def git(*args: str, cwd: Path) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def read_commits(prev: str | None, cwd: Path) -> list[tuple[str, str, str]]:
+    rng = f"{prev}..HEAD" if prev else "HEAD"
+    out = git("log", "--format=%H%x1f%s%x1f%b%x1e", rng, cwd=cwd)
+    commits = []
+    for rec in out.split("\x1e"):
+        if rec.strip():
+            sha, subject, body = rec.strip("\n").split("\x1f", 2)
+            commits.append((sha.strip(), subject, body))
+    return commits
+
+
+def apply(root: Path, version: str, section: str) -> None:
+    for name in VERSION_FILES:
+        path = root / name
+        text = path.read_text(encoding="utf-8")
+        new, n = re.subn(r'("version"\s*:\s*)"[^"]*"', rf'\g<1>"{version}"', text, count=1)
+        if n != 1:
+            raise SystemExit(f"error: {name} に \"version\" が見つからない")
+        json.loads(new)
+        path.write_text(new, encoding="utf-8")
+    changelog = root / "CHANGELOG.md"
+    text = changelog.read_text(encoding="utf-8")
+    i = text.find(INTRO_END)
+    head, rest = (text[: i + 1], text[i + 1 :]) if i >= 0 else (text.rstrip("\n") + "\n\n", "")
+    changelog.write_text(head + section + ("\n" + rest if rest else ""), encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="何も書き換えず結果を表示する（既定）")
+    mode.add_argument("--apply", action="store_true", help="package.json・web/package.json・CHANGELOG.md を更新する")
+    mode.add_argument("--print-next", action="store_true", help="次の版（例: 2026.12.1）だけを1行で出す")
+    mode.add_argument("--print-tag", action="store_true", help="次のタグ（例: v2026.12.1）だけを1行で出す")
+    ap.add_argument("--date", metavar="YYYY-MM", help="対象年月。既定はJSTの現在")
+    ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help=argparse.SUPPRESS)
+    ap.add_argument("--tags", nargs="*", help="Gitタグの一覧を外部から与える（既定は git tag -l）")
+    args = ap.parse_args(argv)
+
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    if args.date:
+        m = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", args.date)
+        if not m:
+            ap.error("--date は YYYY-MM の形で指定する")
+        year, month = int(m.group(1)), int(m.group(2))
+    else:
+        year, month = now.year, now.month
+
+    tags = args.tags if args.tags is not None else git("tag", "-l", cwd=args.root).split()
+    version = next_version(tags, year, month)
+    if args.print_next:
+        print(version)
+        return 0
+    if args.print_tag:
+        print(f"v{version}")
+        return 0
+
+    prev = previous_tag(tags)
+    section = render_section(version, prev, now.strftime("%Y-%m-%d"), read_commits(prev, args.root))
+    if args.apply:
+        apply(args.root, version, section)
+        print(f"applied: {version}")
+    else:
+        print(f"next version: {version}\ntag: v{version}\nprevious tag: {prev or '(none)'}\n\n{section}", end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

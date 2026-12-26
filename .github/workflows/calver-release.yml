@@ -1,0 +1,59 @@
+name: CalVer Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 次の版と CHANGELOG の生成予定だけを表示し、何も書き換えない
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      REF: ${{ github.ref }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preview next version
+        if: env.DRY_RUN == 'true'
+        run: ./scripts/calver-release --dry-run
+
+      - name: Release
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::リリースは main から実行する"
+            exit 1
+          fi
+          version="$(./scripts/calver-release --print-next)"
+          tag="v${version}"
+          ./scripts/calver-release --apply
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json web/package.json CHANGELOG.md
+          git commit -m "chore(release): ${version}"
+          git tag "$tag"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git push "$remote" HEAD:main
+          git push "$remote" "$tag"
+          gh release create "$tag" --generate-notes --title "$tag" --verify-tag
