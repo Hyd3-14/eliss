@@ -34,15 +34,16 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 ## 版管理（2026-12-12 開始）
 
-段階の呼び方とリリース版の表記が混ざらないよう、段階は Stage で呼び、SemVer の版はリリース専用とする（2026-12-12 に決定。それまでの段階表記 `v0`〜`v4` は Stage 0〜4 と読み替える）。
+段階の呼び方とリリース版の表記が混ざらないよう、段階は Stage で呼び、リリース版の番号はリリース専用とする（2026-12-12 に決定。それまでの段階表記 `v0`〜`v4` は Stage 0〜4 と読み替える）。
 
-- リリース版は Semantic Versioning（`MAJOR.MINOR.PATCH`）で付け、基準は Git タグ（`v0.1.0` の形）に置く。版の現在値は `.release-please-manifest.json` が持ち、root の `package.json` と `web/package.json` の `version` はタグと揃える
-- 現在の版は `0.2.0`
-- 1.0.0 未満の間は、Stage の完了とレビュー形式の互換を壊す変更で MINOR を上げ、修正だけの変更で PATCH を上げる
-- 1.0.0 の判定は、Stage 2（Git 連携）が入り、自分の論文 repo でレビュー往復が実際に回ったときとする
-- リリースは release-please で自動化する（設定は `release-please-config.json`）。Conventional Commits から次の版と `CHANGELOG.md` を計算し、版上げと CHANGELOG 追記を含むリリース PR を作る。その PR をマージすると、タグと GitHub Release が自動で作られる。人間が担うのはリリース PR のマージ判断だけとする
-- 1.0.0 未満では破壊的変更でも MAJOR を上げない（`bump-minor-pre-major`）。1.0.0 への昇格は機械に任せず、上記の判定で人間が決める
-- 最初の版 `0.1.0` だけは release-please の導入前に当たるため、手動でタグと GitHub Release を作る。以後の版は release-please に任せる
+2026-12-27 に、リリース版の表記を SemVer（release-please による自動化）から CalVer へ移行した。`v0.1.0`・`v0.2.0` は旧 SemVer のタグとして履歴に残し、新しい番号の算出では無視する。
+
+- リリース版は Calendar Versioning（`YYYY.M.MICRO`）で付ける。`YYYY.M` は日本標準時（JST、`Asia/Tokyo`）のリリース月、`MICRO` は同じ月の何番目のリリースかを 0 から数える。月は先頭ゼロを付けない（例: `2026.12.0`、`2026.12.1`、`2027.1.0`。`2027.01.0` にはしない）。npm の SemVer パーサーが先頭ゼロを拒否するため、この形にすれば `package.json` の `version` にそのまま入る
+- 基準は Git タグ（`vYYYY.M.MICRO` の形）に置く。root の `package.json` と `web/package.json` の `version` はタグと揃える
+- 次の版は `scripts/calver-release` が既存の Git タグから算出する。同じ `YYYY.M` のタグがあれば `MICRO` の最大値に 1 を足し、なければ 0 にする
+- リリースは `.github/workflows/calver-release.yml` を手動実行（`workflow_dispatch`）して行う。`dry_run`（既定は `true`）で次の版と生成予定の CHANGELOG 節を確かめ、`false` にすると `scripts/calver-release --apply` で `package.json`・`web/package.json`・`CHANGELOG.md` を更新し、commit、タグ作成、GitHub Release の作成まで行う。CHANGELOG の節は、直前の CalVer タグ以降の Conventional Commits を Breaking Changes / Features / Bug Fixes / Other に分けて作る
+- 破壊的変更やデータの移行は、版の番号では表さない。Release Notes と `CHANGELOG.md` の `Breaking Changes` 節で知らせ、データの移行は移行処理で吸収する
+- 将来、外部ライブラリとして切り出すパッケージが出たときだけ、そのパッケージの版を SemVer で別に管理する
 - レビュー形式の版（整数、`docs/review-format.md`）は別の軸で、この版管理の対象外とする
 
 ## 段階

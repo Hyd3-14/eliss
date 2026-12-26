@@ -1,6 +1,6 @@
 # Changelog
 
-このプロジェクトの変更点を記録する。以後の版は release-please が Conventional Commits から自動で追記する。
+このプロジェクトの変更点を記録する。以後の版（CalVer、`YYYY.M.MICRO`）は `scripts/calver-release` が Conventional Commits から追記する。
 
 ## [0.2.0](https://github.com/Hyd3-14/eliss/compare/v0.1.0...v0.2.0) (2026-12-23)
 
