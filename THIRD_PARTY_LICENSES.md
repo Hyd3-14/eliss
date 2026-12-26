@@ -18,3 +18,13 @@ Eliss が同梱・配信するサードパーティ製フォントのライセ�
 
 - パッケージ: [`@fontsource/fraunces`](https://fontsource.org/fonts/fraunces)（ブランドロゴ・OGP 向け 700 ウェイトを同梱）
 - 著作権・ライセンス: Google Inc. / SIL Open Font License 1.1（`node_modules/@fontsource/fraunces/LICENSE`）
+
+## Typst logo mark
+
+- 出典: Typst GmbH — [Typst Brand Guidelines](https://typst.app/press/)（Simple Icons `typst` 経由の標準ベクターパスを `web/src/icons.tsx` に inline SVG として収録）
+- 用途・条件: ファイル形式・エンジン識別（`.typ` / Typst プロジェクト）の参照用途に限定して使用し、形状改変を行わず単色 `currentColor` で表示します。Eliss は Typst GmbH の公式製品・提携サービスではありません（独自ブランドロゴとは混同しない配置に留めます）。
+
+## LaTeX logo icon
+
+- 出典: [Simple Icons](https://simpleicons.org/)（`latex`）
+- ライセンス: CC0 1.0 Public Domain（`web/src/icons.tsx` に inline SVG として収録し、ファイル形式・エンジン識別用途に単色 `currentColor` で表示）

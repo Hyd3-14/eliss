@@ -12,7 +12,7 @@ import {
   type TreeNode,
 } from "./files";
 import { t } from "./i18n";
-import { Icon, type IconName } from "./icons";
+import { FileIcon, Icon, type IconName } from "./icons";
 
 type ContextMenuState = {
   kind: "file" | "folder";
@@ -541,7 +541,10 @@ export function FileTree(props: {
                   aria-current={node.path === props.active ? "true" : undefined}
                   onClick={() => props.onSelect(node.path)}
                 >
-                  {node.name}
+                  <span class="file-icon">
+                    <FileIcon path={node.path} />
+                  </span>
+                  <span class="file-label">{node.name}</span>
                 </button>
                 <Show when={node.path === props.entry}>
                   <span

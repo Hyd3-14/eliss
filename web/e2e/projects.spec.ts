@@ -58,3 +58,35 @@ test("一覧から開く", async ({ page }) => {
     initialId!,
   );
 });
+
+test("プロジェクト一覧で各プロジェクト・新規作成導線の種別アイコンが表示される", async ({
+  page,
+}) => {
+  await page.goto("/?view=projects");
+  await expect(page.locator(".projects-view")).toBeVisible();
+
+  await page.locator(".projects-new-button").click();
+  await expect(page.locator(".projects-dialog")).toBeVisible();
+  const tplTypst = page.locator(
+    '.projects-template-option[data-template="typst-paper"] svg[data-icon="typst"]',
+  );
+  const tplTex = page.locator(
+    '.projects-template-option[data-template="tex-paper"] svg[data-icon="latex"]',
+  );
+  await expect(tplTypst).toBeVisible();
+  await expect(tplTex).toBeVisible();
+  await expect(tplTypst).toHaveAttribute("aria-hidden", "true");
+  await expect(tplTypst).toHaveAttribute("fill", "currentColor");
+  await expect(tplTex).toHaveAttribute("aria-hidden", "true");
+  await expect(tplTex).toHaveAttribute("fill", "currentColor");
+
+  await page.locator('.projects-dialog input[name="title"]').fill("LaTeX 論文");
+  await page.locator('.projects-template-option[data-template="tex-paper"]').click();
+  await page.locator(".projects-dialog-submit").click();
+  await expect(page.locator(".editor-pane")).toBeVisible();
+
+  await page.locator(".header-projects-link").click();
+  await expect(page.locator(".projects-list")).toBeVisible();
+  await expect(page.locator('.projects-row-engine svg[data-icon="latex"]')).toBeVisible();
+  await expect(page.locator('.projects-row-engine svg[data-icon="typst"]')).toBeVisible();
+});
