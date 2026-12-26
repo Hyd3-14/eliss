@@ -1,8 +1,11 @@
 import { render } from "@solidjs/web";
 import { describe, expect, it, vi } from "vitest";
 import { FileTree } from "../src/file-tree";
+import { fileIconName, FormatIcon } from "../src/icons";
+import { ProjectsView } from "../src/projects-view";
 import type { ResolvedThread, ReviewStatus } from "../src/review";
 import { ReviewPanel } from "../src/review-panel";
+import { EngineBadge } from "../src/status";
 
 function resolvedThread(id: string, status: ReviewStatus): ResolvedThread {
   return {
@@ -136,6 +139,138 @@ describe("デザインシステムの部品（#58）", () => {
         expect(toggle?.getAttribute("aria-expanded")).toBe("false");
         expect(toggle?.querySelector('[data-icon="chevron-right"]')).not.toBeNull();
       });
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
+  it("ファイルツリーで Typst / LaTeX ファイルに専用モノクロアイコンが表示される（#154）", () => {
+    expect(fileIconName("main.typ")).toBe("typst");
+    expect(fileIconName("paper.tex")).toBe("latex");
+    expect(fileIconName("refs.bib")).toBe("latex");
+    expect(fileIconName("macros.sty")).toBe("latex");
+    expect(fileIconName("custom.cls")).toBe("latex");
+    expect(fileIconName("notes.md")).toBe("file");
+    expect(fileIconName("figure.png")).toBe("file");
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(
+      () => (
+        <FileTree
+          paths={["main.typ", "paper.tex", "refs.bib", "macros.sty", "notes.md"]}
+          active="main.typ"
+          entry="main.typ"
+          onSetEntry={() => {}}
+          onSelect={() => {}}
+          onAdd={() => {}}
+          onDelete={() => {}}
+          onRename={() => {}}
+        />
+      ),
+      host,
+    );
+    try {
+      const iconOf = (path: string) =>
+        host.querySelector<SVGElement>(`.file-name[data-path="${path}"] svg`);
+
+      const typstSvg = iconOf("main.typ");
+      const texSvg = iconOf("paper.tex");
+      const bibSvg = iconOf("refs.bib");
+      const stySvg = iconOf("macros.sty");
+      const mdSvg = iconOf("notes.md");
+
+      expect(typstSvg?.getAttribute("data-icon")).toBe("typst");
+      expect(texSvg?.getAttribute("data-icon")).toBe("latex");
+      expect(bibSvg?.getAttribute("data-icon")).toBe("latex");
+      expect(stySvg?.getAttribute("data-icon")).toBe("latex");
+      expect(mdSvg?.getAttribute("data-icon")).toBe("file");
+
+      for (const svg of [typstSvg, texSvg, bibSvg, stySvg]) {
+        expect(svg?.getAttribute("aria-hidden")).toBe("true");
+        expect(svg?.getAttribute("focusable")).toBe("false");
+        expect(svg?.getAttribute("fill")).toBe("currentColor");
+        expect(svg?.outerHTML).not.toMatch(/#[0-9a-fA-F]{3,6}|rgb\(/);
+      }
+      expect(mdSvg?.getAttribute("aria-hidden")).toBe("true");
+      expect(mdSvg?.getAttribute("stroke")).toBe("currentColor");
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
+  it("プロジェクト一覧とエンジンバッジで Typst / LaTeX アイコンが currentColor で描画される（#154）", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(
+      () => (
+        <>
+          <EngineBadge engine="typst" />
+          <EngineBadge engine="tex" />
+          <FormatIcon name="typst" />
+          <ProjectsView
+            projects={[
+              {
+                id: "p-typst",
+                title: "Typst 論文",
+                engine: "typst",
+                files: { "main.typ": "= Hello" },
+                active: "main.typ",
+                entry: "main.typ",
+                updatedAt: 2,
+              },
+              {
+                id: "p-tex",
+                title: "LaTeX 論文",
+                engine: "tex",
+                files: { "main.tex": "\\documentclass{article}" },
+                active: "main.tex",
+                entry: "main.tex",
+                updatedAt: 1,
+              },
+            ]}
+            activeProjectId="p-typst"
+            locale="ja"
+            onOpen={() => {}}
+            onCreate={() => {}}
+            onRename={() => {}}
+            onDelete={() => {}}
+          />
+        </>
+      ),
+      host,
+    );
+    try {
+      expect(
+        host.querySelector('.engine-badge[data-engine="typst"] svg[data-icon="typst"]'),
+      ).not.toBeNull();
+      expect(
+        host.querySelector('.engine-badge[data-engine="tex"] svg[data-icon="latex"]'),
+      ).not.toBeNull();
+      expect(
+        host.querySelector('.projects-row[data-project-id="p-typst"] svg[data-icon="typst"]'),
+      ).not.toBeNull();
+      expect(
+        host.querySelector('.projects-row[data-project-id="p-tex"] svg[data-icon="latex"]'),
+      ).not.toBeNull();
+      expect(
+        host.querySelector(
+          '.projects-template-option[data-template="typst-paper"] svg[data-icon="typst"]',
+        ),
+      ).not.toBeNull();
+      expect(
+        host.querySelector(
+          '.projects-template-option[data-template="tex-paper"] svg[data-icon="latex"]',
+        ),
+      ).not.toBeNull();
+
+      for (const svg of host.querySelectorAll<SVGElement>("svg.format-icon")) {
+        expect(svg.getAttribute("aria-hidden")).toBe("true");
+        expect(svg.getAttribute("fill")).toBe("currentColor");
+        expect(svg.outerHTML).not.toMatch(/#[0-9a-fA-F]{3,6}|rgb\(/);
+      }
     } finally {
       dispose();
       host.remove();

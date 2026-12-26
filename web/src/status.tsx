@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import type { Engine } from "./files";
 import { t, type MessageKey } from "./i18n";
-import { Icon, type IconName } from "./icons";
+import { FormatIcon, Icon, type IconName } from "./icons";
 
 export type CompileState = "waiting" | "running" | "success" | "error";
 
@@ -47,7 +47,8 @@ export function OpenCommentsButton(props: { count: number; onClick: () => void }
 export function EngineBadge(props: { engine: Engine }) {
   return (
     <span class="engine-badge" data-engine={props.engine}>
-      {ENGINE_LABEL[props.engine]}
+      <FormatIcon name={props.engine === "tex" ? "latex" : "typst"} />
+      <span>{ENGINE_LABEL[props.engine]}</span>
     </span>
   );
 }

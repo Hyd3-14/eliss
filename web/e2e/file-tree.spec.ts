@@ -428,3 +428,41 @@ test("既存ファイルと同名のフォルダ作成・改名を拒否し、�
   await expect(page.getByRole("button", { name: "main.typ", exact: true })).toBeVisible();
   await expect(introButton).toBeVisible();
 });
+
+test("ファイルツリーで Typst / LaTeX ファイルに専用モノクロアイコンが表示される", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "eliss-web:project",
+      JSON.stringify({
+        files: {
+          "main.typ": "= Main",
+          "paper.tex": "\\documentclass{article}",
+          "refs.bib": "@article{a, title={A}}",
+          "notes.md": "# Notes",
+        },
+        active: "main.typ",
+      }),
+    );
+  });
+  await page.goto("/");
+  await expect(page.locator(".file-tree")).toBeVisible();
+
+  const typstIcon = page.locator('.file-name[data-path="main.typ"] svg[data-icon="typst"]');
+  const texIcon = page.locator('.file-name[data-path="paper.tex"] svg[data-icon="latex"]');
+  const bibIcon = page.locator('.file-name[data-path="refs.bib"] svg[data-icon="latex"]');
+  const mdIcon = page.locator('.file-name[data-path="notes.md"] svg[data-icon="file"]');
+
+  await expect(typstIcon).toBeVisible();
+  await expect(texIcon).toBeVisible();
+  await expect(bibIcon).toBeVisible();
+  await expect(mdIcon).toBeVisible();
+
+  for (const icon of [typstIcon, texIcon, bibIcon]) {
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+    await expect(icon).toHaveAttribute("fill", "currentColor");
+  }
+  await expect(mdIcon).toHaveAttribute("aria-hidden", "true");
+  await expect(mdIcon).toHaveAttribute("stroke", "currentColor");
+});

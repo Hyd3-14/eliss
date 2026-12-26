@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
-import { Icon } from "./icons";
+import { FormatIcon, Icon } from "./icons";
 import { t, type Locale } from "./i18n";
 import { PROJECT_TEMPLATES, type ProjectRecord, type TemplateId } from "./projects";
 
@@ -116,7 +116,10 @@ export function ProjectsView(props: ProjectsViewProps) {
                         onClick={() => props.onOpen(project.id)}
                       >
                         <span class="projects-row-name">{project.title}</span>
-                        <span class="projects-row-engine">{engineLabel(project.engine)}</span>
+                        <span class="projects-row-engine">
+                          <FormatIcon name={project.engine === "tex" ? "latex" : "typst"} />
+                          <span>{engineLabel(project.engine)}</span>
+                        </span>
                       </button>
                     }
                   >
@@ -236,7 +239,10 @@ export function ProjectsView(props: ProjectsViewProps) {
                     onClick={() => setTemplateId(tpl.id)}
                   >
                     <span class="projects-template-name">{templateLabel(tpl.id)}</span>
-                    <span class="projects-template-engine">{engineLabel(tpl.engine)}</span>
+                    <span class="projects-template-engine">
+                      <FormatIcon name={tpl.engine === "tex" ? "latex" : "typst"} />
+                      <span>{engineLabel(tpl.engine)}</span>
+                    </span>
                   </button>
                 )}
               </For>

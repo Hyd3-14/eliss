@@ -162,6 +162,9 @@ body {
 
 .engine-badge {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
   font-size: var(--font-caption);
   white-space: nowrap;
@@ -1193,13 +1196,32 @@ button.preflight-item:hover {
 .file-tree .file-name {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 5px 8px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   text-align: left;
   font-family: var(--font-editor-mono);
   font-weight: 400;
+}
+
+.file-tree .file-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+}
+
+.file-tree li.active .file-icon {
+  color: var(--text);
+}
+
+.file-tree .file-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-tree li.active .file-name {
@@ -2682,6 +2704,9 @@ button.preflight-item:hover {
 
 .projects-row-engine {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--muted);
   font-size: var(--font-caption);
 }
@@ -2819,6 +2844,9 @@ button.preflight-item:hover {
 }
 
 .projects-template-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--muted);
   font-size: var(--font-caption);
 }
