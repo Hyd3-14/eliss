@@ -79,7 +79,12 @@ export function ProjectsView(props: ProjectsViewProps) {
   };
 
   const templateLabel = (id: TemplateId) =>
-    id === "tex-paper" ? t("projects.template.tex") : t("projects.template.typst");
+    ({
+      "typst-paper": t("projects.template.typst"),
+      "tex-paper": t("projects.template.tex"),
+      "css-paper": t("projects.template.css"),
+      "scis-paper": t("projects.template.scis"),
+    })[id];
 
   const engineLabel = (engine: ProjectRecord["engine"]) =>
     engine === "tex" ? t("projects.engine.tex") : t("projects.engine.typst");

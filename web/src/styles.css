@@ -1078,6 +1078,10 @@ button.preflight-item:hover {
   font-size: var(--font-small);
 }
 
+.preflight-limit + .preflight-limit {
+  margin-top: 8px;
+}
+
 .preflight-limit input {
   width: 6em;
   padding: 4px 8px;

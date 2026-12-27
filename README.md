@@ -65,6 +65,8 @@ python3 tools/eliss_review.py --project examples/sample-paper export --out REVIE
 ```sh
 python3 tools/eliss_review.py --project <論文repo> report --since <tag> --format typ
 python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8
+# SCIS: 8ページ以内・1.5MB以内・しおりと注釈なし
+python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8 --max-size-mb 1.5 --forbid-outline
 ```
 
 ## AI エージェントからの利用（MCP）

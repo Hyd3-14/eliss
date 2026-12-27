@@ -1078,19 +1078,36 @@ def unresolved_references(project):
     return found
 
 
+PDF_MB = 1_000_000
+
+
 def pdf_page_count(data):
     """PDF のページ数。圧縮されたオブジェクトストリームも展開して数える。数えられなければ 0。"""
     # shortcut: 追記保存や暗号化された PDF は正しく数えられない。必要になったら PDF ライブラリを使う
+    return sum(len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", chunk)) for chunk in pdf_chunks(data))
+
+
+def pdf_chunks(data):
+    """PDF 本体と、展開したストリームの中身。圧縮されたオブジェクトも検査対象に含める。"""
     chunks = [data]
     for stream in re.findall(rb"stream\r?\n(.*?)endstream", data, re.S):
         try:
             chunks.append(zlib.decompressobj().decompress(stream, 10_000_000))
         except zlib.error:
             pass
-    return sum(len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", chunk)) for chunk in chunks)
+    return chunks
 
 
-def preflight(project, max_pages=None, pdf=None):
+def pdf_outline_and_annotations(data):
+    """PDF にしおり（アウトライン）と注釈（リンク等）があるかを (しおり, 注釈) で返す。"""
+    # shortcut: 暗号化された PDF は検出できない。必要になったら PDF ライブラリを使う
+    chunks = pdf_chunks(data)
+    outline = any(re.search(rb"/Type\s*/Outlines(?![A-Za-z])|/Outlines\s+\d+\s+\d+\s+R", c) for c in chunks)
+    annotations = any(re.search(rb"/Annots(?![A-Za-z])", c) for c in chunks)
+    return outline, annotations
+
+
+def preflight(project, max_pages=None, pdf=None, max_size_mb=None, forbid_outline=False):
     threads = load_threads(project)
     orphaned, open_threads = [], []
     for thread in threads:
@@ -1119,22 +1136,36 @@ def preflight(project, max_pages=None, pdf=None):
     refs = unresolved_references(project)
     check("references", "未解決参照", not refs, "{}件".format(len(refs)),
           ["{}:{} {}".format(r["file"], r["line"], r["reference"]) for r in refs])
+    if max_pages is not None or max_size_mb is not None or forbid_outline:
+        path = Path(pdf) if pdf else Path(project) / "main.pdf"
+        data = path.read_bytes() if path.is_file() else b""
     if max_pages is not None:
-        if pdf:
-            path = Path(pdf)
-        else:
-            path = Path(project) / "main.pdf"
-        pages = pdf_page_count(path.read_bytes()) if path.is_file() else 0
+        pages = pdf_page_count(data)
         if pages:
             check("pages", "ページ数", pages <= max_pages,
                   "{}ページ（上限 {}、{}）".format(pages, max_pages, path.name))
         else:
             check("pages", "ページ数", False, "PDF のページ数を確認できない（--pdf で指定する）")
+    if max_size_mb is not None:
+        if data:
+            size_mb = len(data) / PDF_MB
+            check("size", "PDF 容量", size_mb <= max_size_mb,
+                  "{:.2f}MB（上限 {:g}MB、{}）".format(size_mb, max_size_mb, path.name))
+        else:
+            check("size", "PDF 容量", False, "PDF の容量を確認できない（--pdf で指定する）")
+    if forbid_outline:
+        if data:
+            outline, annotations = pdf_outline_and_annotations(data)
+            found = [name for name, hit in (("しおり", outline), ("注釈", annotations)) if hit]
+            check("outline", "しおり・注釈", not found,
+                  "{}あり（{}）".format("・".join(found), path.name) if found else "なし（{}）".format(path.name))
+        else:
+            check("outline", "しおり・注釈", False, "PDF のしおり・注釈を確認できない（--pdf で指定する）")
     return {"ok": all(c["ok"] for c in checks), "checks": checks}
 
 
 def cmd_preflight(args):
-    result = preflight(args.project, args.max_pages, args.pdf)
+    result = preflight(args.project, args.max_pages, args.pdf, args.max_size_mb, args.forbid_outline)
     human = "\n".join(
         "{} {}: {}".format("OK" if c["ok"] else "NG", c["label"], c["detail"])
         + "".join("\n  - " + item for item in c["items"])
@@ -1142,6 +1173,16 @@ def cmd_preflight(args):
     )
     emit(args, result, human)
     return 0 if result["ok"] else 1
+
+
+def positive_float(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if not value > 0 or value == float("inf"):
+        raise argparse.ArgumentTypeError("正の数で指定する: {}".format(text))
+    return value
 
 
 def build_parser():
@@ -1212,7 +1253,9 @@ def build_parser():
     p = sub.add_parser("preflight", help="提出前検査。NG があれば終了コード 1")
     p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="出力を JSON にする")
     p.add_argument("--max-pages", type=int, help="ページ数の上限")
-    p.add_argument("--pdf", help="ページ数を数える PDF（既定はプロジェクトの main.pdf）")
+    p.add_argument("--max-size-mb", type=positive_float, help="PDF 容量の上限（MB。1MB は 1,000,000 バイト）")
+    p.add_argument("--forbid-outline", action="store_true", help="PDF にしおり（アウトライン）か注釈があれば NG にする")
+    p.add_argument("--pdf", help="検査する PDF（既定はプロジェクトの main.pdf）")
     p.set_defaults(func=cmd_preflight)
 
     p = sub.add_parser("dashboard",help="複数プロジェクトの静的 HTML を生成する")

@@ -4,6 +4,9 @@ import { Icon } from "./icons";
 import {
   checkPreflight,
   inspectPdf,
+  loadMaxSizeMb,
+  normalizeMaxSizeMb,
+  saveMaxSizeMb,
   type PdfFacts,
   type PreflightInput,
   type PreflightTarget,
@@ -11,7 +14,7 @@ import {
 
 /** 提出前検査の一覧（#107）。開いている間だけ PDF を読む */
 export function PreflightDialog(props: {
-  input: Omit<PreflightInput, "pdf" | "maxPages">;
+  input: Omit<PreflightInput, "pdf" | "maxPages" | "maxSizeMb">;
   pdfBytes?: Uint8Array;
   maxPages?: number;
   onMaxPages: (value: number | undefined) => void;
@@ -19,6 +22,9 @@ export function PreflightDialog(props: {
   onClose: () => void;
 }) {
   let dialog: HTMLDialogElement | undefined = undefined;
+  // 入力欄は初期値だけを渡す。小数の入力途中（「1.」）を値で上書きしないため
+  const initialMaxSizeMb = loadMaxSizeMb(localStorage);
+  const [maxSizeMb, setMaxSizeMb] = createSignal(initialMaxSizeMb);
   const [facts, setFacts] = createSignal<{ bytes: Uint8Array; pdf?: PdfFacts }>();
   createEffect(
     () => props.pdfBytes,
@@ -40,6 +46,7 @@ export function PreflightDialog(props: {
       // 差し替え前の PDF の結果は使わない
       pdf: current && current.bytes === props.pdfBytes ? current.pdf : undefined,
       maxPages: props.maxPages,
+      maxSizeMb: maxSizeMb(),
     });
   };
   const failed = () => checks().filter((c) => !c.ok).length;
@@ -120,6 +127,21 @@ export function PreflightDialog(props: {
           onInput={(event) => {
             const value = Number(event.currentTarget.value);
             props.onMaxPages(Number.isInteger(value) && value > 0 ? value : undefined);
+          }}
+        />
+      </label>
+      <label class="preflight-limit">
+        {t("preflight.sizeLimit")}
+        <input
+          type="number"
+          min="0"
+          step="any"
+          inputmode="decimal"
+          value={initialMaxSizeMb ?? ""}
+          onInput={(event) => {
+            const value = normalizeMaxSizeMb(event.currentTarget.value);
+            setMaxSizeMb(value);
+            saveMaxSizeMb(localStorage, value);
           }}
         />
       </label>
