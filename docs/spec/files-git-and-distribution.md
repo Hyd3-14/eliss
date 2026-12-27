@@ -10,9 +10,11 @@
 | --- | --- | --- |
 | Git リポジトリ（本文 + `.review/`） | 原稿（`.typ` / `.tex`）、素材ファイル、`.review/threads/*.json`、`.review/authors.json` | 唯一の正式な記録（Stage 2 以降） |
 | ブラウザ `localStorage` | ログイン不要エディタの原稿、レイアウト設定（`eliss-web:layout`）、テーマ（`eliss-web:theme`）、ページ上限（`eliss-web:max-pages`） | 端末ローカルの一時状態・設定 |
+| ブラウザ IndexedDB | ログイン不要デモの複数プロジェクト（`ProjectRepository` の既定実装 `IndexedDbProjectRepository` が読み書きする） | 端末ローカルの一時状態。Stage 2 で Git 連携の `GitHubRepository` へ差し替える |
 | ブラウザ OPFS | LaTeX（retex）キャッシュなど再取得・再生成できる大きなデータ（ADR 0002） | 再生成可能なキャッシュ |
 | サーバー側（Cloudflare Workers + Hono） | GitHub OAuth トークン交換や Git API 中継（Stage 2 で導入） | 状態を保持しない中継層 |
 
+- プロジェクトの一覧・作成・開く・保存・名前変更・削除は `ProjectRepository`（`web/src/project-repository.ts`）の境界を通します。画面側の状態フックは保存先の実装（IndexedDB か GitHub か）を知りません。
 - コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
 - TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
 

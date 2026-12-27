@@ -1,0 +1,420 @@
+import { createEffect, createMemo, createSignal, flush, type Accessor } from "solid-js";
+import { renameFile, sampleThread, serializeThread } from "../review";
+import {
+  engineOf,
+  entryFor,
+  imageTypeOf,
+  LEGACY_STORAGE_KEY,
+  loadProject,
+  MAIN_FILE,
+  mainFileOf,
+  saveProject,
+  STORAGE_KEY,
+  TEX_MAIN_FILE,
+  type Entry,
+  type Files,
+  type Project,
+} from "../files";
+import { t, type Locale } from "../i18n";
+import type { Tab } from "../layout";
+import {
+  readActiveProjectId,
+  writeActiveProjectId,
+  type ProjectRecord,
+  type TemplateId,
+} from "../projects";
+import { IndexedDbProjectRepository, type ProjectRepository } from "../project-repository";
+import texSampleSource from "../sample.tex?raw";
+import sampleSource from "../sample.typ?raw";
+import type { Settings } from "../settings";
+import type { SaveState } from "../status";
+import type { CompileInput } from "./use-compiler";
+
+export const DEBOUNCE_MS = 400;
+
+const SAMPLE_PROJECT_TITLE = "Eliss サンプル原稿";
+
+export interface InitialProject {
+  files: Files;
+  active: string;
+  entry: Entry;
+}
+
+/**
+ * 画面を開いた時点の原稿。初回だけサンプルのコメントを .review/threads/ のファイルとして種付けする。
+ * 保存済みのプロジェクトでは勝手に足さない（消したサンプルを復活させないため）
+ */
+export function loadInitialProject(storage: Storage = localStorage): InitialProject {
+  const initial = loadProject(storage, sampleSource);
+  const isFresh =
+    storage.getItem(STORAGE_KEY) === null && storage.getItem(LEGACY_STORAGE_KEY) === null;
+  const sample = isFresh ? sampleThread(initial.files[MAIN_FILE] ?? "") : null;
+  const files: Files = sample
+    ? { ...initial.files, [sample.path]: serializeThread(sample.thread) }
+    : initial.files;
+  return { files, active: initial.active, entry: initial.entry ?? MAIN_FILE };
+}
+
+/** ログイン不要デモの保存先。初回だけ、単一プロジェクト時代の localStorage から 1 件目を移行する */
+export function createLocalDemoRepository(initial: InitialProject): ProjectRepository {
+  return new IndexedDbProjectRepository({
+    legacy: {
+      storage: localStorage,
+      defaultMain: sampleSource,
+      defaultTitle: SAMPLE_PROJECT_TITLE,
+      seedFiles: () => initial.files,
+    },
+  });
+}
+
+export interface ProjectStoreOptions {
+  initial: InitialProject;
+  repository: ProjectRepository;
+  compiler: {
+    triggerCompile: (input: CompileInput) => void;
+    requested: () => CompileInput;
+  };
+  settings: Accessor<Settings>;
+  locale: Accessor<Locale>;
+  setTab: (tab: Tab) => void;
+}
+
+/**
+ * 原稿（files・active・entry）、プロジェクト一覧、保存（localStorage + ProjectRepository）、
+ * ファイル操作。保存先の実装は repository の向こう側に閉じる
+ */
+export function useProjectStore(options: ProjectStoreOptions) {
+  const { initial, repository, compiler, settings, locale, setTab } = options;
+  const { triggerCompile } = compiler;
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialView: "editor" | "projects" =
+    urlParams.get("view") === "projects" ? "projects" : "editor";
+  const [view, setView] = createSignal<"editor" | "projects">(initialView);
+  const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
+  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(
+    readActiveProjectId(localStorage),
+  );
+
+  // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
+  const [files, setFiles] = createSignal<Files>(initial.files);
+  const [active, setActive] = createSignal(initial.active);
+  const [entry, setEntry] = createSignal<Entry>(initial.entry);
+  const engine = () => engineOf(entry())!;
+  const [saveState, setSaveState] = createSignal<SaveState>("saved");
+
+  const appliedListeners: Array<() => void> = [];
+  /** 別のプロジェクトを開いたときに呼ぶ処理を登録する（選択中スレッドの解除など） */
+  const onProjectApplied = (listener: () => void) => {
+    appliedListeners.push(listener);
+  };
+
+  const persistProject = (project: Project, projectId = activeProjectId()) => {
+    if (Object.hasOwn(project.files, MAIN_FILE)) {
+      saveProject(localStorage, project);
+    }
+    if (projectId) {
+      void repository.save(projectId, project);
+    }
+  };
+
+  const applyProjectRecord = (record: ProjectRecord) => {
+    const nextEntry = record.project.entry ?? record.project.active;
+    setActiveProjectId(record.id);
+    writeActiveProjectId(localStorage, record.id);
+    for (const listener of appliedListeners) listener();
+    setFiles({ ...record.project.files });
+    setActive(record.project.active);
+    setEntry(nextEntry);
+    triggerCompile({ files: record.project.files, entry: nextEntry });
+  };
+
+  const syncUrl = (nextView: "editor" | "projects", projectId?: string) => {
+    const url = new URL(window.location.href);
+    if (nextView === "projects") {
+      url.searchParams.set("view", "projects");
+      url.searchParams.delete("project");
+    } else {
+      url.searchParams.delete("view");
+      if (projectId) url.searchParams.set("project", projectId);
+      else url.searchParams.delete("project");
+    }
+    window.history.pushState({}, "", url.toString());
+  };
+
+  const openProjectsView = () => {
+    const currentId = activeProjectId();
+    if (currentId) {
+      persistProject({ files: files(), active: active(), entry: entry() }, currentId);
+    }
+    syncUrl("projects");
+    setView("projects");
+    void repository.list().then(setProjects);
+  };
+
+  const handleOpenProject = async (id: string) => {
+    const opened = await repository.open(id);
+    if (!opened) return;
+    applyProjectRecord(opened);
+    syncUrl("editor", opened.id);
+    setView("editor");
+    setProjects(await repository.list());
+  };
+
+  const handleCreateProject = async (templateId: TemplateId, title: string) => {
+    const created = await repository.create(templateId, { title, locale: locale() });
+    applyProjectRecord(created);
+    syncUrl("editor", created.id);
+    setView("editor");
+    setProjects(await repository.list());
+  };
+
+  const handleRenameProject = async (id: string, title: string) => {
+    const updated = await repository.rename(id, title);
+    if (!updated) return;
+    setProjects(await repository.list());
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    await repository.remove(id);
+    const remaining = await repository.list();
+    setProjects(remaining);
+    if (activeProjectId() === id) {
+      const next = remaining[0];
+      if (next) {
+        applyProjectRecord(next);
+      } else {
+        setActiveProjectId(undefined);
+        writeActiveProjectId(localStorage, undefined);
+      }
+    }
+  };
+
+  let projectsInitialized = false;
+  createEffect(
+    () => undefined,
+    () => {
+      if (projectsInitialized) return;
+      projectsInitialized = true;
+      void repository.ensureInitial().then((list) => {
+        setProjects(list);
+        const requestedId = new URLSearchParams(window.location.search).get("project");
+        const preferredId = requestedId ?? readActiveProjectId(localStorage);
+        const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
+        if (requestedId && matched) {
+          applyProjectRecord(matched);
+          return;
+        }
+        const resolvedId = matched?.id ?? list[0]?.id;
+        if (resolvedId) {
+          setActiveProjectId(resolvedId);
+          writeActiveProjectId(localStorage, resolvedId);
+        }
+      });
+
+      const onPopState = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("view") === "projects") {
+          setView("projects");
+          void repository.list().then(setProjects);
+          return;
+        }
+        const nextId = params.get("project");
+        if (nextId && nextId !== activeProjectId()) {
+          void repository.open(nextId).then((opened) => {
+            if (opened) applyProjectRecord(opened);
+            setView("editor");
+          });
+          return;
+        }
+        setView("editor");
+      };
+      window.addEventListener("popstate", onPopState);
+      return () => window.removeEventListener("popstate", onPopState);
+    },
+  );
+
+  const runManualCompile = () => {
+    const project = { files: files(), active: active(), entry: entry() };
+    try {
+      persistProject(project);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
+    }
+    triggerCompile({ files: project.files, entry: project.entry });
+  };
+
+  // 入力を debounce して保存（IndexedDB / localStorage）と（自動モードなら）再コンパイルへ流す
+  // Solid 2.0 の createEffect は compute（追跡側）と apply（副作用側）の分割形式。
+  // apply の戻り値が cleanup になり、次の apply の前と破棄時にタイマーを止める
+  createEffect(
+    () => ({ files: files(), active: active(), entry: entry() }),
+    (project) => {
+      setSaveState("saving");
+      const timer = setTimeout(() => {
+        try {
+          persistProject(project);
+          setSaveState("saved");
+        } catch {
+          // 容量超過などで保存できなくても、プレビューの更新は止めない
+          setSaveState("failed");
+        }
+        const requested = compiler.requested();
+        // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
+        if (project.files === requested.files && project.entry === requested.entry) return;
+        // 手動モードでは編集中に自動コンパイルしない（対象ファイル切り替えのみ再コンパイル）
+        if (settings().compileMode === "manual" && project.entry === requested.entry) return;
+        triggerCompile({ files: project.files, entry: project.entry });
+      }, DEBOUNCE_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+
+  const paths = createMemo(() => Object.keys(files()));
+  const targets = createMemo(() => {
+    const rank = (path: string) => [MAIN_FILE, TEX_MAIN_FILE].indexOf(path) >>> 0;
+    const all = paths().filter((path) => engineOf(path));
+    if (!all.includes(TEX_MAIN_FILE)) all.push(TEX_MAIN_FILE);
+    return all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  });
+  // PDF の文字列に対応する原稿を探すファイル。開いているファイル、対象の順に優先する
+  const sourcePaths = () =>
+    [active(), entry(), ...paths()].filter(
+      (path, i, all) =>
+        engineOf(path) === engine() && Object.hasOwn(files(), path) && all.indexOf(path) === i,
+    );
+  const pdfName = () =>
+    entry()
+      .replace(/^.*\//, "")
+      .replace(/\.[^.]*$/, ".pdf");
+  const activeIsImage = () => imageTypeOf(active()) !== undefined;
+  // JSX の中の三項演算子は memo になり、onSettled の中の読み出しで例外になるため関数にする
+  const editorText = () => {
+    if (activeIsImage()) return "";
+    return files()[active()] ?? "";
+  };
+
+  const updateActiveFile = (value: string) => {
+    const path = active();
+    setFiles((prev) => ({ ...prev, [path]: value }));
+  };
+  const openFile = (path: string) => {
+    setActive(path);
+    setEntry(entryFor(path, files(), entry()));
+    setTab("edit");
+  };
+  const addFile = (path: string, source = "") => {
+    setFiles((prev) => ({ ...prev, [path]: source }));
+    // openFile が追加後の files を読めるようにする
+    flush();
+    openFile(path);
+  };
+  // 対象は、開いているファイルとは別に選べる。main.tex だけは無ければサンプルから作る
+  const selectEntry = (next: Entry) => {
+    if (!Object.hasOwn(files(), next)) addFile(next, texSampleSource);
+    setEntry(next);
+  };
+  /** 消えた対象の代わり。同じエンジンの main が無ければ main.typ */
+  const fallbackEntry = (gone: Entry, rest: Files) => {
+    const main = mainFileOf(engineOf(gone)!);
+    return Object.hasOwn(rest, main) ? main : MAIN_FILE;
+  };
+  const deleteFile = (path: string) => {
+    if (path === MAIN_FILE || !confirm(t("tree.confirmDeleteFile", { path }))) return;
+    const { [path]: _removed, ...rest } = files();
+    setFiles(rest);
+    const nextEntry = path === entry() ? fallbackEntry(path, rest) : entry();
+    setEntry(nextEntry);
+    if (active() === path) setActive(nextEntry);
+  };
+  const renamePath = (from: string, to: string) => {
+    const wasActive = active() === from;
+    const wasEntry = entry() === from;
+    setFiles((prev) => renameFile(prev, from, to));
+    if (wasActive) setActive(to);
+    flush();
+    if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
+    else if (wasActive) setEntry(entryFor(to, files(), entry()));
+  };
+  const duplicateFile = (from: string, to: string) => {
+    const content = files()[from];
+    if (content === undefined) return;
+    setFiles((prev) => ({ ...prev, [to]: content }));
+    flush();
+    openFile(to);
+  };
+  const renameFolder = (from: string, to: string) => {
+    const prefix = `${from}/`;
+    const targets = Object.keys(files()).filter((path) => path.startsWith(prefix));
+    if (targets.length === 0) return;
+    const mapPath = (path: string) =>
+      path.startsWith(prefix) ? `${to}/${path.slice(prefix.length)}` : path;
+    const prevActive = active();
+    const prevEntry = entry();
+    setFiles((prev) => {
+      let next = prev;
+      for (const path of targets) {
+        next = renameFile(next, path, mapPath(path));
+      }
+      return next;
+    });
+    if (prevActive.startsWith(prefix)) setActive(mapPath(prevActive));
+    if (prevEntry.startsWith(prefix)) setEntry(mapPath(prevEntry));
+  };
+  const deleteFolder = (folderPath: string) => {
+    const prefix = `${folderPath}/`;
+    const targets = Object.keys(files()).filter((path) => path.startsWith(prefix));
+    if (targets.length === 0) return true;
+    if (targets.includes(MAIN_FILE)) return false;
+    if (!confirm(t("tree.confirmDeleteFolder", { path: folderPath, count: targets.length })))
+      return false;
+    const rest = Object.fromEntries(
+      Object.entries(files()).filter(([path]) => !path.startsWith(prefix)),
+    );
+    setFiles(rest);
+    const prevEntry = entry();
+    const nextEntry = prevEntry.startsWith(prefix) ? fallbackEntry(prevEntry, rest) : prevEntry;
+    setEntry(nextEntry);
+    if (active().startsWith(prefix)) setActive(nextEntry);
+    return true;
+  };
+
+  return {
+    view,
+    projects,
+    activeProjectId,
+    files,
+    setFiles,
+    active,
+    setActive,
+    entry,
+    setEntry,
+    engine,
+    saveState,
+    paths,
+    targets,
+    sourcePaths,
+    pdfName,
+    activeIsImage,
+    editorText,
+    onProjectApplied,
+    openProjectsView,
+    handleOpenProject,
+    handleCreateProject,
+    handleRenameProject,
+    handleDeleteProject,
+    runManualCompile,
+    updateActiveFile,
+    openFile,
+    addFile,
+    selectEntry,
+    deleteFile,
+    renamePath,
+    duplicateFile,
+    renameFolder,
+    deleteFolder,
+  };
+}
+
+export type ProjectStore = ReturnType<typeof useProjectStore>;
