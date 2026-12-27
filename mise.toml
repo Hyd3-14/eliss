@@ -28,8 +28,7 @@ run = [
 
 [tasks."review-core:check"]
 description = "packages/review-core（.review/の共通実装・CLI・MCP）を型検査する（pnpm installが前提）"
-dir = "packages/review-core"
-run = "./node_modules/.bin/tsc --noEmit"
+run = "cd packages/review-core && ./node_modules/.bin/tsc --noEmit"
 
 [tasks.fmt]
 description = "文書の目次を見出しから再生成する"

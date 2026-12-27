@@ -14,4 +14,4 @@ Eliss（正式な記録を Git に置く Typst 論文の執筆とレビューの
 - repo固有のbuild、test、release手順は生成先repoのdocsへ追加する。
 - Issue・PRのtemplateと作成支援・事前lintはdotfilesのグローバルなスクリプト（`repo-pr`、`repo-issue`、`check-pr-body`など）と`Hyd3-14/ci`の既定templateに一本化しており、このrepoには個別のtemplateとスクリプトを置かない。
 - PR作成時は、変更内容と関連Issueを確認して`review:*` labelを1つ付ける。迷う場合は上位の分類にし、変更ファイルの種類だけで`review: routine`へ下げない。基準は[`docs/operations/repo-baseline.md`の「レビュー要求label」](docs/operations/repo-baseline.md#レビュー要求label)を参照する。
-- 開発toolとtaskはmiseで管理する。変更時は`mise run validate`を実行する。
+- 開発toolとtaskはmiseで管理する。変更時は`mise run validate`を実行する（`packages/review-core`の型検査とテストを含むため、初回はrepo直下で`pnpm install`を実行しておく）。
