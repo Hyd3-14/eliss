@@ -1,6 +1,6 @@
 # AGENTS
 
-Eliss（正式な記録を Git に置く Typst 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。当面の主な対応対象は Typst で、`.tex` はコンパイルのみ対応する（LaTeX 向けのレビュー対応と入力支援は対象外）。Web エディタ v0（`web/`）は公開済み、レビュー形式 v0 と CLI の試作（`tools/`）もある。設計と仕様の索引は [`docs/README.md`](docs/README.md)（領域別 SSoT は `docs/spec/`）、現行の前提、段階、完了判定、次の一手は [`docs/roadmap.md`](docs/roadmap.md) を基準とする。設計の背景は `docs/2026-12-07-design.md` にあるが、2026-12-07 時点の記録で、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
+Eliss（正式な記録を Git に置く Typst 論文の執筆とレビューのためのプラットフォーム）の開発リポジトリ。当面の主な対応対象は Typst で、`.tex` はコンパイルのみ対応する（LaTeX 向けのレビュー対応と入力支援は対象外）。Web エディタ v0（`web/`）は公開済み、レビュー形式 v0 の共通実装と CLI・MCP サーバー（`packages/review-core`）もある。設計と仕様の索引は [`docs/README.md`](docs/README.md)（領域別 SSoT は `docs/spec/`）、現行の前提、段階、完了判定、次の一手は [`docs/roadmap.md`](docs/roadmap.md) を基準とする。設計の背景は `docs/2026-12-07-design.md` にあるが、2026-12-07 時点の記録で、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
 
 - 開発は SSoT 駆動・BDD 駆動の 3 ルール（着手前突き合わせ・設計変更時の SSoT 先行更新・BDD シナリオと E2E テスト名の対応）に従う。管理元は [`docs/README.md`](docs/README.md)。
 

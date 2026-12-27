@@ -23,7 +23,8 @@ PDF 上でコメント・Suggestion 作成（先生 / 共著者）
 - 孤児コメントの再アンカー候補提示（人が選んで付け直す。自動付け直しはしない）
 - 指摘種別（`kind`: `typo` / `phrasing` / `logic` / `citation` / `question`）とブロッカー属性（`blocking`）
 - 修正案（`suggestion`）の 1 クリック採用（Web UI および CLI）
-- `context --json` と stdio MCP サーバー（`tools/eliss_review_mcp.py`）
+- `context --json` と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）
+- `.review/` の読み書き・アンカー解決・再アンカー・修正案の採用・preflight 判定を TypeScript の共通パッケージ `packages/review-core` に集約し、Web・CLI・MCP サーバーが同じ実装を呼ぶ（[#157](https://github.com/Hyd3-14/eliss/issues/157)）
 - `export`（`REVIEW.md` 書き出し）、`report --since`（修正対照表）、`preflight`（提出前検査）
 
 ## Suggestion（修正案）
@@ -46,7 +47,7 @@ PDF 上でコメント・Suggestion 作成（先生 / 共著者）
 
 ### 第 1 層: 構造・提出要件ゲート（`preflight`・実装済み）
 
-`python3 tools/eliss_review.py --project <dir> preflight --max-pages <N>` が次を検査し、1 件でも NG なら終了コード `1` を返します（`.review/` は書き換えません）。
+`node packages/review-core/src/cli.ts --project <dir> preflight --max-pages <N>` が次を検査し、1 件でも NG なら終了コード `1` を返します（`.review/` は書き換えません）。
 
 - 未対応コメント（`blocking` 件数つき）
 - 孤児コメント
