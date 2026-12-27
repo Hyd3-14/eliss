@@ -90,8 +90,8 @@ describe("レビューの返信・解決・絞り込み", () => {
       writeFileSync(join(project, threadPath(OPEN_ID)), serializeThread(stored(OPEN_ID)));
       const listed = JSON.parse(
         execFileSync(
-          "python3",
-          ["../tools/eliss_review.py", "--project", project, "--json", "list"],
+          process.execPath,
+          ["../packages/review-core/src/cli.ts", "--project", project, "--json", "list"],
           { encoding: "utf-8" },
         ),
       );

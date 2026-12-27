@@ -12,18 +12,24 @@ shellcheck = "0.11.0"
 
 [tasks.validate]
 description = "baselineのhard gateをすべて実行する（CIと同じ入口）"
-depends = ["baseline:check", "docs:check", "design:check", "lint", "secrets:scan", "test"]
+depends = ["baseline:check", "docs:check", "design:check", "review-core:check", "lint", "secrets:scan", "test"]
 
 [tasks."baseline:check"]
 description = "必須file、空白、secretらしいfile名、workflowのpermissions、template契約を検査する"
 run = "./scripts/baseline-static-checks"
 
 [tasks.test]
-description = "scripts/testsとtests/のunit testを実行する"
+description = "scripts/testsとtests/のunit test、packages/review-core（.review/の共通実装・CLI・MCP）のVitestを実行する（Vitestはpnpm installが前提）"
 run = [
   "python3 -m unittest discover -s scripts/tests",
   "if ls tests/test_*.py >/dev/null 2>&1; then python3 -m unittest discover -s tests; fi",
+  "cd packages/review-core && ./node_modules/.bin/vitest run",
 ]
+
+[tasks."review-core:check"]
+description = "packages/review-core（.review/の共通実装・CLI・MCP）を型検査する（pnpm installが前提）"
+dir = "packages/review-core"
+run = "./node_modules/.bin/tsc --noEmit"
 
 [tasks.fmt]
 description = "文書の目次を見出しから再生成する"

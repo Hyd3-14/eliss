@@ -23,6 +23,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.38.6",
+    "@eliss/review-core": "workspace:*",
     "@fontsource/fraunces": "^5.3.2",
     "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@myriaddreamin/typst.ts": "0.7.0",
