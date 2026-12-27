@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   check:
-    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@66c2589b32ef72dde226290ca8b631f539150d92 # v1.3.0
+    # 将来AGPL-3.0で公開OSS化するときは with: only_actor: Hyd3-14 を足して外部PRを検査対象から外す
+    uses: Hyd3-14/ci/.github/workflows/pr-writing-check.yml@73abbe60aa5604ce634a2c64a340a4232d9592a6 # v1.4.0
     permissions:
       contents: read
