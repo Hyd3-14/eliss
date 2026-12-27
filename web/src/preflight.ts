@@ -5,8 +5,13 @@ import type { Diagnostic } from "./typst";
 
 /** 提出前検査（#107）。判定は純粋関数で、PDF の読み取りだけが pdf.js に依存する */
 
+/** 容量の 1MB。提出要件の「1.5MB」は小数の MB と読み、CLI（`--max-size-mb`）と同じ 1,000,000 バイトで数える */
+export const PDF_MB = 1_000_000;
+export const MAX_SIZE_MB_STORAGE_KEY = "eliss-web:max-size-mb";
+
 export interface PdfFacts {
   pages: number;
+  sizeBytes: number;
   /** 本文に「??」が残るページ番号 */
   unresolvedPages: number[];
 }
@@ -20,7 +25,7 @@ export interface PreflightItem {
 }
 
 export interface PreflightCheck {
-  id: "compile" | "warnings" | "references" | "open" | "orphaned" | "pages";
+  id: "compile" | "warnings" | "references" | "open" | "orphaned" | "pages" | "size";
   label: string;
   ok: boolean;
   detail: string;
@@ -34,6 +39,8 @@ export interface PreflightInput {
   /** 読み取り中、または PDF が無ければ undefined */
   pdf?: PdfFacts;
   maxPages?: number;
+  /** PDF 容量の上限（MB） */
+  maxSizeMb?: number;
   /** 開けるファイル。ここに無い対象へは移動できない */
   paths: readonly string[];
 }
@@ -43,7 +50,7 @@ const UNRESOLVED =
   /label .*does not exist|does not exist in the (document|bibliography)|(reference|citation)[^\n]*undefined|undefined (reference|citation)/i;
 
 export function checkPreflight(input: PreflightInput): PreflightCheck[] {
-  const { diagnostics, paths, compiling, pdf, maxPages } = input;
+  const { diagnostics, paths, compiling, pdf, maxPages, maxSizeMb } = input;
   const checks: PreflightCheck[] = [];
   const add = (
     id: PreflightCheck["id"],
@@ -132,10 +139,44 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
         ? t("preflight.pages", { pages: pdf!.pages })
         : t("preflight.pagesWithLimit", { pages: pdf!.pages, maxPages })),
   );
+
+  const sizeMb = pdf ? pdf.sizeBytes / PDF_MB : 0;
+  const tooBig = maxSizeMb !== undefined && sizeMb > maxSizeMb;
+  const size = sizeMb.toFixed(2);
+  add(
+    "size",
+    t("preflight.label.size"),
+    !unknown && !tooBig,
+    unknown ||
+      (maxSizeMb === undefined
+        ? t("preflight.size", { size })
+        : t("preflight.sizeWithLimit", { size, maxSizeMb })),
+  );
   return checks;
 }
 
-/** PDF のページ数と「??」の残るページ。ビューワとは別に読む */
+export function normalizeMaxSizeMb(value: unknown): number | undefined {
+  const num = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof num === "number" && Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
+export function loadMaxSizeMb(storage: Storage): number | undefined {
+  try {
+    return normalizeMaxSizeMb(storage.getItem(MAX_SIZE_MB_STORAGE_KEY));
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveMaxSizeMb(storage: Storage, value: number | undefined): void {
+  try {
+    storage.setItem(MAX_SIZE_MB_STORAGE_KEY, String(value ?? ""));
+  } catch {
+    // 保存できなくても、その回の検査には使える
+  }
+}
+
+/** PDF のページ数・容量と「??」の残るページ。ビューワとは別に読む */
 export async function inspectPdf(bytes: Uint8Array): Promise<PdfFacts> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -149,7 +190,7 @@ export async function inspectPdf(bytes: Uint8Array): Promise<PdfFacts> {
       const text = content.items.map((item) => ("str" in item ? item.str : "")).join("");
       if (text.includes("??")) unresolvedPages.push(number);
     }
-    return { pages: doc.numPages, unresolvedPages };
+    return { pages: doc.numPages, sizeBytes: bytes.byteLength, unresolvedPages };
   } finally {
     void loading.destroy();
   }

@@ -265,6 +265,10 @@ export const en: Messages = {
   "preflight.unresolvedPage": 'PDF page {page} contains "??"',
   "preflight.pages": "{pages}p",
   "preflight.pagesWithLimit": "{pages}p (max {maxPages})",
+  "preflight.label.size": "PDF size",
+  "preflight.sizeLimit": "Size limit (MB)",
+  "preflight.size": "{size} MB",
+  "preflight.sizeWithLimit": "{size} MB (max {maxSizeMb} MB)",
 
   // Projects view
   "projects.heading": "Projects",
@@ -284,6 +288,8 @@ export const en: Messages = {
   "projects.templateLabel": "Template",
   "projects.template.typst": "Typst paper",
   "projects.template.tex": "LaTeX paper",
+  "projects.template.css": "CSS paper",
+  "projects.template.scis": "SCIS paper",
   "projects.create": "Create and open",
   "projects.engine.typst": "Typst",
   "projects.engine.tex": "LaTeX",

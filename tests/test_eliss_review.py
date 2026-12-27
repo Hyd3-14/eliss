@@ -36,6 +36,15 @@ PAPER = """= 論文
 """
 
 
+MINIMAL_PDF = (
+    b"%PDF-1.4\n"
+    b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+    b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>\nendobj\n"
+    b"trailer\n<< /Root 1 0 R >>\n%%EOF\n"
+)
+
+
 def validate_against_schema(thread):
     """jsonschema を使わず、スキーマの要点だけを手書きで検証する。"""
     errors = []
@@ -907,6 +916,54 @@ class RebuttalAndPreflightTest(unittest.TestCase):
         self.assertEqual(self.cli("preflight", "--max-pages", "1")[0], 1)
         pdf.unlink()
         self.assertEqual(self.cli("preflight", "--max-pages", "9")[0], 1)
+
+    def checks(self, *args):
+        code, out = self.cli("preflight", "--json", *args)
+        return code, {c["id"]: c for c in json.loads(out)["checks"]}
+
+    def test_preflight_max_size_mb_compares_the_pdf_size_in_decimal_megabytes(self):
+        pdf = self.project / "main.pdf"
+        pdf.write_bytes(MINIMAL_PDF + b"\n%" + b"x" * (1_400_000 - len(MINIMAL_PDF) - 2))
+        code, checks = self.checks("--max-size-mb", "1.5")
+        self.assertEqual((code, checks["size"]["ok"]), (0, True))
+        self.assertEqual(checks["size"]["detail"], "1.40MB（上限 1.5MB、main.pdf）")
+        code, checks = self.checks("--max-size-mb", "1.39")
+        self.assertEqual((code, checks["size"]["ok"]), (1, False))
+        self.assertEqual(self.checks("--max-size-mb", "1.4")[0], 0)
+
+    def test_preflight_max_size_mb_fails_when_the_pdf_is_missing_or_the_limit_is_invalid(self):
+        self.assertEqual(self.cli("preflight", "--max-size-mb", "1.5")[0], 1)
+        for bad in ("0", "-1", "abc", "nan", "inf"):
+            with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.cli("preflight", "--max-size-mb", bad)
+
+    def test_preflight_forbid_outline_detects_bookmarks_and_annotations(self):
+        pdf = self.project / "main.pdf"
+        for name, data, found in (
+            ("plain", MINIMAL_PDF, ""),
+            ("outline", MINIMAL_PDF + b"1 0 obj\n<< /Type /Catalog /Outlines 9 0 R >>\nendobj\n", "しおり"),
+            ("annots", MINIMAL_PDF + b"2 0 obj\n<< /Type /Page /Annots [8 0 R] >>\nendobj\n", "注釈"),
+            ("compressed", b"%PDF-1.7\n1 0 obj\nstream\n" + zlib.compress(
+                b"<< /Type /Outlines /Count 0 >> << /Type /Page /Annots [] >>") + b"\nendstream\n", "しおり・注釈"),
+        ):
+            with self.subTest(name):
+                pdf.write_bytes(data)
+                code, checks = self.checks("--forbid-outline")
+                self.assertEqual((code, checks["outline"]["ok"]), (1 if found else 0, not found))
+                if found:
+                    self.assertIn(found + "あり", checks["outline"]["detail"])
+        pdf.unlink()
+        self.assertEqual(self.cli("preflight", "--forbid-outline")[0], 1)
+
+    def test_preflight_does_not_check_the_pdf_unless_asked(self):
+        self.assertEqual(self.checks()[1].keys() & {"size", "outline", "pages"}, set())
+
+    def test_preflight_pdf_option_selects_the_file_for_size_and_outline(self):
+        other = self.project / "paper.pdf"
+        other.write_bytes(MINIMAL_PDF)
+        code, checks = self.checks("--pdf", str(other), "--max-size-mb", "1", "--forbid-outline", "--max-pages", "1")
+        self.assertEqual((code, [c["ok"] for c in checks.values() if c["id"] in ("size", "outline", "pages")]),
+                         (0, [True, True, True]))
 
 
 if __name__ == "__main__":

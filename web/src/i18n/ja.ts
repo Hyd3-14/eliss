@@ -268,6 +268,10 @@ export const ja = {
   "preflight.unresolvedPage": "PDF {page}ページに「??」",
   "preflight.pages": "{pages}ページ",
   "preflight.pagesWithLimit": "{pages}ページ（上限 {maxPages}）",
+  "preflight.label.size": "PDF 容量",
+  "preflight.sizeLimit": "容量上限（MB）",
+  "preflight.size": "{size}MB",
+  "preflight.sizeWithLimit": "{size}MB（上限 {maxSizeMb}MB）",
 
   // プロジェクト一覧
   "projects.heading": "プロジェクト",
@@ -287,6 +291,8 @@ export const ja = {
   "projects.templateLabel": "テンプレート",
   "projects.template.typst": "Typst 論文",
   "projects.template.tex": "LaTeX 論文",
+  "projects.template.css": "CSS 論文",
+  "projects.template.scis": "SCIS 論文",
   "projects.create": "作成して開く",
   "projects.engine.typst": "Typst",
   "projects.engine.tex": "LaTeX",

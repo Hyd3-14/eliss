@@ -2,7 +2,12 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { saveProject, type Files } from "../src/files";
-import { checkPreflight, type PreflightInput } from "../src/preflight";
+import {
+  checkPreflight,
+  loadMaxSizeMb,
+  MAX_SIZE_MB_STORAGE_KEY,
+  type PreflightInput,
+} from "../src/preflight";
 import {
   createThread,
   loadThreads,
@@ -53,7 +58,7 @@ const input = (patch: Partial<PreflightInput> = {}): PreflightInput => ({
   threads: [],
   diagnostics: [],
   compiling: false,
-  pdf: { pages: 3, unresolvedPages: [] },
+  pdf: { pages: 3, sizeBytes: 1_000_000, unresolvedPages: [] },
   paths: ["main.typ", "sub.typ"],
   ...patch,
 });
@@ -73,9 +78,20 @@ describe("提出前検査の判定", () => {
   });
 
   it("「??」とページ上限の超過は NG", () => {
-    const checks = byId(input({ pdf: { pages: 3, unresolvedPages: [2] }, maxPages: 2 }));
+    const checks = byId(
+      input({ pdf: { pages: 3, sizeBytes: 1_000_000, unresolvedPages: [2] }, maxPages: 2 }),
+    );
     expect(checks.references).toMatchObject({ ok: false, detail: "1件" });
     expect(checks.pages).toMatchObject({ ok: false, detail: "3ページ（上限 2）" });
+  });
+
+  it("PDF 容量が上限（MB）を超えたら NG。上限ちょうどは OK", () => {
+    const sized = (sizeBytes: number, maxSizeMb?: number) =>
+      byId(input({ pdf: { pages: 3, sizeBytes, unresolvedPages: [] }, maxSizeMb })).size;
+    expect(sized(1_400_000, 1.5)).toMatchObject({ ok: true, detail: "1.40MB（上限 1.5MB）" });
+    expect(sized(1_500_000, 1.5).ok).toBe(true);
+    expect(sized(1_500_001, 1.5)).toMatchObject({ ok: false, detail: "1.50MB（上限 1.5MB）" });
+    expect(sized(9_000_000)).toMatchObject({ ok: true, detail: "9.00MB" });
   });
 
   it("コンパイル中や失敗のときは、古い PDF を根拠に OK にしない", () => {
@@ -83,6 +99,7 @@ describe("提出前検査の判定", () => {
     const failed = byId(input({ diagnostics: [{ severity: "error", path: "", message: "x" }] }));
     expect(failed.references.ok).toBe(false);
     expect(failed.pages.ok).toBe(false);
+    expect(failed.size.ok).toBe(false);
   });
 });
 
@@ -123,6 +140,19 @@ describe("提出前検査の画面", () => {
       expect(host.querySelector(".preflight")).toBeNull();
       expect($(".review-item.selected").dataset.threadId).toBe("thr-00000000000a");
     });
+  });
+
+  it("容量上限（MB）を入力すると保存され、PDF 容量の項目が並ぶ", () => {
+    expect($('[data-check="size"]').dataset.ok).toBe("false");
+    const input = [...host.querySelectorAll<HTMLInputElement>(".preflight-limit input")].find(
+      (el) => el.step === "any",
+    )!;
+    input.value = "1.5";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(localStorage.getItem(MAX_SIZE_MB_STORAGE_KEY)).toBe("1.5");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(loadMaxSizeMb(localStorage)).toBeUndefined();
   });
 
   it("診断を押すとエラーのファイルを開く", async () => {

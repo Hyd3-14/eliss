@@ -18,6 +18,8 @@ import {
 } from "./files";
 import sampleTexSource from "./sample.tex?raw";
 import sampleTypSource from "./sample.typ?raw";
+import cssTypSource from "./templates/css.typ?raw";
+import scisTypSource from "./templates/scis.typ?raw";
 
 export const PROJECTS_DB_NAME = "eliss-web:projects";
 export const PROJECTS_DB_VERSION = 1;
@@ -25,7 +27,7 @@ export const PROJECTS_STORE_NAME = "projects";
 export const PROJECTS_FALLBACK_KEY = "eliss-web:projects:fallback";
 export const ACTIVE_PROJECT_ID_KEY = "eliss-web:active-project-id";
 
-export type TemplateId = "typst-paper" | "tex-paper";
+export type TemplateId = "typst-paper" | "tex-paper" | "css-paper" | "scis-paper";
 
 export interface ProjectTemplate {
   id: TemplateId;
@@ -59,6 +61,20 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
     mainFile: TEX_MAIN_FILE,
     defaultTitle: { ja: "新しい LaTeX 論文", en: "New LaTeX paper" },
     files: { [TEX_MAIN_FILE]: sampleTexSource },
+  },
+  {
+    id: "css-paper",
+    engine: "typst",
+    mainFile: MAIN_FILE,
+    defaultTitle: { ja: "新しい CSS 論文", en: "New CSS paper" },
+    files: { [MAIN_FILE]: cssTypSource },
+  },
+  {
+    id: "scis-paper",
+    engine: "typst",
+    mainFile: MAIN_FILE,
+    defaultTitle: { ja: "新しい SCIS 論文", en: "New SCIS paper" },
+    files: { [MAIN_FILE]: scisTypSource },
   },
 ];
 

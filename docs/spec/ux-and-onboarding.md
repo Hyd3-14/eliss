@@ -143,4 +143,4 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 4. 初回コンパイルの自動実行と PDF プレビュー表示
 5. 先生への共有リンク発行（提出・添削依頼）
 
-> 現状はログイン不要のローカル複数プロジェクト構成（IndexedDB 保存、`localStorage` から非破壊移行）と、プロジェクト一覧・入口画面（`/?view=projects`）＋テンプレート作成（Typst / LaTeX）＋戻り導線（`.header-brand`）が動作しています（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。`/` の直開きは後方互換性のため直近に開いたプロジェクトをそのままエディタで開きます。Git リポジトリの一覧・認証・自動作成（ステップ 1・2・5）は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#12](https://github.com/Hyd3-14/eliss/issues/12) の実装とあわせて接続します。
+> 現状はログイン不要のローカル複数プロジェクト構成（IndexedDB 保存、`localStorage` から非破壊移行）と、プロジェクト一覧・入口画面（`/?view=projects`）＋テンプレート作成（Typst / LaTeX / CSS / SCIS）＋戻り導線（`.header-brand`）が動作しています（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。`/` の直開きは後方互換性のため直近に開いたプロジェクトをそのままエディタで開きます。Git リポジトリの一覧・認証・自動作成（ステップ 1・2・5）は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#12](https://github.com/Hyd3-14/eliss/issues/12) の実装とあわせて接続します。
