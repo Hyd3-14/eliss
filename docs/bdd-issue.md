@@ -10,7 +10,7 @@ Eliss の Feature Issue は、利用者から観測できる振る舞いを BDD 
 
 ## Issue の構成
 
-Feature Issue は次の順で書く（Issue Form の `feature.yml` がこの順を出す）。
+Feature Issue は次の順で書く（`Hyd3-14/ci` の既定 Issue Form の Feature がこの順を出す）。
 
 1. 背景: 解決したい課題
 2. やること: 利用者から見て end-to-end で動くようになること。縦切りにする

@@ -43,8 +43,6 @@ PR #35（#31〜#34の対応）と#44（目次生成、review label、CIの省略
 | `AGENTS.md` | どのrepositoryでもagentへの常時指示が必要 |
 | `.editorconfig`、`.gitattributes` | 言語に依存しない |
 | `.gitignore` | `.env`系とOS固有ファイルだけを残す。`node_modules/`、`dist/`、`.next/`などNode.js向けの行は`app` overlayへ移す |
-| `.github/ISSUE_TEMPLATE/*.yml`（6 Formと`config.yml`） | Issue Formは全repositoryで必須 |
-| `.github/PULL_REQUEST_TEMPLATE/default.md`、`.github/pull_request_template.md` | PR templateは全repositoryで必須 |
 | `.github/labels.yml`、`scripts/sync-labels`、`.github/workflows/sync-labels.yml` | labelsは全repositoryで必須。同期workflowは`GITHUB_TOKEN`だけで動く |
 | `.github/repo-baseline.yml` | dotfilesの`repo-preflight`がprofile判定に使う |
 | `.github/dependabot.yml` | `github-actions`のupdaterだけを残す。npmとdockerのupdaterは`app` overlayへ移す |
@@ -66,7 +64,7 @@ PR #35（#31〜#34の対応）と#44（目次生成、review label、CIの省略
 | --- | --- |
 | `README.md`（現在の内容） | repo-template自身の説明になっている。生成先には別の短いREADME skeletonを渡す |
 | `LICENSE` | repo-template自身の公開用。生成先のprivate repositoryへMIT licenseが意図せず引き継がれる |
-| `scripts/validate-template` | label集合やIssue Formの数を固定で検査するため、生成先で足すと失敗する（基準5） |
+| `scripts/validate-template` | label集合を固定で検査するため、生成先で足すと失敗する（基準5） |
 | `docs/operations/repo-baseline.md` | Hyd3 baseline全体の説明。基準になる文書はdotfilesの`docs/repository-baseline.md` |
 | `rulesets/default-branch.example.json` | 参考例。rulesetの適用は生成直後の必須作業にしない |
 | `docs/base-boundary.md`（この文書） | template保守用の判断基準 |
