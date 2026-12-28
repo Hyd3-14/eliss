@@ -137,12 +137,17 @@ test("GitHub 接続済み一覧からリポジトリを開き、編集とチェ�
   await waitForEditor(page);
 
   await expect(page.locator(".header-checkpoint-btn")).toBeVisible();
+  // .review/threads/ 配下へコメントを追加し、原稿と同時 commit されることを検証する
+  await page.locator(".open-comments").click();
+  await page.locator("#review-draft").fill("E2E review note");
+  await page.locator(".review-add button[type='submit']").click();
+
   await page.locator(".cm-content").click();
   await page.keyboard.press("End");
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("\nAdded line.\n");
 
-  await expect(page.locator(".header-checkpoint-btn")).toContainText("1", { timeout: 5_000 });
+  await expect(page.locator(".header-checkpoint-btn")).toContainText(/[1-9]/, { timeout: 5_000 });
   await page.locator(".header-checkpoint-btn").click();
   await expect(page.locator(".git-checkpoint-dialog")).toBeVisible();
   await page.locator("#git-checkpoint-message").fill("Update draft");
@@ -152,7 +157,9 @@ test("GitHub 接続済み一覧からリポジトリを開き、編集とチェ�
   expect(capturedCommitBody).toBeTruthy();
   expect(capturedCommitBody?.message).toBe("Update draft");
   const changes = capturedCommitBody?.changes as Array<{ path: string }>;
-  expect(changes.map((c) => c.path)).toContain("main.typ");
+  const changedPaths = changes.map((c) => c.path);
+  expect(changedPaths).toContain("main.typ");
+  expect(changedPaths.some((p) => p.startsWith(".review/threads/"))).toBe(true);
 });
 
 test("409 衝突で重複パスがあるとき 2 択ダイアログが出て、取り込み選択でローカル変更が退避される", async ({

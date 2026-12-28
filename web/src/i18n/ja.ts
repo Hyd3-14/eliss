@@ -387,6 +387,10 @@ export const ja = {
   "gitSync.error.network": "通信に失敗しました。再試行してください。",
   "gitSync.error.server": "サーバーエラーが発生しました。",
   "gitSync.error.invalid": "入力またはリクエストが不正です。",
+  "gitSync.error.unloaded_collision":
+    "未読み込みの GitHub 上のファイルと同名のため保存を中止しました: {paths}",
+  "gitSync.error.save_failed": "ローカル保存に失敗したため、GitHub 接続を中止しました。",
+  "gitSync.unloadedNotice": "未読み込みのリモートファイル（{count}件）: {paths}",
 } as const;
 
 export type MessageKey = keyof typeof ja;

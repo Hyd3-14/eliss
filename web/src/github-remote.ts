@@ -79,7 +79,9 @@ export type GitHubApiErrorKind =
   | "not_found"
   | "network"
   | "server"
-  | "invalid";
+  | "invalid"
+  | "unloaded_collision"
+  | "save_failed";
 
 export class GitHubApiError extends Error {
   readonly kind: GitHubApiErrorKind;
@@ -155,13 +157,32 @@ export function isElissSupportedPath(path: string): boolean {
   return TEXT_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-/** バイナリバイト列を Files の値（画像は data URL、それ以外は UTF-8 テキスト）へ変換する */
-export function bytesToFileContent(path: string, bytes: Uint8Array): string {
+export type DecodedFileContent =
+  | { readonly ok: true; readonly content: string }
+  | { readonly ok: false; readonly reason: "non_utf8" };
+
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** バイナリバイト列を Files の値（画像は data URL、それ以外は厳密 UTF-8 / BOM 保持）へ変換する */
+export function tryBytesToFileContent(path: string, bytes: Uint8Array): DecodedFileContent {
   const imageType = imageTypeOf(path);
   if (imageType !== undefined) {
-    return toDataUrl(imageType, bytes);
+    return { ok: true, content: toDataUrl(imageType, bytes) };
   }
-  return new TextDecoder("utf-8").decode(bytes);
+  try {
+    return { ok: true, content: strictUtf8Decoder.decode(bytes) };
+  } catch {
+    return { ok: false, reason: "non_utf8" };
+  }
+}
+
+/** バイナリバイト列を Files の値（画像は data URL、それ以外は UTF-8 テキスト）へ変換する */
+export function bytesToFileContent(path: string, bytes: Uint8Array): string {
+  const decoded = tryBytesToFileContent(path, bytes);
+  if (!decoded.ok) {
+    throw new Error(`Invalid UTF-8 content in ${path}`);
+  }
+  return decoded.content;
 }
 
 /** baseShas と currentShas を比べて追加・変更・削除を分類する */
@@ -193,11 +214,19 @@ export function diffShas(
   return { added, modified, deleted, changedPaths };
 }
 
-/** GitHub tree のうち Eliss が扱うパス・サイズ上限内の blob SHA マップを返す */
-export function supportedTreeShas(tree: RemoteTreeData): Record<string, string> {
+/**
+ * GitHub tree のうち Eliss が扱うパス・サイズ上限内、および既存 baseShas に含まれるパスの blob SHA マップを返す。
+ * existingBaseShas を渡すことで、ユーザーが追加・保存した対象外拡張子ファイルが取り込み時に削除扱いになるのを防ぐ。
+ */
+export function supportedTreeShas(
+  tree: RemoteTreeData,
+  existingBaseShas?: Readonly<Record<string, string>>,
+): Record<string, string> {
   const map: Record<string, string> = {};
   for (const entry of tree.files) {
-    if (!isElissSupportedPath(entry.path)) continue;
+    const trackedInBase =
+      existingBaseShas !== undefined && Object.hasOwn(existingBaseShas, entry.path);
+    if (!trackedInBase && !isElissSupportedPath(entry.path)) continue;
     if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) continue;
     map[entry.path] = entry.sha.toLowerCase();
   }
@@ -381,8 +410,9 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
   };
 
   /**
-   * tree のうち Eliss 対応拡張子・.review/**・5MB 以下のファイルだけを取得して Files を返す。
+   * tree のうち Eliss 対応拡張子・.review/**・5MB 以下・厳密 UTF-8 のファイルだけを取得して Files を返す。
    * existingShas と SHA が一致するファイルは existingFiles を再利用し、再取得を省く。
+   * unloadedPaths には tree 上に存在するが未読み込みだった全パスを返す。
    */
   const fetchFilesForTree = async (
     owner: string,
@@ -390,20 +420,34 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     tree: RemoteTreeData,
     paths?: readonly string[],
     cache?: { files: Files; shas: Record<string, string> },
-  ): Promise<{ files: Files; shas: Record<string, string>; skippedPaths: string[] }> => {
+    options?: { includePaths?: ReadonlySet<string> },
+  ): Promise<{
+    files: Files;
+    shas: Record<string, string>;
+    skippedPaths: string[];
+    unloadedPaths: string[];
+  }> => {
     const targetSet = paths ? new Set(paths) : undefined;
+    const includePaths = options?.includePaths;
     const files: Files = {};
     const shas: Record<string, string> = {};
     const skippedPaths: string[] = [];
+    const unloadedSet = new Set<string>();
 
     const toFetch: RemoteTreeEntry[] = [];
     for (const entry of tree.files) {
-      if (targetSet && !targetSet.has(entry.path)) continue;
-      if (!isElissSupportedPath(entry.path)) continue;
-      if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) {
-        skippedPaths.push(entry.path);
+      const supported =
+        isElissSupportedPath(entry.path) || (includePaths?.has(entry.path) ?? false);
+      if (!supported) {
+        unloadedSet.add(entry.path);
         continue;
       }
+      if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) {
+        skippedPaths.push(entry.path);
+        unloadedSet.add(entry.path);
+        continue;
+      }
+      if (targetSet && !targetSet.has(entry.path)) continue;
       const normalizedSha = entry.sha.toLowerCase();
       if (
         cache &&
@@ -422,14 +466,27 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         const bytes = await getBlob(owner, repo, entry.sha);
         if (bytes.byteLength > MAX_REMOTE_FILE_BYTES) {
           skippedPaths.push(entry.path);
+          unloadedSet.add(entry.path);
           return;
         }
-        files[entry.path] = bytesToFileContent(entry.path, bytes);
+        const decoded = tryBytesToFileContent(entry.path, bytes);
+        if (!decoded.ok) {
+          skippedPaths.push(entry.path);
+          unloadedSet.add(entry.path);
+          return;
+        }
+        files[entry.path] = decoded.content;
         shas[entry.path] = entry.sha;
       }),
     );
 
-    return { files, shas, skippedPaths };
+    skippedPaths.sort();
+    return {
+      files,
+      shas,
+      skippedPaths,
+      unloadedPaths: [...unloadedSet].sort(),
+    };
   };
 
   /**
@@ -462,7 +519,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 
   /**
    * POST /commits を実行し、応答 fileShas に書いたパスが欠落している場合は
-   * GET .../tree を再取得して baseShas を最新化する。
+   * tree 再取得に頼らず、送った変更内容からローカル計算した Git blob SHA で baseShas を最新化する。
    */
   const commitAndSyncShas = async (params: {
     owner: string;
@@ -481,30 +538,15 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     });
 
     const nextBaseShas: Record<string, string> = { ...params.baseShas };
-    const writtenPaths: string[] = [];
     for (const change of params.changes) {
       if ("delete" in change && change.delete) {
         delete nextBaseShas[change.path];
+      } else if (res.fileShas[change.path]) {
+        nextBaseShas[change.path] = res.fileShas[change.path]!;
+      } else if ("blobSha" in change) {
+        nextBaseShas[change.path] = change.blobSha.toLowerCase();
       } else {
-        writtenPaths.push(change.path);
-        const sha = res.fileShas[change.path];
-        if (sha) {
-          nextBaseShas[change.path] = sha;
-        }
-      }
-    }
-
-    const missingPaths = writtenPaths.filter((path) => !Object.hasOwn(res.fileShas, path));
-    if (missingPaths.length > 0) {
-      const treeResult = await getTree(params.owner, params.repo, params.branch);
-      if (!treeResult.notModified) {
-        const latestShas = supportedTreeShas(treeResult.data);
-        for (const path of missingPaths) {
-          const sha = latestShas[path];
-          if (sha) {
-            nextBaseShas[path] = sha;
-          }
-        }
+        nextBaseShas[change.path] = await computeFileBlobSha(change.path, change.content);
       }
     }
 

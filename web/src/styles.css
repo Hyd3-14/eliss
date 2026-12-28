@@ -3407,3 +3407,19 @@ button.preflight-item:hover {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+.git-backup-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-small);
+}

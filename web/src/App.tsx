@@ -611,6 +611,7 @@ export function App(props: AppProps) {
             }
             branch={store.activeProject()?.remote?.branch ?? ""}
             diff={gitSync.localDiff()}
+            unloadedPaths={store.activeProject()?.remote?.unloadedPaths}
             syncState={gitSync.syncState()}
             error={gitSync.syncError()}
             onSave={(message) => gitSync.checkpointSave(message)}
@@ -622,9 +623,25 @@ export function App(props: AppProps) {
               gitSync.clearSyncFeedback();
             }}
           />
+          <Show when={gitSync.lastBackupTitle()}>
+            {(title) => (
+              <div class="git-backup-banner" role="status">
+                <span>{t("gitSync.backupCreated", { title: title() })}</span>
+                <button
+                  type="button"
+                  class="icon-button"
+                  aria-label={t("common.close")}
+                  onClick={() => gitSync.clearSyncFeedback()}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            )}
+          </Show>
           <GitConflictDialog
             conflict={gitSync.conflict()}
             busy={gitSync.syncState() === "syncing"}
+            error={gitSync.syncError()}
             onTakeRemote={() => gitSync.resolveConflictTakeRemote()}
             onCancel={() => gitSync.cancelConflict()}
           />

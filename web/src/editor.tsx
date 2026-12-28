@@ -135,6 +135,18 @@ export function buildReviewDecorations(docLength: number, marks: ReviewMark[]): 
  * 診断が変わったら、対象行へジャンプできるよう EditorView を外へ渡す。
  * 診断は lint のマーカー（波線とガター）としてもエディタへ反映する。
  */
+function normalizeLineEndings(value: string): string {
+  return value.replace(/\r\n/g, "\n");
+}
+
+function usesCrlf(value: string): boolean {
+  return value.includes("\r\n");
+}
+
+function restoreLineEndings(value: string, useCrlf: boolean): string {
+  return useCrlf ? value.replace(/\n/g, "\r\n") : value;
+}
+
 export function Editor(props: {
   /** 開いているファイル。変わると initialValue の内容で開き直す */
   path?: string;
@@ -163,6 +175,8 @@ export function Editor(props: {
   let view: EditorView | undefined = undefined;
   // クリック判定用に、直近のハイライト範囲を保持する
   let latestReviewRanges: ReviewMark[] = props.reviewRanges ?? [];
+  // CodeMirror 6 は内部文書を LF に正規化するため、ファイルごとの CRLF 有無を覚えて保存時に復元する
+  let preferCrlf = usesCrlf(props.initialValue);
 
   // テーマは呼び出しのたびに現在の props から組み立てる。
   // ファイル切り替えで状態を作り直しても、切り替え後のテーマを維持するため
@@ -196,7 +210,7 @@ export function Editor(props: {
     EditorView.clickAddsSelectionRange.of((e) => e.altKey || e.ctrlKey || e.metaKey),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
-        props.onChange(update.state.doc.toString());
+        props.onChange(restoreLineEndings(update.state.doc.toString(), preferCrlf));
       }
     }),
     EditorView.domEventHandlers({
@@ -239,6 +253,7 @@ export function Editor(props: {
   createEffect(
     () => props.path,
     () => {
+      preferCrlf = usesCrlf(props.initialValue);
       if (!view) return;
       view.setState(EditorState.create({ doc: props.initialValue, extensions: makeExtensions() }));
       applyDiagnostics(props.diagnostics);
@@ -250,20 +265,25 @@ export function Editor(props: {
   createEffect(
     () => props.initialValue,
     (value) => {
+      preferCrlf = usesCrlf(value);
       if (!view) return;
       const current = view.state.doc.toString();
-      if (current === value) return;
+      const normalized = normalizeLineEndings(value);
+      if (current === normalized) return;
       let from = 0;
-      while (from < current.length && current[from] === value[from]) from++;
+      while (from < current.length && current[from] === normalized[from]) from++;
       let tail = 0;
-      const max = Math.min(current.length, value.length) - from;
-      while (tail < max && current[current.length - 1 - tail] === value[value.length - 1 - tail])
+      const max = Math.min(current.length, normalized.length) - from;
+      while (
+        tail < max &&
+        current[current.length - 1 - tail] === normalized[normalized.length - 1 - tail]
+      )
         tail++;
       view.dispatch({
         changes: {
           from,
           to: current.length - tail,
-          insert: value.slice(from, value.length - tail),
+          insert: normalized.slice(from, normalized.length - tail),
         },
       });
       // 先に当たったハイライトは新しい本文の位置なので、差し替え後にもう一度当て直す

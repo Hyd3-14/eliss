@@ -49,6 +49,8 @@ export interface ProjectRemote {
   branch: string;
   baseCommit: string;
   baseShas: Record<string, string>;
+  /** GitHub tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8） */
+  unloadedPaths?: string[];
 }
 
 export interface ProjectRecord {
@@ -157,6 +159,7 @@ export function cloneRemote(remote: ProjectRemote | undefined): ProjectRemote | 
     branch: remote.branch,
     baseCommit: remote.baseCommit,
     baseShas: { ...remote.baseShas },
+    ...(remote.unloadedPaths ? { unloadedPaths: [...remote.unloadedPaths] } : {}),
   };
 }
 
@@ -180,6 +183,13 @@ function isProjectRemote(value: unknown): value is ProjectRemote {
     typeof rem.baseShas !== "object" ||
     rem.baseShas === null ||
     Array.isArray(rem.baseShas)
+  ) {
+    return false;
+  }
+  if (
+    rem.unloadedPaths !== undefined &&
+    (!Array.isArray(rem.unloadedPaths) ||
+      !rem.unloadedPaths.every((path) => typeof path === "string"))
   ) {
     return false;
   }

@@ -96,6 +96,22 @@ export interface ProjectStoreOptions {
   setTab: (tab: Tab) => void;
 }
 
+function sameFiles(a: Files, b: Files): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+function sameProjectSnapshot(record: ProjectRecord, initial: InitialProject): boolean {
+  const recEntry = record.project.entry ?? record.project.active;
+  return (
+    record.project.active === initial.active &&
+    recEntry === initial.entry &&
+    sameFiles(record.project.files, initial.files)
+  );
+}
+
 /**
  * 原稿（files・active・entry）、プロジェクト一覧、保存（localStorage + ProjectRepository）、
  * ファイル操作。保存先の実装は repository の向こう側に閉じる
@@ -121,6 +137,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [entry, setEntry] = createSignal<Entry>(initial.entry);
   const engine = () => engineOf(entry())!;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
+  // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave 等での上書きを抑止する
+  let storeReady = false;
 
   const appliedListeners: Array<() => void> = [];
   const recordOpenedListeners: Array<(record: ProjectRecord) => void> = [];
@@ -134,31 +152,40 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
-  const persistProject = (
+  const persistProject = async (
     project: Project,
     projectId = activeProjectId(),
-  ): Promise<ProjectRecord | undefined> => {
+  ): Promise<{ localOk: boolean; repoOk: boolean }> => {
+    let localOk = true;
     if (Object.hasOwn(project.files, MAIN_FILE)) {
-      saveProject(localStorage, project);
+      try {
+        saveProject(localStorage, project);
+      } catch {
+        // localStorage が容量超過しても IndexedDB（主作業コピー）への保存は必ず続行する
+        localOk = false;
+      }
     }
-    if (projectId) {
-      return repository.save(projectId, project);
+    if (!projectId) return { localOk, repoOk: localOk };
+    try {
+      await repository.save(projectId, project);
+      return { localOk, repoOk: true };
+    } catch {
+      return { localOk, repoOk: false };
     }
-    return Promise.resolve(undefined);
   };
 
-  const flushSave = async (): Promise<void> => {
+  const flushSave = async (): Promise<boolean> => {
     if (debounceTimer !== undefined) {
       clearTimeout(debounceTimer);
       debounceTimer = undefined;
     }
-    const project: Project = { files: files(), active: active(), entry: entry() };
-    try {
-      await persistProject(project);
-      setSaveState("saved");
-    } catch {
-      setSaveState("failed");
+    if (!storeReady) {
+      return true;
     }
+    const project: Project = { files: files(), active: active(), entry: entry() };
+    const { repoOk, localOk } = await persistProject(project);
+    setSaveState(repoOk && localOk ? "saved" : "failed");
+    return repoOk;
   };
 
   const applyProjectRecord = (record: ProjectRecord, notifyOpened = true) => {
@@ -244,8 +271,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const openProjectsView = () => {
     const currentId = activeProjectId();
-    if (currentId) {
-      persistProject({ files: files(), active: active(), entry: entry() }, currentId);
+    if (storeReady && currentId) {
+      void persistProject({ files: files(), active: active(), entry: entry() }, currentId);
     }
     syncUrl("projects");
     setView("projects");
@@ -391,15 +418,20 @@ export function useProjectStore(options: ProjectStoreOptions) {
         const requestedId = new URLSearchParams(window.location.search).get("project");
         const preferredId = requestedId ?? readActiveProjectId(localStorage);
         const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
-        if (requestedId && matched) {
-          applyProjectRecord(matched);
-          return;
+        const resolved = matched ?? list[0];
+        if (resolved) {
+          const untouched =
+            files() === initial.files && active() === initial.active && entry() === initial.entry;
+          if (requestedId && matched) {
+            applyProjectRecord(matched, true);
+          } else if (untouched && !sameProjectSnapshot(resolved, initial)) {
+            applyProjectRecord(resolved, false);
+          } else {
+            setActiveProjectId(resolved.id);
+            writeActiveProjectId(localStorage, resolved.id);
+          }
         }
-        const resolvedId = matched?.id ?? list[0]?.id;
-        if (resolvedId) {
-          setActiveProjectId(resolvedId);
-          writeActiveProjectId(localStorage, resolvedId);
-        }
+        storeReady = true;
       });
 
       const onPopState = () => {
@@ -426,11 +458,10 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const runManualCompile = () => {
     const project = { files: files(), active: active(), entry: entry() };
-    try {
-      persistProject(project);
-      setSaveState("saved");
-    } catch {
-      setSaveState("failed");
+    if (storeReady) {
+      void persistProject(project).then(({ repoOk, localOk }) => {
+        setSaveState(repoOk && localOk ? "saved" : "failed");
+      });
     }
     triggerCompile({ files: project.files, entry: project.entry });
   };
@@ -444,12 +475,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
       setSaveState("saving");
       const timer = setTimeout(() => {
         debounceTimer = undefined;
-        try {
-          void persistProject(project);
+        if (storeReady) {
+          void persistProject(project).then(({ repoOk, localOk }) => {
+            setSaveState(repoOk && localOk ? "saved" : "failed");
+          });
+        } else {
           setSaveState("saved");
-        } catch {
-          // 容量超過などで保存できなくても、プレビューの更新は止めない
-          setSaveState("failed");
         }
         const requested = compiler.requested();
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）

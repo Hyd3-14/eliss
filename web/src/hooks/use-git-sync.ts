@@ -32,6 +32,7 @@ export interface GitSyncErrorInfo {
   readonly retryAfter?: string;
   readonly rateLimitReset?: string;
   readonly message?: string;
+  readonly paths?: readonly string[];
 }
 
 export interface GitSyncConflict {
@@ -54,7 +55,7 @@ export interface UseGitSyncOptions {
   files: Accessor<Files>;
   active: Accessor<string>;
   entry: Accessor<string>;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<boolean>;
   refreshProjects: () => Promise<void>;
   createProjectFromDataAndOpen: (
     project: Project,
@@ -210,7 +211,12 @@ export function useGitSync(options: UseGitSyncOptions) {
 
   const connectGitHub = async (returnTo = "/?view=projects") => {
     // 全画面 redirect の前に、debounce 中の編集を確実に IndexedDB へ書き出す
-    await options.flushSave();
+    const saved = await options.flushSave();
+    if (!saved) {
+      setSyncError({ kind: "save_failed" });
+      setSyncState("error");
+      return;
+    }
     const params = new URLSearchParams({ returnTo });
     navigate(`/api/auth/login?${params.toString()}`);
   };
@@ -253,31 +259,88 @@ export function useGitSync(options: UseGitSyncOptions) {
         remote.branch,
         cached?.etag,
       );
+      let tree: RemoteTreeData | undefined;
       if (treeResult.notModified) {
-        setSyncState("idle");
-        return { outcome: "up-to-date", remote };
+        if (!cached?.tree) {
+          setSyncState("idle");
+          return { outcome: "up-to-date", remote };
+        }
+        tree = cached.tree;
+      } else {
+        tree = treeResult.data;
+        etagCache.set(key, { etag: treeResult.etag, tree });
       }
-
-      const tree = treeResult.data;
-      etagCache.set(key, { etag: treeResult.etag, tree });
 
       if (tree.headCommit === remote.baseCommit) {
         setSyncState("idle");
         return { outcome: "up-to-date", remote };
       }
 
-      const localFiles = opts.currentFiles ?? record.project.files;
-      const localActive = opts.currentActive ?? record.project.active;
-      const localEntry = opts.currentEntry ?? record.project.entry ?? localActive;
+      const trackedPaths = new Set(Object.keys(remote.baseShas));
+      const remoteShas = supportedTreeShas(tree, remote.baseShas);
+      const initialRemoteDiff = diffShas(remoteShas, remote.baseShas);
+      // truncated tree の場合は未掲載パスを削除とみなさない
+      const remoteDeleted = tree.truncated ? [] : initialRemoteDiff.deleted;
+      const toFetchPaths = [...initialRemoteDiff.added, ...initialRemoteDiff.modified];
 
-      const remoteShas = supportedTreeShas(tree);
-      const remoteDiff = diffShas(remoteShas, remote.baseShas);
-      const localShas = await computeAllBlobShas(localFiles);
+      const fetched =
+        toFetchPaths.length > 0
+          ? await client.fetchFilesForTree(
+              remote.owner,
+              remote.repo,
+              tree,
+              toFetchPaths,
+              undefined,
+              { includePaths: trackedPaths },
+            )
+          : { files: {}, shas: {}, skippedPaths: [], unloadedPaths: [] };
+
+      // 取得中にローカル編集が進行している可能性があるため、適用直前に最新の files() を読み直す
+      const isCurrentActive = options.activeProject()?.id === record.id;
+      const latestLocalFiles = isCurrentActive
+        ? options.files()
+        : (opts.currentFiles ?? record.project.files);
+      const latestLocalActive = isCurrentActive
+        ? options.active()
+        : (opts.currentActive ?? record.project.active);
+      const latestLocalEntry = isCurrentActive
+        ? options.entry()
+        : (opts.currentEntry ?? record.project.entry ?? latestLocalActive);
+
+      // 復号失敗（非 UTF-8）や 5MB 超で読み込まなかったパスは baseShas から除外し unloadedPaths へ記録する
+      const skippedSet = new Set(fetched.skippedPaths);
+      const effectiveRemoteShas: Record<string, string> = {};
+      for (const [path, sha] of Object.entries(remoteShas)) {
+        if (skippedSet.has(path)) continue;
+        effectiveRemoteShas[path] = sha;
+      }
+
+      const effectiveRemoteDiff = diffShas(effectiveRemoteShas, remote.baseShas);
+      const effectiveRemoteDeleted = tree.truncated ? [] : effectiveRemoteDiff.deleted;
+      const effectiveRemoteChanged = [
+        ...effectiveRemoteDiff.added,
+        ...effectiveRemoteDiff.modified,
+        ...effectiveRemoteDeleted,
+      ].sort();
+
+      const localShas = await computeAllBlobShas(latestLocalFiles);
       const currentLocalDiff = diffShas(localShas, remote.baseShas);
-
       const localChangedSet = new Set(currentLocalDiff.changedPaths);
-      const overlappingPaths = remoteDiff.changedPaths
-        .filter((path) => localChangedSet.has(path))
+
+      // 両側の変更パスが重なっていても、双方の blob SHA が完全一致なら衝突にしない
+      const overlappingPaths = effectiveRemoteChanged
+        .filter((path) => {
+          if (!localChangedSet.has(path)) return false;
+          const localSha = localShas[path];
+          const remoteSha = effectiveRemoteShas[path];
+          if (localSha !== undefined && remoteSha !== undefined && localSha === remoteSha) {
+            return false;
+          }
+          if (localSha === undefined && remoteSha === undefined) {
+            return false;
+          }
+          return true;
+        })
         .sort();
 
       if (overlappingPaths.length > 0) {
@@ -287,39 +350,61 @@ export function useGitSync(options: UseGitSyncOptions) {
           remote,
           remoteTree: tree,
           overlappingPaths,
-          localFiles: { ...localFiles },
-          localActive,
-          localEntry,
+          localFiles: { ...latestLocalFiles },
+          localActive: latestLocalActive,
+          localEntry: latestLocalEntry,
           pendingMessage: opts.pendingMessage,
         });
         setSyncState("conflict");
         return { outcome: "conflict" };
       }
 
-      // 非重複: GitHub 側の変更ファイルだけを取り込み、ローカル変更はそのまま残す
-      const toFetchPaths = [...remoteDiff.added, ...remoteDiff.modified];
-      const fetched =
-        toFetchPaths.length > 0
-          ? await client.fetchFilesForTree(remote.owner, remote.repo, tree, toFetchPaths)
-          : { files: {}, shas: {}, skippedPaths: [] };
-
-      const nextFiles: Files = { ...localFiles };
-      for (const path of remoteDiff.deleted) {
+      // 非重複（または同一内容）: GitHub 側の変更ファイルだけを取り込み、ローカル変更はそのまま残す
+      const nextFiles: Files = { ...latestLocalFiles };
+      for (const path of effectiveRemoteDeleted) {
         delete nextFiles[path];
       }
       for (const [path, content] of Object.entries(fetched.files)) {
-        nextFiles[path] = content;
+        if (!skippedSet.has(path)) {
+          nextFiles[path] = content;
+        }
       }
 
-      const nextEntry = Object.hasOwn(nextFiles, localEntry)
-        ? localEntry
+      const nextBaseShas: Record<string, string> = {};
+      if (tree.truncated) {
+        Object.assign(nextBaseShas, remote.baseShas);
+      }
+      for (const [path, sha] of Object.entries(effectiveRemoteShas)) {
+        nextBaseShas[path] = sha;
+      }
+
+      const unloadedSet = new Set<string>(remote.unloadedPaths ?? []);
+      // tree 上で今回読み込んだパスは unloaded から外し、スキップ・未対応パスは残す/足す
+      for (const path of Object.keys(fetched.files)) {
+        unloadedSet.delete(path);
+      }
+      for (const path of fetched.unloadedPaths) {
+        unloadedSet.add(path);
+      }
+      for (const path of remoteDeleted) {
+        unloadedSet.delete(path);
+      }
+      for (const path of Object.keys(nextBaseShas)) {
+        unloadedSet.delete(path);
+      }
+
+      const nextEntry = Object.hasOwn(nextFiles, latestLocalEntry)
+        ? latestLocalEntry
         : pickInitialEntry(nextFiles);
-      const nextActive = Object.hasOwn(nextFiles, localActive) ? localActive : nextEntry;
+      const nextActive = Object.hasOwn(nextFiles, latestLocalActive)
+        ? latestLocalActive
+        : nextEntry;
 
       const nextRemote: ProjectRemote = {
         ...remote,
         baseCommit: tree.headCommit,
-        baseShas: remoteShas,
+        baseShas: nextBaseShas,
+        ...(unloadedSet.size > 0 ? { unloadedPaths: [...unloadedSet].sort() } : {}),
       };
 
       await options.saveRemoteSnapshot(
@@ -377,6 +462,7 @@ export function useGitSync(options: UseGitSyncOptions) {
         branch: tree.branch,
         baseCommit: tree.headCommit,
         baseShas: fetched.shas,
+        ...(fetched.unloadedPaths.length > 0 ? { unloadedPaths: fetched.unloadedPaths } : {}),
       };
       etagCache.set(cacheKey(remote), { etag: treeResult.etag, tree });
       await options.createProjectFromDataAndOpen(
@@ -417,6 +503,15 @@ export function useGitSync(options: UseGitSyncOptions) {
         if (diff.changedPaths.length === 0) {
           setSyncState("saved");
           return true;
+        }
+
+        // 未読み込み（非対応拡張子・5MB 超・非 UTF-8）のリモートファイルと新規追加パスが衝突したら上書きを止める
+        const unloadedSet = new Set(currentRemote.unloadedPaths ?? []);
+        const collisions = diff.added.filter((path) => unloadedSet.has(path));
+        if (collisions.length > 0) {
+          setSyncError({ kind: "unloaded_collision", paths: collisions });
+          setSyncState("error");
+          return false;
         }
 
         const changes = await client.buildCommitChanges(
@@ -467,6 +562,10 @@ export function useGitSync(options: UseGitSyncOptions) {
             setSyncState("saving");
             continue;
           }
+          if (pullResult.outcome === "up-to-date") {
+            setSyncError({ kind: "conflict" });
+            setSyncState("error");
+          }
           return false;
         }
 
@@ -490,32 +589,39 @@ export function useGitSync(options: UseGitSyncOptions) {
     setSyncState("syncing");
     setSyncError(undefined);
     try {
-      const backupTitle = t("gitSync.backupTitle", { title: current.projectTitle });
-      await options.repository.createFromData?.(
-        {
-          files: current.localFiles,
-          active: current.localActive,
-          entry: current.localEntry,
-        },
-        { title: backupTitle },
-      );
-
       const fetched = await client.fetchFilesForTree(
         current.remote.owner,
         current.remote.repo,
         current.remoteTree,
       );
-      const nextEntry = Object.hasOwn(fetched.files, current.localEntry)
-        ? current.localEntry
+
+      // ボタンを押した時点の最新ローカル編集を退避する（取得成功後に作成して重複退避を防ぐ）
+      const isCurrentActive = options.activeProject()?.id === current.projectId;
+      const latestLocalFiles = isCurrentActive ? { ...options.files() } : current.localFiles;
+      const latestLocalActive = isCurrentActive ? options.active() : current.localActive;
+      const latestLocalEntry = isCurrentActive ? options.entry() : current.localEntry;
+
+      const backupTitle = t("gitSync.backupTitle", { title: current.projectTitle });
+      await options.repository.createFromData?.(
+        {
+          files: latestLocalFiles,
+          active: latestLocalActive,
+          entry: latestLocalEntry,
+        },
+        { title: backupTitle },
+      );
+      const nextEntry = Object.hasOwn(fetched.files, latestLocalEntry)
+        ? latestLocalEntry
         : pickInitialEntry(fetched.files);
-      const nextActive = Object.hasOwn(fetched.files, current.localActive)
-        ? current.localActive
+      const nextActive = Object.hasOwn(fetched.files, latestLocalActive)
+        ? latestLocalActive
         : nextEntry;
 
       const nextRemote: ProjectRemote = {
         ...current.remote,
         baseCommit: current.remoteTree.headCommit,
         baseShas: fetched.shas,
+        ...(fetched.unloadedPaths.length > 0 ? { unloadedPaths: fetched.unloadedPaths } : {}),
       };
       await options.saveRemoteSnapshot(
         current.projectId,

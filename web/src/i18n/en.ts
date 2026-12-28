@@ -383,4 +383,8 @@ export const en: Messages = {
   "gitSync.error.network": "Network request failed. Please try again.",
   "gitSync.error.server": "Server error occurred.",
   "gitSync.error.invalid": "Invalid request.",
+  "gitSync.error.unloaded_collision":
+    "Stopped save because a file collides with an unloaded file on GitHub: {paths}",
+  "gitSync.error.save_failed": "Stopped GitHub connection because local save failed.",
+  "gitSync.unloadedNotice": "Unloaded remote files ({count}): {paths}",
 };

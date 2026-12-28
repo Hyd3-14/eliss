@@ -36,6 +36,12 @@ export function formatGitSyncError(error: GitSyncErrorInfo): string {
       return t("gitSync.error.server");
     case "invalid":
       return t("gitSync.error.invalid");
+    case "unloaded_collision":
+      return t("gitSync.error.unloaded_collision", {
+        paths: (error.paths ?? []).join(", "),
+      });
+    case "save_failed":
+      return t("gitSync.error.save_failed");
   }
 }
 
@@ -44,6 +50,7 @@ export interface CheckpointSaveDialogProps {
   repoFullName: string;
   branch: string;
   diff: ShaDiff;
+  unloadedPaths?: readonly string[];
   syncState: GitSyncState;
   error?: GitSyncErrorInfo;
   onSave: (message: string) => Promise<boolean>;
@@ -194,6 +201,15 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
           </Show>
         </div>
 
+        <Show when={(props.unloadedPaths?.length ?? 0) > 0}>
+          <p class="git-muted">
+            {t("gitSync.unloadedNotice", {
+              count: props.unloadedPaths!.length,
+              paths: props.unloadedPaths!.slice(0, 5).join(", "),
+            })}
+          </p>
+        </Show>
+
         <Show when={isBusy()}>
           <p class="git-status-note" role="status">
             <Icon name="loader-circle" />
@@ -241,6 +257,7 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
 export interface GitConflictDialogProps {
   conflict: GitSyncConflict | undefined;
   busy: boolean;
+  error?: GitSyncErrorInfo;
   onTakeRemote: () => Promise<boolean>;
   onCancel: () => void;
 }
@@ -297,6 +314,14 @@ export function GitConflictDialog(props: GitConflictDialogProps) {
                 {(path) => <li class="git-path-item git-mono">{path}</li>}
               </For>
             </ul>
+
+            <Show when={props.error}>
+              {(err) => (
+                <p class="projects-field-error" role="alert">
+                  {formatGitSyncError(err())}
+                </p>
+              )}
+            </Show>
 
             <div class="projects-dialog-actions">
               <button

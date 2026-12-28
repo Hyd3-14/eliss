@@ -155,33 +155,19 @@ describe("GitHubRemote API クライアント", () => {
     });
   });
 
-  it("commitAndSyncShas が fileShas 欠落時に GET .../tree を再取得して補完する", async () => {
+  it("commitAndSyncShas が fileShas 欠落時に tree 再取得に頼らずローカル SHA 計算で補完する", async () => {
     const newCommit = "c".repeat(40);
     const treeSha = "t".repeat(40);
-    const mainSha = "1".repeat(40);
-    const reviewSha = "2".repeat(40);
+    const mainSha = await computeFileBlobSha("main.typ", "= Title");
+    const reviewSha = await computeFileBlobSha(".review/threads/t1.json", "{}");
 
-    const mockFetch = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        jsonResponse({
-          commitSha: newCommit,
-          treeSha,
-          fileShas: { "main.typ": mainSha }, // .review/threads/t1.json が欠落
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          branch: "main",
-          headCommit: newCommit,
-          treeSha,
-          truncated: false,
-          files: [
-            { path: "main.typ", sha: mainSha, size: 10, mode: "100644" },
-            { path: ".review/threads/t1.json", sha: reviewSha, size: 20, mode: "100644" },
-          ],
-        }),
-      );
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      jsonResponse({
+        commitSha: newCommit,
+        treeSha,
+        fileShas: { "main.typ": mainSha }, // .review/threads/t1.json が欠落
+      }),
+    );
 
     const remote = createGitHubRemote({ fetch: mockFetch });
     const result = await remote.commitAndSyncShas({
@@ -197,10 +183,7 @@ describe("GitHubRemote API クライアント", () => {
       ],
     });
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(String(mockFetch.mock.calls[1]?.[0])).toContain(
-      "/api/repos/octocat/paper/tree?ref=main",
-    );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       commitSha: newCommit,
       baseShas: {
@@ -334,6 +317,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         files: { "notes.md": newNotesContent },
         shas: { "notes.md": newNotesSha },
         skippedPaths: [],
+        unloadedPaths: [],
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: editedMainContent }]),
       commitAndSyncShas: vi
@@ -401,6 +385,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         files: { "main.typ": remoteMain },
         shas: { "main.typ": remoteMainSha },
         skippedPaths: [],
+        unloadedPaths: [],
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: localMain }]),
       commitAndSyncShas: vi.fn(async () => {
