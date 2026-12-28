@@ -35,6 +35,7 @@ class CanSkipTest(unittest.TestCase):
             "schema/review.schema.json",
             "rulesets/default-branch.json",
             ".github/workflows/sync-labels.yml",
+            "renovate.json",
             "mise.lock",
         ]:
             with self.subTest(path=path):

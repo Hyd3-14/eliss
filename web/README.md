@@ -33,7 +33,7 @@ Git 連携、認証、サーバー側コンパイルは入っていません（�
 | PDF.js         | pdfjs-dist 6.5.438                    | PDF プレビューの描画（canvas と文字の層）                   |
 | textglide      | 0.1.0                                 | PDF プレビューの選択とコピー                                |
 | Cloudflare CLI | cf 1.0.0                              | Workers への配信（cloudflare.config.ts、Build Output v1）   |
-| パッケージ管理 | pnpm 12.17.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
+| パッケージ管理 | pnpm 12.31.0（packageManager で固定） | 依存導入とスクリプト実行                                    |
 
 状態は App.tsx の Signal が持ちます。原稿のファイル群（パス → ソース文字列の1つの値）、開いているファイルのパス、エントリ、コンパイル中かどうかと進捗、結果の診断、PDF のバイト列と保存用の URL です。コンパイル層（`src/typst.ts` と `src/tex.ts`）はファイル群を受け取り、毎回すべてを仮想ファイル空間へ登録し直してコンパイルします。ファイル群の型と保存は `src/files.ts` にあります。コンパイル結果は Solid 2.0 の `createDeferred`（async memo）で保持し、再コンパイル中も直前の PDF と診断を表示し続けます。エラーがあっても PDF ができていれば表示し、診断を並べます。
 
