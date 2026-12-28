@@ -335,11 +335,82 @@ test("初回アクセス時に1280pxと900pxでPDFプレビューの判読幅が
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  // 900px でコメント欄を開いても重ね表示で PDF 幅を守る
+  // 900px・761px・1024px でコメント欄を開いてもエディタ側へ重ね表示になり、PDF とズーム操作が隠れない
   await page.getByRole("button", { name: /^未対応 \d+件$/ }).click();
   await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
-  const narrowWithReviewPdfWidth = (await page.locator(".preview-pane").boundingBox())!.width;
-  expect(narrowWithReviewPdfWidth).toBeGreaterThanOrEqual(400);
+  const assertPreviewNotCovered = async (minVisibleWidth: number) => {
+    const metrics = await page.evaluate(() => {
+      const preview = document.querySelector(".preview-pane")!.getBoundingClientRect();
+      const review = document.querySelector(".sidebar-review")!.getBoundingClientRect();
+      const overlapX = Math.max(
+        0,
+        Math.min(preview.right, review.right) - Math.max(preview.left, review.left),
+      );
+      const overlapY = Math.max(
+        0,
+        Math.min(preview.bottom, review.bottom) - Math.max(preview.top, review.top),
+      );
+      const overlapWidth = overlapY > 0 ? overlapX : 0;
+      const zoom = document.querySelector(".pdf-zoom")!.getBoundingClientRect();
+      const zoomCenterEl = document.elementFromPoint(
+        zoom.left + zoom.width / 2,
+        zoom.top + zoom.height / 2,
+      );
+      const zoomCovered = !!zoomCenterEl?.closest(".sidebar-review");
+      const toolbarButtons = [...document.querySelectorAll(".pdf-toolbar-group button")];
+      const buttonCovered = toolbarButtons.some((btn) => {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return false;
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return !!hit?.closest(".sidebar-review");
+      });
+      return {
+        visibleWidth: preview.width - overlapWidth,
+        overlapWidth,
+        zoomCovered,
+        buttonCovered,
+      };
+    });
+    expect(metrics.overlapWidth).toBe(0);
+    expect(metrics.visibleWidth).toBeGreaterThanOrEqual(minVisibleWidth);
+    expect(metrics.zoomCovered).toBe(false);
+    expect(metrics.buttonCovered).toBe(false);
+  };
+  for (const [width, minVisible] of [
+    [900, 400],
+    [761, 340],
+    [1024, 470],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await assertPreviewNotCovered(minVisible);
+  }
+
+  // swapped でもエディタは左のままなので、コメント欄はエディタ側に重なり PDF が隠れない
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "eliss-web:layout",
+      JSON.stringify({
+        purpose: "write",
+        tweaks: {},
+        mode: "split",
+        swapped: true,
+        treeOpen: false,
+        reviewOpen: true,
+        treeWidth: 180,
+        reviewWidth: 300,
+        editorPercent: 50,
+      }),
+    );
+  });
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.reload();
+  await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
+  await expect(page.locator(".panes")).toHaveClass(/swapped/);
+  await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
+  await assertPreviewNotCovered(400);
 
   // 添削モードでは PDF フィット倍率が上限（110%）以下に収まる
   await page.setViewportSize({ width: 1280, height: 800 });

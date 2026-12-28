@@ -2303,21 +2303,17 @@ button.preflight-item:hover {
   }
 }
 
-/* 狭幅デスクトップで分割表示のままコメント欄を開いたときは、PDF 幅を守るため重ね表示にする */
+/* 狭幅デスクトップで分割表示のままコメント欄を開いたときは、PDF 幅を守るためエディタ側へ重ね表示にする。
+   swapped で左右が入れ替わるのはサイドバーだけでエディタは常に左にあるため、どちらの場合も left: 0 に置く */
 @media (min-width: 761px) and (max-width: 1024px) {
   .panes.mode-split .sidebar-review:not(.collapsed) {
     position: absolute;
     top: 0;
     bottom: 0;
-    right: 0;
-    width: min(var(--review-width), calc(100vw - 32px));
-    z-index: 20;
-    border-left: 1px solid var(--border);
-  }
-
-  .panes.mode-split.swapped .sidebar-review:not(.collapsed) {
-    right: auto;
     left: 0;
+    right: auto;
+    width: min(var(--review-width), 45%);
+    z-index: 20;
     border-left: 0;
     border-right: 1px solid var(--border);
   }
@@ -2358,7 +2354,7 @@ button.preflight-item:hover {
     display: none;
   }
 
-  .header-projects-link {
+  .app-header .header-projects-link {
     min-width: 44px;
     min-height: 44px;
     padding: 0;
