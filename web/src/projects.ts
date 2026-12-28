@@ -51,8 +51,10 @@ export interface ProjectRemote {
   baseShas: Record<string, string>;
   /** GitHub tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8） */
   unloadedPaths?: string[];
-  /** files() 内は LF に統一しつつ、SHA 計算・commit 送信時に CRLF へ戻すパス */
+  /** files() 内は LF に統一しつつ、SHA 計算・commit 送信時に CRLF へ戻す純 CRLF パス */
   crlfPaths?: string[];
+  /** 改行混在ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は baseShas を維持する */
+  mixedEolShas?: Record<string, string>;
 }
 
 export interface ProjectRecord {
@@ -163,6 +165,7 @@ export function cloneRemote(remote: ProjectRemote | undefined): ProjectRemote | 
     baseShas: { ...remote.baseShas },
     ...(remote.unloadedPaths ? { unloadedPaths: [...remote.unloadedPaths] } : {}),
     ...(remote.crlfPaths ? { crlfPaths: [...remote.crlfPaths] } : {}),
+    ...(remote.mixedEolShas ? { mixedEolShas: { ...remote.mixedEolShas } } : {}),
   };
 }
 
@@ -199,6 +202,15 @@ function isProjectRemote(value: unknown): value is ProjectRemote {
   if (
     rem.crlfPaths !== undefined &&
     (!Array.isArray(rem.crlfPaths) || !rem.crlfPaths.every((path) => typeof path === "string"))
+  ) {
+    return false;
+  }
+  if (
+    rem.mixedEolShas !== undefined &&
+    (typeof rem.mixedEolShas !== "object" ||
+      rem.mixedEolShas === null ||
+      Array.isArray(rem.mixedEolShas) ||
+      !Object.values(rem.mixedEolShas).every((sha) => typeof sha === "string"))
   ) {
     return false;
   }

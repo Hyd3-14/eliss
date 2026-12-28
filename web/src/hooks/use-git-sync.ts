@@ -204,7 +204,10 @@ export function useGitSync(options: UseGitSyncOptions) {
         setLocalDiff(EMPTY_DIFF);
         return;
       }
-      void computeAllBlobShas(files, remote.crlfPaths).then((localShas) => {
+      void computeAllBlobShas(files, remote.crlfPaths, {
+        mixedEolShas: remote.mixedEolShas,
+        baseShas: remote.baseShas,
+      }).then((localShas) => {
         if (version !== diffVersion) return;
         setLocalDiff(diffShas(localShas, remote.baseShas));
       });
@@ -295,7 +298,14 @@ export function useGitSync(options: UseGitSyncOptions) {
               undefined,
               { includePaths: trackedPaths },
             )
-          : { files: {}, shas: {}, skippedPaths: [], unloadedPaths: [], crlfPaths: [] };
+          : {
+              files: {},
+              shas: {},
+              skippedPaths: [],
+              unloadedPaths: [],
+              crlfPaths: [],
+              mixedEolShas: {},
+            };
 
       // 復号失敗（非 UTF-8）や 5MB 超で読み込まなかったパスは baseShas から除外し unloadedPaths へ記録する
       const skippedSet = new Set(fetched.skippedPaths);
@@ -313,60 +323,92 @@ export function useGitSync(options: UseGitSyncOptions) {
         ...effectiveRemoteDeleted,
       ].sort();
 
-      // SHA 計算中にローカル編集が入った場合は最新 files() で判定からやり直す
-      let latestLocalFiles: Files = {};
-      let latestLocalActive = "";
-      let latestLocalEntry = "";
-      let currentLocalDiff: ShaDiff = EMPTY_DIFF;
-      let overlappingPaths: string[] = [];
-
-      for (let guard = 0; guard < 3; guard++) {
-        const isCurrentActive = options.activeProject()?.id === record.id;
-        const versionBefore = isCurrentActive ? options.getFilesVersion?.() : undefined;
-
-        if (isCurrentActive) {
-          latestLocalFiles = options.files();
-          latestLocalActive = options.active();
-          latestLocalEntry = options.entry();
-        } else {
-          // 別プロジェクトへ切り替え済みの場合は古い record の写しではなく IndexedDB の最新レコードを読む
-          const stored = (await options.repository.list()).find((item) => item.id === record.id);
-          const source = stored ?? record;
-          latestLocalFiles = source.project.files;
-          latestLocalActive = source.project.active;
-          latestLocalEntry = source.project.entry ?? latestLocalActive;
+      // R-1 根本修正: 計算打ち切りループをやめ、適用直前に同期で最新 files() / active() / entry() を読み直し、
+      // GitHub 側で変わったパスだけを差分適用する（ユーザーが編集中の別パスは決して上書きしない）
+      const readLatestSource = async () => {
+        if (options.activeProject()?.id === record.id) {
+          return {
+            isActive: true,
+            files: { ...options.files() },
+            active: options.active(),
+            entry: options.entry(),
+          };
         }
+        const stored = (await options.repository.list()).find((item) => item.id === record.id);
+        const source = stored ?? record;
+        const activePath = source.project.active;
+        return {
+          isActive: false,
+          files: { ...source.project.files },
+          active: activePath,
+          entry: source.project.entry ?? activePath,
+        };
+      };
 
-        const localShas = await computeAllBlobShas(latestLocalFiles, remote.crlfPaths);
-        if (
-          isCurrentActive &&
-          versionBefore !== undefined &&
-          options.getFilesVersion?.() !== versionBefore &&
-          guard < 2
-        ) {
-          continue;
+      const initialSource = await readLatestSource();
+      const shaOptions = {
+        mixedEolShas: remote.mixedEolShas,
+        baseShas: remote.baseShas,
+      };
+      const localShas = await computeAllBlobShas(initialSource.files, remote.crlfPaths, shaOptions);
+
+      // 適用直前に同期で現在のアクティブ状態と最新 files() を再取得する（計算中に別プロジェクトから戻った場合も保護）
+      const isNowActive = options.activeProject()?.id === record.id;
+      const finalSource = isNowActive
+        ? {
+            isActive: true,
+            files: options.files(),
+            active: options.active(),
+            entry: options.entry(),
+          }
+        : initialSource.isActive
+          ? await readLatestSource()
+          : initialSource;
+
+      // リモート変更パスだけが SHA 計算中に新しく編集された場合は、そのパスだけ SHA を計算し直す
+      const remoteChangedModifiedInCalc = effectiveRemoteChanged.filter(
+        (path) => finalSource.files[path] !== initialSource.files[path],
+      );
+      if (remoteChangedModifiedInCalc.length > 0) {
+        const subset: Files = {};
+        for (const path of remoteChangedModifiedInCalc) {
+          const content = finalSource.files[path];
+          if (content !== undefined) subset[path] = content;
         }
-
-        currentLocalDiff = diffShas(localShas, remote.baseShas);
-        const localChangedSet = new Set(currentLocalDiff.changedPaths);
-
-        // 両側の変更パスが重なっていても、双方の blob SHA が完全一致なら衝突にしない
-        overlappingPaths = effectiveRemoteChanged
-          .filter((path) => {
-            if (!localChangedSet.has(path)) return false;
-            const localSha = localShas[path];
-            const remoteSha = effectiveRemoteShas[path];
-            if (localSha !== undefined && remoteSha !== undefined && localSha === remoteSha) {
-              return false;
-            }
-            if (localSha === undefined && remoteSha === undefined) {
-              return false;
-            }
-            return true;
-          })
-          .sort();
-        break;
+        const recalculated = await computeAllBlobShas(subset, remote.crlfPaths, shaOptions);
+        for (const path of remoteChangedModifiedInCalc) {
+          if (Object.hasOwn(recalculated, path)) {
+            localShas[path] = recalculated[path]!;
+          } else {
+            delete localShas[path];
+          }
+        }
       }
+
+      // 再計算後に再度同期で最新状態を取得する（別ファイルの連続入力は絶対に巻き戻さない）
+      const applyNowActive = options.activeProject()?.id === record.id;
+      const applyFiles = applyNowActive ? options.files() : finalSource.files;
+      const applyActive = applyNowActive ? options.active() : finalSource.active;
+      const applyEntry = applyNowActive ? options.entry() : finalSource.entry;
+
+      const currentLocalDiff = diffShas(localShas, remote.baseShas);
+      const localChangedSet = new Set(currentLocalDiff.changedPaths);
+
+      // 両側の変更パスが重なっていても、双方の blob SHA が完全一致なら衝突にしない
+      const overlappingPaths = effectiveRemoteChanged
+        .filter((path) => {
+          if (!localChangedSet.has(path)) return false;
+          const localSha = localShas[path];
+          const remoteSha = effectiveRemoteShas[path];
+          if (localSha !== undefined && remoteSha !== undefined && localSha === remoteSha) {
+            return false;
+          }
+          if (localSha === undefined && remoteSha === undefined) {
+            return false;
+          }
+          return true;
+        })
+        .sort();
 
       if (overlappingPaths.length > 0) {
         setConflict({
@@ -375,17 +417,17 @@ export function useGitSync(options: UseGitSyncOptions) {
           remote,
           remoteTree: tree,
           overlappingPaths,
-          localFiles: { ...latestLocalFiles },
-          localActive: latestLocalActive,
-          localEntry: latestLocalEntry,
+          localFiles: { ...applyFiles },
+          localActive: applyActive,
+          localEntry: applyEntry,
           pendingMessage: opts.pendingMessage,
         });
         setSyncState("conflict");
         return { outcome: "conflict" };
       }
 
-      // 非重複（または同一内容）: GitHub 側の変更ファイルだけを取り込み、ローカル変更はそのまま残す
-      const nextFiles: Files = { ...latestLocalFiles };
+      // 非重複（または同一内容）: GitHub 側の変更パスだけを最新ローカルへ差分適用する
+      const nextFiles: Files = { ...applyFiles };
       for (const path of effectiveRemoteDeleted) {
         delete nextFiles[path];
       }
@@ -427,35 +469,50 @@ export function useGitSync(options: UseGitSyncOptions) {
       }
 
       const crlfSet = new Set<string>(remote.crlfPaths ?? []);
+      const nextMixedEolShas: Record<string, string> = { ...remote.mixedEolShas };
       for (const path of effectiveRemoteDeleted) {
         crlfSet.delete(path);
+        delete nextMixedEolShas[path];
       }
       for (const path of Object.keys(fetched.files)) {
-        if (fetched.crlfPaths.includes(path)) crlfSet.add(path);
-        else crlfSet.delete(path);
+        if (fetched.crlfPaths.includes(path)) {
+          crlfSet.add(path);
+          delete nextMixedEolShas[path];
+        } else if (Object.hasOwn(fetched.mixedEolShas, path)) {
+          crlfSet.delete(path);
+          nextMixedEolShas[path] = fetched.mixedEolShas[path]!;
+        } else {
+          crlfSet.delete(path);
+          delete nextMixedEolShas[path];
+        }
       }
 
-      const nextEntry = Object.hasOwn(nextFiles, latestLocalEntry)
-        ? latestLocalEntry
+      // P2-3: ユーザーが計算中に切り替えた active / entry を尊重し、削除された場合のみフォールバックする
+      const nextEntry = Object.hasOwn(nextFiles, applyEntry)
+        ? applyEntry
         : pickInitialEntry(nextFiles);
-      const nextActive = Object.hasOwn(nextFiles, latestLocalActive)
-        ? latestLocalActive
-        : nextEntry;
+      const nextActive = Object.hasOwn(nextFiles, applyActive) ? applyActive : nextEntry;
 
-      const { unloadedPaths: _oldUnloaded, crlfPaths: _oldCrlf, ...remoteBase } = remote;
+      const {
+        unloadedPaths: _oldUnloaded,
+        crlfPaths: _oldCrlf,
+        mixedEolShas: _oldMixed,
+        ...remoteBase
+      } = remote;
       const nextRemote: ProjectRemote = {
         ...remoteBase,
         baseCommit: tree.headCommit,
         baseShas: nextBaseShas,
         ...(unloadedSet.size > 0 ? { unloadedPaths: [...unloadedSet].sort() } : {}),
         ...(crlfSet.size > 0 ? { crlfPaths: [...crlfSet].sort() } : {}),
+        ...(Object.keys(nextMixedEolShas).length > 0 ? { mixedEolShas: nextMixedEolShas } : {}),
       };
 
       await options.saveRemoteSnapshot(
         record.id,
         { files: nextFiles, active: nextActive, entry: nextEntry },
         nextRemote,
-        true,
+        applyNowActive,
       );
       setLastSyncedAt(Date.now());
       setSyncState("saved");
@@ -508,6 +565,9 @@ export function useGitSync(options: UseGitSyncOptions) {
         baseShas: fetched.shas,
         ...(fetched.unloadedPaths.length > 0 ? { unloadedPaths: fetched.unloadedPaths } : {}),
         ...(fetched.crlfPaths.length > 0 ? { crlfPaths: fetched.crlfPaths } : {}),
+        ...(Object.keys(fetched.mixedEolShas).length > 0
+          ? { mixedEolShas: fetched.mixedEolShas }
+          : {}),
       };
       etagCache.set(cacheKey(remote), { etag: treeResult.etag, tree });
       await options.createProjectFromDataAndOpen(
@@ -543,7 +603,10 @@ export function useGitSync(options: UseGitSyncOptions) {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const localShas = await computeAllBlobShas(currentFiles, currentRemote.crlfPaths);
+        const localShas = await computeAllBlobShas(currentFiles, currentRemote.crlfPaths, {
+          mixedEolShas: currentRemote.mixedEolShas,
+          baseShas: currentRemote.baseShas,
+        });
         const diff = diffShas(localShas, currentRemote.baseShas);
         if (diff.changedPaths.length === 0) {
           setSyncState("saved");
@@ -699,7 +762,26 @@ export function useGitSync(options: UseGitSyncOptions) {
         unloadedSet.delete(path);
       }
 
-      const nextCrlfPaths = [...fetched.crlfPaths].sort();
+      // P2-2: truncated tree のときは未取得の既存パスの crlfPaths / mixedEolShas を保持する
+      const crlfSet = new Set<string>(
+        current.remoteTree.truncated ? (current.remote.crlfPaths ?? []) : [],
+      );
+      const nextMixedEolShas: Record<string, string> = current.remoteTree.truncated
+        ? { ...current.remote.mixedEolShas }
+        : {};
+      for (const path of Object.keys(fetched.files)) {
+        if (fetched.crlfPaths.includes(path)) {
+          crlfSet.add(path);
+          delete nextMixedEolShas[path];
+        } else if (Object.hasOwn(fetched.mixedEolShas, path)) {
+          crlfSet.delete(path);
+          nextMixedEolShas[path] = fetched.mixedEolShas[path]!;
+        } else {
+          crlfSet.delete(path);
+          delete nextMixedEolShas[path];
+        }
+      }
+      const nextCrlfPaths = [...crlfSet].sort();
 
       const nextEntry = Object.hasOwn(nextFiles, latestLocalEntry)
         ? latestLocalEntry
@@ -711,6 +793,7 @@ export function useGitSync(options: UseGitSyncOptions) {
       const {
         unloadedPaths: _oldUnloaded,
         crlfPaths: _oldCrlf,
+        mixedEolShas: _oldMixed,
         ...conflictRemoteBase
       } = current.remote;
       const nextRemote: ProjectRemote = {
@@ -719,6 +802,7 @@ export function useGitSync(options: UseGitSyncOptions) {
         baseShas: nextBaseShas,
         ...(unloadedSet.size > 0 ? { unloadedPaths: [...unloadedSet].sort() } : {}),
         ...(nextCrlfPaths.length > 0 ? { crlfPaths: nextCrlfPaths } : {}),
+        ...(Object.keys(nextMixedEolShas).length > 0 ? { mixedEolShas: nextMixedEolShas } : {}),
       };
       await options.saveRemoteSnapshot(
         current.projectId,

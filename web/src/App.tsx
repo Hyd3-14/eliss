@@ -486,6 +486,7 @@ export function App(props: AppProps) {
                 reviewRanges={review.reviewRanges()}
                 theme={theme()}
                 tabWidth={settings().tabWidth}
+                readOnly={!store.storeReady()}
                 onChange={store.updateActiveFile}
                 onReady={editorJump.setView}
                 onReviewRangeClick={selectThreadById}

@@ -319,6 +319,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         skippedPaths: [],
         unloadedPaths: [],
         crlfPaths: [],
+        mixedEolShas: {},
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: editedMainContent }]),
       commitAndSyncShas: vi
@@ -388,6 +389,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         skippedPaths: [],
         unloadedPaths: [],
         crlfPaths: [],
+        mixedEolShas: {},
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: localMain }]),
       commitAndSyncShas: vi.fn(async () => {

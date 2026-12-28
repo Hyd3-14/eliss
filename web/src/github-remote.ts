@@ -149,16 +149,37 @@ export function computeFileBlobSha(
   return computeGitBlobSha(fileBytes(path, restoreCrlfIfNeeded(path, content, crlfSet)));
 }
 
+export interface EffectiveShaOptions {
+  readonly crlfPaths?: readonly string[];
+  readonly mixedEolShas?: Readonly<Record<string, string>>;
+  readonly baseShas?: Readonly<Record<string, string>>;
+}
+
 export async function computeAllBlobShas(
   files: Files,
   crlfPaths?: readonly string[],
+  options?: Pick<EffectiveShaOptions, "mixedEolShas" | "baseShas">,
 ): Promise<Record<string, string>> {
   const crlfSet = crlfPaths && crlfPaths.length > 0 ? new Set(crlfPaths) : undefined;
+  const mixedEolShas = options?.mixedEolShas;
+  const baseShas = options?.baseShas;
   const entries = Object.entries(files);
   const result: Record<string, string> = {};
   await Promise.all(
     entries.map(async ([path, content]) => {
-      result[path] = await computeFileBlobSha(path, content, crlfSet);
+      const sha = await computeFileBlobSha(path, content, crlfSet);
+      // 改行混在ファイルが取り込み時の LF 正規化内容から未変更なら、元の baseShas を維持する
+      if (
+        mixedEolShas &&
+        baseShas &&
+        Object.hasOwn(mixedEolShas, path) &&
+        Object.hasOwn(baseShas, path) &&
+        sha === mixedEolShas[path]
+      ) {
+        result[path] = baseShas[path]!;
+      } else {
+        result[path] = sha;
+      }
     }),
   );
   return result;
@@ -173,26 +194,34 @@ export function isElissSupportedPath(path: string): boolean {
 }
 
 export type DecodedFileContent =
-  | { readonly ok: true; readonly content: string; readonly crlf: boolean }
+  | {
+      readonly ok: true;
+      readonly content: string;
+      readonly crlf: boolean;
+      readonly mixedEol: boolean;
+    }
   | { readonly ok: false; readonly reason: "non_utf8" };
 
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
  * バイナリバイト列を Files の値（画像は data URL、それ以外は LF 統一の厳密 UTF-8 / BOM 保持）へ変換する。
- * CRLF を含んでいた場合は crlf: true を返し、SHA 計算・commit 送信時のみ CRLF へ復元する。
+ * 純 CRLF（\n→\r\n 復元で元と完全一致）のみ crlf: true とし、
+ * LF/CRLF 混在ファイルは mixedEol: true として未編集時の偽差分・偽衝突を防ぐ。
  */
 export function tryBytesToFileContent(path: string, bytes: Uint8Array): DecodedFileContent {
   const imageType = imageTypeOf(path);
   if (imageType !== undefined) {
-    return { ok: true, content: toDataUrl(imageType, bytes), crlf: false };
+    return { ok: true, content: toDataUrl(imageType, bytes), crlf: false, mixedEol: false };
   }
   try {
     const decoded = strictUtf8Decoder.decode(bytes);
     if (decoded.includes("\r\n")) {
-      return { ok: true, content: decoded.replace(/\r\n/g, "\n"), crlf: true };
+      const normalized = decoded.replace(/\r\n/g, "\n");
+      const isPureCrlf = normalized.replace(/\n/g, "\r\n") === decoded;
+      return { ok: true, content: normalized, crlf: isPureCrlf, mixedEol: !isPureCrlf };
     }
-    return { ok: true, content: decoded, crlf: false };
+    return { ok: true, content: decoded, crlf: false, mixedEol: false };
   } catch {
     return { ok: false, reason: "non_utf8" };
   }
@@ -471,6 +500,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     skippedPaths: string[];
     unloadedPaths: string[];
     crlfPaths: string[];
+    mixedEolShas: Record<string, string>;
   }> => {
     const targetSet = paths ? new Set(paths) : undefined;
     const includePaths = options?.includePaths;
@@ -479,6 +509,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     const skippedPaths: string[] = [];
     const unloadedSet = new Set<string>();
     const crlfPaths: string[] = [];
+    const mixedEolShas: Record<string, string> = {};
 
     const toFetch: RemoteTreeEntry[] = [];
     for (const entry of tree.files) {
@@ -525,6 +556,8 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         shas[entry.path] = entry.sha;
         if (decoded.crlf) {
           crlfPaths.push(entry.path);
+        } else if (decoded.mixedEol) {
+          mixedEolShas[entry.path] = await computeFileBlobSha(entry.path, decoded.content);
         }
       }),
     );
@@ -537,6 +570,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
       skippedPaths,
       unloadedPaths: [...unloadedSet].sort(),
       crlfPaths,
+      mixedEolShas,
     };
   };
 

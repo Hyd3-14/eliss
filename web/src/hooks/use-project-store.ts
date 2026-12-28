@@ -127,9 +127,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [view, setView] = createSignal<"editor" | "projects">(initialView);
   const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
   const [userTemplates, setUserTemplates] = createSignal<ProjectTemplate[]>([]);
-  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(
-    readActiveProjectId(localStorage),
-  );
+  // 初期復元が完了するまで activeProjectId を未確定にし、誤って既存リポジトリへ上書きしない
+  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
 
   // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
   const [files, setFilesRaw] = createSignal<Files>(initial.files);
@@ -137,8 +136,13 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [entry, setEntry] = createSignal<Entry>(initial.entry);
   const engine = () => engineOf(entry())!;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
-  // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave 等での上書きを抑止する
+  // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave・ユーザー入力を抑止する
+  const [storeReadySignal, setStoreReadySignal] = createSignal(false);
   let storeReady = false;
+  const setStoreReady = (ready: boolean) => {
+    storeReady = ready;
+    setStoreReadySignal(ready);
+  };
   // 初期読込に失敗したときは localStorage フォールバックへ保存を続けつつ「保存失敗」を示す
   let initFailed = false;
   // 非同期の SHA 計算・取り込み中に files が書き換わったことを検知するための世代カウンタ
@@ -254,8 +258,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
     if (applyToEditor && id === activeProjectId()) {
       const nextEntry = nextProject.entry ?? nextProject.active;
       setFiles({ ...nextProject.files });
-      setActive(nextProject.active);
-      setEntry(nextEntry);
+      if (nextProject.active !== active()) setActive(nextProject.active);
+      if (nextEntry !== entry()) setEntry(nextEntry);
       triggerCompile({ files: nextProject.files, entry: nextEntry });
       setSaveState("saved");
     }
@@ -458,11 +462,11 @@ export function useProjectStore(options: ProjectStoreOptions) {
             }
             // 読み込み中に別原稿へ編集が走った場合は既存レコードの ID を結び付けず保護する
           }
-          storeReady = true;
+          setStoreReady(true);
         },
         () => {
           initFailed = true;
-          storeReady = false;
+          setStoreReady(false);
           setSaveState("failed");
         },
       );
@@ -597,10 +601,50 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setEntry(nextEntry);
     if (active() === path) setActive(nextEntry);
   };
+  const remapRemotePathMetadata = (mapPath: (path: string) => string) => {
+    const current = activeProject();
+    if (!current?.remote) return;
+    const remote = current.remote;
+    let changed = false;
+
+    let nextCrlfPaths: string[] | undefined;
+    if (remote.crlfPaths) {
+      nextCrlfPaths = remote.crlfPaths
+        .map((path) => {
+          const mapped = mapPath(path);
+          if (mapped !== path) changed = true;
+          return mapped;
+        })
+        .sort();
+    }
+
+    let nextMixedEolShas: Record<string, string> | undefined;
+    if (remote.mixedEolShas) {
+      nextMixedEolShas = {};
+      for (const [path, sha] of Object.entries(remote.mixedEolShas)) {
+        const mapped = mapPath(path);
+        if (mapped !== path) changed = true;
+        nextMixedEolShas[mapped] = sha;
+      }
+    }
+
+    if (!changed) return;
+    const { crlfPaths: _oldCrlf, mixedEolShas: _oldMixed, ...baseRemote } = remote;
+    const nextRemote: ProjectRemote = {
+      ...baseRemote,
+      ...(nextCrlfPaths && nextCrlfPaths.length > 0 ? { crlfPaths: nextCrlfPaths } : {}),
+      ...(nextMixedEolShas && Object.keys(nextMixedEolShas).length > 0
+        ? { mixedEolShas: nextMixedEolShas }
+        : {}),
+    };
+    void updateProjectRemoteOnly(current.id, nextRemote);
+  };
+
   const renamePath = (from: string, to: string) => {
     const wasActive = active() === from;
     const wasEntry = entry() === from;
     setFiles((prev) => renameFile(prev, from, to));
+    remapRemotePathMetadata((path) => (path === from ? to : path));
     if (wasActive) setActive(to);
     flush();
     if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
@@ -628,6 +672,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
       }
       return next;
     });
+    remapRemotePathMetadata(mapPath);
     if (prevActive.startsWith(prefix)) setActive(mapPath(prevActive));
     if (prevEntry.startsWith(prefix)) setEntry(mapPath(prevEntry));
   };
@@ -663,6 +708,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setEntry,
     engine,
     saveState,
+    storeReady: storeReadySignal,
     paths,
     targets,
     sourcePaths,
