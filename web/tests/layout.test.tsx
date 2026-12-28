@@ -186,6 +186,32 @@ describe("ペイン配置（#66）", () => {
     expect(loadLayout(localStorage)).toEqual({ ...DEFAULT_LAYOUT, treeWidth: 420 });
   });
 
+  it("purpose を持たない旧形式の保存値は compare として扱い、執筆への切替も動く", async () => {
+    const legacy = {
+      mode: "split",
+      swapped: false,
+      treeOpen: true,
+      reviewOpen: true,
+      treeWidth: 220,
+      reviewWidth: 320,
+      editorPercent: 50,
+    };
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(legacy));
+    const loaded = loadLayout(localStorage);
+    expect(loaded.purpose).toBe("compare");
+    expect(loaded.treeOpen).toBe(true);
+    expect(loaded.reviewOpen).toBe(true);
+    mount();
+    expect(pressed()).toBe("compare");
+    await choose("write");
+    expect(saved()).toMatchObject({
+      purpose: "write",
+      mode: "split",
+      treeOpen: false,
+      reviewOpen: false,
+    });
+  });
+
   it("既存の localStorage レイアウト設定を持つ利用者の配置を上書き・リセットしない", () => {
     const existing = {
       purpose: "compare",

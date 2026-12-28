@@ -170,9 +170,17 @@ export function loadLayout(storage: Storage): Layout {
     const tweak = (saved.tweaks as Partial<Record<Purpose, unknown>> | undefined)?.[purpose];
     if (tweak && typeof tweak === "object") tweaks[purpose] = parseTweak(tweak as Saved);
   }
+  const isLegacy =
+    saved.purpose === undefined &&
+    (typeof saved.treeOpen === "boolean" ||
+      typeof saved.reviewOpen === "boolean" ||
+      typeof saved.swapped === "boolean" ||
+      MODES.some((m) => m.mode === saved.mode));
   return {
     ...parseTweak(saved),
-    purpose: PURPOSES.find((p) => p.purpose === saved.purpose)?.purpose ?? DEFAULT_LAYOUT.purpose,
+    purpose:
+      PURPOSES.find((p) => p.purpose === saved.purpose)?.purpose ??
+      (isLegacy ? "compare" : DEFAULT_LAYOUT.purpose),
     tweaks,
     swapped: saved.swapped === true,
   };
