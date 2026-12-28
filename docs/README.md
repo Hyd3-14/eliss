@@ -38,6 +38,7 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | [`docs/operations/tlnet-mirror.md`](operations/tlnet-mirror.md) | TeX Live スナップショットミラーの運用手順 |
 | [`docs/operations/manual-tasks.md`](operations/manual-tasks.md) | baseline の手動設定項目 |
 | [`docs/base-boundary.md`](base-boundary.md) | `repo-template` の base / overlay 境界の記録 |
+| [`NOTICE`](../NOTICE) | ハイブリッドライセンス境界（MIT と AGPL-3.0-or-later の適用範囲） |
 
 ## 更新の進め方
 

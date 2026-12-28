@@ -1,6 +1,6 @@
 # サードパーティライセンス
 
-Eliss が同梱・配信するサードパーティ製フォントのライセンスと帰属表示をまとめます。
+Eliss が同梱・配信するサードパーティ製フォントおよびブランドアイコンのライセンスと帰属表示をまとめます。Eliss 本体のハイブリッドライセンス境界（`.review/` 仕様・スキーマ・CLI/MCP = **MIT**、Web アプリ本体およびリポジトリ既定 = **AGPL-3.0-or-later**）については、[`NOTICE`](NOTICE)、[`LICENSE`](LICENSE)、[`packages/review-core/LICENSE`](packages/review-core/LICENSE) を参照してください。
 
 ## Eliss Mono
 

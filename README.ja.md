@@ -1,0 +1,130 @@
+# Eliss
+
+**正式な記録を Git に置く Typst 論文の執筆・レビューコックピット（`.tex` のブラウザ内コンパイルにも対応）— DB レス、`.review/` サイドカー、CLI/MCP 連携、Rebuttal 生成。**
+
+[English](README.md) | **日本語**
+
+**[ログイン不要の公開デモを試す](https://eliss-web.hyd3-14.workers.dev/)** · [`.review/` 仕様](docs/review-format.md) · [ロードマップ](docs/roadmap.md) · [ライセンス境界（NOTICE）](NOTICE)
+
+![Eliss — Git-native Typst and LaTeX paper editor](web/public/og.png)
+
+> 当面の主な対応対象は **Typst** です。`.tex` は retex WASM によるブラウザ内コンパイルに対応しますが、LaTeX 向けのレビュー対応と入力支援は対象外です（[ロードマップ](docs/roadmap.md)の「対象外」を参照）。
+
+論文（Thesis）を、エリート（Elite）のようにサクサク書いて回せるようにする、が名前の表向きの由来。本当の由来は「赤ペン → 赤髪のエリス」である。
+
+## 特徴
+
+- **正式な記録は Git リポジトリのみ（DB レス）**: 原稿・素材・コメント（`.review/threads/*.json`）をリポジトリ内に置く。独自 DB やサービス側への閉じ込めを持たない。
+- **ブラウザ完結コンパイル（原稿の外部送信ゼロ）**: Typst（`typst.ts`）と LaTeX（`retex` WASM）をブラウザ内でコンパイルして右ペインに PDF を表示する。
+- **編集に追従するアンカー付きレビュー**: エディタまたは PDF 上で範囲選択してコメントできる。引用文と前後文脈のアンカー（`.review/`）で本文編集に追従し、孤児になったスレッドには再アンカー候補を出す。
+- **AI エージェント連携（CLI + MCP）**: チャット UI は内蔵せず、`--json` CLI と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）で Claude Code / Codex / Antigravity などと疎結合に連携する。
+- **修正対照表（Rebuttal）と提出前検査**: `report --since <tag>` で修正対照表を作り、`preflight` でページ数やサイズ制約を検査できる。
+- **ログイン不要デモと GitHub App 任意同期**: 公開 URL は Cloudflare Access なしのログイン不要デモとして動作する（IndexedDB / `localStorage` 保存）。Stage 2 では最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）による任意同期を実装中。
+
+## 現在動く主な機能
+
+| 領域 | 内容 |
+| --- | --- |
+| **エディタ・PDF プレビュー** | Typst / LaTeX ブラウザ内コンパイル、PDF.js ビューワ（段落単位の選択・コピー対応）、CodeMirror 5 言語シンタックスハイライト、軽量 Markdown プレビュー、モバイル 1 カラム画面 |
+| **テンプレート・素材** | 複数ファイル管理、画像（PNG / JPEG / SVG / GIF / WebP）・`.bib` 取り込み、カスタムテンプレート保存・管理と JSON 書き出し／読み込み |
+| **レビュー形式（`.review/`）** | 1 スレッド 1 JSON、返信・解決・再オープン、指摘種別・ブロッカー属性、修正案（Suggestion）の差分表示と 1 クリック採用、孤児コメントの再アンカー候補 |
+| **CLI・MCP サーバー** | ビルド不要の TypeScript（Node.js 22.18+）: `export`、`context --json`、`report --since`、`preflight`、`reanchor`、stdio MCP |
+| **GitHub App 任意同期（Stage 2）** | Hono + GitHub App ユーザー認可（PKCE・AES-GCM 暗号化 Cookie セッション）およびリポジトリ・tree・blob・commit API 基盤（UI への標準統合は進行中） |
+
+## 設計の要点
+
+- コアは仕様と CLI、Web UI は薄い皮。正式な記録は repo だけに置き、独自 DB を持たない。
+- コメントは repo 内の sidecar（`.review/` に 1 スレッド 1 JSON）で持ち、アンカーは対象ファイル・引用文・前後文脈とする。他ツールからの採用を許すため MIT で公開する。
+- 段階（Stage 0〜4）ごとの内容と完了判定は [ロードマップ](docs/roadmap.md) を基準とする。初期設計メモは [設計メモ（2026-12-07）](docs/2026-12-07-design.md) にあるが、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
+
+## やらないこと
+
+- 同時編集（リアルタイム同期）の自作
+- Agent 実行基盤・チャット UI の内蔵
+- 自前のアカウント登録・パスキー・独自 DB によるチーム管理
+- フル機能 Git クライアント（UI はチェックポイント保存・比較・共有/提出に絞る）
+- Word（`.docx`）対応
+- LaTeX 向けのレビュー対応と入力支援
+
+## レビュー形式と CLI
+
+コメントを repo 内の sidecar（`.review/`）に持つ形式の仕様は [レビュー形式の仕様](docs/review-format.md) に置く。実装は TypeScript の共通パッケージ `packages/review-core` に 1 つだけあり、Web エディタ、CLI、MCP サーバーが同じ関数を呼ぶ。サンプル原稿は `examples/` にある。
+
+CLI と MCP サーバーは **Node.js 22.18 以上** で、ビルドも追加の依存もなく動く（Node.js の型除去で `.ts` をそのまま実行する）。別の場所から使うときは、`packages/review-core/src/cli.ts` を絶対パスで指定する。
+
+```sh
+# .review/ から Markdown を書き出す
+node packages/review-core/src/cli.ts --project examples/sample-paper export --out REVIEW.md
+
+# 1 スレッドのコメント・本文の前後・他の未対応スレッドを JSON で取得
+node packages/review-core/src/cli.ts --project <論文repo> --json context <thread-id> --lines 20
+
+# 基準 commit / タグ以降の修正対照表（Rebuttal）を作る
+node packages/review-core/src/cli.ts --project <論文repo> report --since <tag> --format typ
+
+# 提出前検査
+node packages/review-core/src/cli.ts --project <論文repo> preflight --max-pages 8
+# SCIS: 8ページ以内・1.5MB以内・しおりと注釈なし
+node packages/review-core/src/cli.ts --project <論文repo> preflight --max-pages 8 --max-size-mb 1.5 --forbid-outline
+```
+
+## AI エージェントからの利用（MCP）
+
+stdio の MCP サーバーは `packages/review-core/src/mcp.ts` で、`--project` に指定した論文 repo だけを読み書きする。下の例のパスは絶対パスに置き換える。
+
+Claude Code（論文 repo の `.mcp.json`）と Antigravity（`~/.gemini/config/mcp_config.json`）は同じ形で書く。
+
+```json
+{
+  "mcpServers": {
+    "eliss-review": {
+      "command": "node",
+      "args": ["/path/to/eliss/packages/review-core/src/mcp.ts", "--project", "/path/to/paper"]
+    }
+  }
+}
+```
+
+Codex の設定は JSON ではなく TOML（`~/.codex/config.toml`）で書く。
+
+```toml
+[mcp_servers.eliss-review]
+command = "node"
+args = ["/path/to/eliss/packages/review-core/src/mcp.ts", "--project", "/path/to/paper"]
+```
+
+孤児の再アンカー候補は `review_reanchor_candidates` で取得できる（付け直しは CLI の `reanchor`）。返信と追加の `author` を省くと、`git config user.email` を `.review/authors.json` で引く（[レビュー形式の仕様](docs/review-format.md)）。
+
+## ローカル開発
+
+Web エディタ（`web/`）の構成やデプロイ手順は [`web/README.md`](web/README.md) を参照する。
+
+```sh
+pnpm install
+pnpm --dir web dev
+```
+
+検証コマンド:
+
+```sh
+mise run validate
+pnpm --dir web check
+pnpm --dir web test:mount
+pnpm --dir web build
+```
+
+## ライセンス
+
+Eliss はハイブリッドライセンスを採用している。
+
+| 対象 | ライセンス | ファイル |
+| --- | --- | --- |
+| `packages/review-core/`、`schema/`、`docs/review-format.md`、`examples/` | **MIT** | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
+| `web/` およびその他のリポジトリ既定 | **AGPL-3.0-or-later** | [`LICENSE`](LICENSE) |
+| 同梱フォント・アイコン | 各サードパーティライセンス | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) |
+
+適用境界の詳細は [`NOTICE`](NOTICE) を参照する。
+
+## Baseline
+
+このリポジトリは [Hyd3-14/repo-template](https://github.com/Hyd3-14/repo-template) の baseline を Copier で取り込んでいる。共通 baseline の変更は `copier update` で取り込む。生成時の回答は `.copier-answers.yml` に記録されている（手で書き換えないこと）。共通仕様は [`docs/operations/repo-baseline.md`](docs/operations/repo-baseline.md) を基準にする。
