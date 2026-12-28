@@ -12,6 +12,11 @@ import { basicSetup } from "codemirror";
 import { createEffect, For, onSettled, Show } from "solid-js";
 import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
+import {
+  commentTokenForPath,
+  editorSyntaxHighlighting,
+  languageExtensionForPath,
+} from "./editor-syntax";
 import { t } from "./i18n";
 import type { ReviewTags } from "./review";
 import type { Files } from "./files";
@@ -54,6 +59,7 @@ function editorTheme(theme: Theme | undefined) {
 
 const themeCompartment = new Compartment();
 const tabWidthCompartment = new Compartment();
+const languageCompartment = new Compartment();
 
 function tabWidthExtension(tabWidth: TabWidth) {
   return [EditorState.tabSize.of(tabWidth), indentUnit.of(" ".repeat(tabWidth))];
@@ -174,10 +180,14 @@ export function Editor(props: {
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
     tabWidthCompartment.of(tabWidthExtension(props.tabWidth ?? 2)),
+    languageCompartment.of(languageExtensionForPath(props.path)),
+    editorSyntaxHighlighting,
     // 行操作・Ctrl+D・折りたたみのキーは basicSetup が持つ。言語ごとに要るものだけを足す
     EditorState.languageData.of(() => [
       {
-        commentTokens: { line: props.path?.endsWith(".tex") ? "%" : "//" },
+        ...(commentTokenForPath(props.path)
+          ? { commentTokens: { line: commentTokenForPath(props.path) } }
+          : {}),
         autocomplete: complete,
       },
     ]),

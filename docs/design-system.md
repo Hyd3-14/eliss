@@ -27,6 +27,9 @@ Web エディタ（`web/`）の見た目の基準になる記録。トークン�
 | `--review-bg` | 未対応コメントのハイライト | rgba(194, 65, 12, 0.3) | rgba(251, 146, 60, 0.32) | rgba(245, 168, 61, 0.3) |
 | `--review-bg-selected` | 選択中コメントのハイライト | rgba(194, 65, 12, 0.48) | rgba(251, 146, 60, 0.5) | rgba(245, 168, 61, 0.48) |
 | `--review-resolved-bg` | 解決コメントのハイライト | rgba(92, 92, 82, 0.25) | rgba(172, 169, 155, 0.28) | rgba(157, 177, 209, 0.26) |
+| `--syntax-string` | シンタックス: 文字列・リンク | #2b6a3e | #86c993 | #7fd49c |
+| `--syntax-number` | シンタックス: 数値・数式 | #1d5b8c | #7cb8eb | #79bfff |
+| `--syntax-type` | シンタックス: 型・キー・引用・プロパティ | #6c3b8e | #c9a0e6 | #c8a5f2 |
 
 色を直書きしない。テーマ定義（`:root` と `data-theme` の3ブロック）の外に色リテラルを置かない。
 
@@ -125,6 +128,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 対象の印 | `.file-tree .entry-mark` | コンパイル対象の行に `target` アイコン（`--accent`）を常時表示 |
 | 素材の取り込み | `.file-add .file-import` | `image-plus` アイコンだけのボタン。操作名は `aria-label` と `title` |
 | 画像プレビュー | `.image-preview` | 画像を開いている間、エディタの代わりに `--surface` の面へ画像と「ファイル名・サイズ」を出す |
+| Markdown プレビュー | `.markdown-preview` | `.md` を開いている間のみ右ペインへ読み取り専用で出すサニタイズ済みプレビュー。紙面として `--surface` を `--preview-bg` の上に置く |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--surface`＋`--accent` の下線） |
 | 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1500px 以下はアイコンだけ |

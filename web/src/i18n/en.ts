@@ -294,4 +294,7 @@ export const en: Messages = {
   "projects.engine.typst": "Typst",
   "projects.engine.tex": "LaTeX",
   "projects.error.emptyTitle": "Enter a project name",
+
+  // Markdown preview
+  "markdown.previewAriaLabel": "Markdown preview",
 };

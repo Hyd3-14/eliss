@@ -297,6 +297,9 @@ export const ja = {
   "projects.engine.typst": "Typst",
   "projects.engine.tex": "LaTeX",
   "projects.error.emptyTitle": "プロジェクト名を入力してください",
+
+  // Markdown プレビュー
+  "markdown.previewAriaLabel": "Markdown プレビュー",
 } as const;
 
 export type MessageKey = keyof typeof ja;

@@ -7,6 +7,7 @@ import { FileTree } from "./file-tree";
 import { LocaleProvider, t } from "./i18n";
 import { ImagePreview } from "./image-preview";
 import { Icon } from "./icons";
+import { isMarkdownPath, MarkdownPreview } from "./markdown-preview";
 import { LIMITS, PURPOSES, ResizeHandle, SidebarToggle, TabBar } from "./layout";
 import { ProjectsView } from "./projects-view";
 import { PdfViewer } from "./pdf-viewer";
@@ -432,7 +433,13 @@ export function App(props: AppProps) {
               pxPerUnit={percentPx}
               onChange={(editorPercent) => updateLayout({ editorPercent })}
             />
-            <div class="preview-pane" ref={previewPane}>
+            <div
+              class={`preview-pane${isMarkdownPath(active()) ? " showing-markdown" : ""}`}
+              ref={previewPane}
+            >
+              <Show when={isMarkdownPath(active())}>
+                <MarkdownPreview path={active()} content={editorText()} />
+              </Show>
               <Show
                 when={pdf()}
                 fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
