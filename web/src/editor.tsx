@@ -9,7 +9,7 @@ import {
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { basicSetup } from "codemirror";
-import { createEffect, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
 import {
@@ -357,12 +357,15 @@ export function DiagnosticsPanel(props: {
   diagnostics: Diagnostic[];
   onSelect: (diagnostic: Diagnostic) => void;
 }) {
+  const [expanded, setExpanded] = createSignal(false);
+  const visible = () => (expanded() ? props.diagnostics : props.diagnostics.slice(0, 1));
+  const hiddenCount = () => Math.max(0, props.diagnostics.length - 1);
   return (
     <Show when={props.diagnostics.length > 0}>
       <section class="diagnostics" aria-label={t("diagnostics.ariaLabel")}>
         <h2>{t("diagnostics.heading", { count: props.diagnostics.length })}</h2>
         <ul>
-          <For each={props.diagnostics}>
+          <For each={visible()}>
             {(d) => (
               <li class={`severity-${d.severity}`}>
                 <button type="button" onClick={() => props.onSelect(d)}>
@@ -381,6 +384,18 @@ export function DiagnosticsPanel(props: {
             )}
           </For>
         </ul>
+        <Show when={hiddenCount() > 0}>
+          <button
+            type="button"
+            class="diagnostics-toggle"
+            aria-expanded={expanded() ? "true" : "false"}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {expanded()
+              ? t("diagnostics.collapse")
+              : t("diagnostics.showMore", { count: hiddenCount() })}
+          </button>
+        </Show>
       </section>
     </Show>
   );

@@ -29,6 +29,8 @@ export interface PreflightCheck {
   id: "compile" | "warnings" | "references" | "open" | "orphaned" | "pages" | "size";
   label: string;
   ok: boolean;
+  /** コンパイル中・PDF 検査中など、まだ判定が確定していない中立状態 */
+  pending?: boolean;
   detail: string;
   items: PreflightItem[];
 }
@@ -59,7 +61,8 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
     ok: boolean,
     detail: string,
     items: PreflightItem[] = [],
-  ) => checks.push({ id, label, ok, detail, items });
+    pending?: boolean,
+  ) => checks.push({ id, label, ok, ...(pending ? { pending: true } : {}), detail, items });
 
   const diagnosticItem = (d: Diagnostic): PreflightItem => ({
     label: `${d.path}${d.line ? `:${d.line}` : ""} ${d.message}`.trim(),
@@ -75,9 +78,10 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
   const errors = diagnostics.filter((d) => d.severity === "error");
   const warnings = diagnostics.filter((d) => d.severity !== "error");
   // コンパイル中や失敗の間は、診断や PDF が今の原稿のものとは限らないため OK にしない
+  const failedCompile = !compiling && errors.length > 0;
   const stale = compiling
     ? t("preflight.compiling")
-    : errors.length > 0
+    : failedCompile
       ? t("preflight.compileFailed")
       : "";
   add(
@@ -86,6 +90,7 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
     !compiling && errors.length === 0,
     compiling ? t("preflight.compiling") : t("preflight.count", { count: errors.length }),
     errors.map(diagnosticItem),
+    compiling,
   );
   add(
     "warnings",
@@ -93,6 +98,7 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
     !compiling && warnings.length === 0,
     compiling ? t("preflight.compiling") : t("preflight.count", { count: warnings.length }),
     warnings.map(diagnosticItem),
+    compiling,
   );
 
   const references = [
@@ -103,12 +109,14 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
   ];
   const referencesUnknown =
     references.length === 0 && (stale || (!pdf && t("preflight.checkingPdf")));
+  const referencesPending = references.length === 0 && (compiling || (!failedCompile && !pdf));
   add(
     "references",
     t("preflight.label.references"),
     references.length === 0 && !referencesUnknown,
     referencesUnknown || t("preflight.count", { count: references.length }),
     references,
+    referencesPending,
   );
 
   const open = input.threads.filter((r) => r.status === "open");
@@ -129,6 +137,7 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
     orphaned.map(threadItem),
   );
 
+  const pdfPending = compiling || (!failedCompile && !pdf);
   const unknown = stale || (!pdf && t("preflight.checkingPdf"));
   const over = pdf !== undefined && maxPages !== undefined && pdf.pages > maxPages;
   add(
@@ -139,6 +148,8 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
       (maxPages === undefined
         ? t("preflight.pages", { pages: pdf!.pages })
         : t("preflight.pagesWithLimit", { pages: pdf!.pages, maxPages })),
+    [],
+    pdfPending,
   );
 
   const sizeMb = pdf ? pdf.sizeBytes / PDF_MB : 0;
@@ -152,6 +163,8 @@ export function checkPreflight(input: PreflightInput): PreflightCheck[] {
       (maxSizeMb === undefined
         ? t("preflight.size", { size })
         : t("preflight.sizeWithLimit", { size, maxSizeMb })),
+    [],
+    pdfPending,
   );
   return checks;
 }

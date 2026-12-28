@@ -445,7 +445,9 @@ export function App(props: AppProps) {
               onChange={(editorPercent) => updateLayout({ editorPercent })}
             />
             <div
-              class={`preview-pane${isMarkdownPath(active()) ? " showing-markdown" : ""}`}
+              class={`preview-pane${isMarkdownPath(active()) ? " showing-markdown" : ""}${
+                compileState() === "error" ? " has-compile-error" : ""
+              }`}
               ref={previewPane}
             >
               <Show when={isMarkdownPath(active())}>
@@ -453,16 +455,44 @@ export function App(props: AppProps) {
               </Show>
               <Show
                 when={pdf()}
-                fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+                fallback={
+                  <div
+                    class="preview-empty"
+                    data-state={!compiling() && compileState() === "error" ? "error" : undefined}
+                  >
+                    {compiling()
+                      ? compileStage()
+                      : compileState() === "error"
+                        ? t("diagnostics.previewError", {
+                            count: Math.max(
+                              diagnostics().filter((d) => d.severity === "error").length,
+                              1,
+                            ),
+                          })
+                        : null}
+                  </div>
+                }
               >
                 {(current) => (
-                  <PdfViewer
-                    data={current().bytes}
-                    onSource={jumpToSource}
-                    commenting={review.pdfCommenting}
-                    highlight={review.pdfHighlight()}
-                    maxFitScale={layout().purpose === "review" ? 1.1 : undefined}
-                  />
+                  <>
+                    <Show when={compileState() === "error"}>
+                      <div class="preview-stale-note">
+                        {t("diagnostics.previewError", {
+                          count: Math.max(
+                            diagnostics().filter((d) => d.severity === "error").length,
+                            1,
+                          ),
+                        })}
+                      </div>
+                    </Show>
+                    <PdfViewer
+                      data={current().bytes}
+                      onSource={jumpToSource}
+                      commenting={review.pdfCommenting}
+                      highlight={review.pdfHighlight()}
+                      maxFitScale={layout().purpose === "review" ? 1.1 : undefined}
+                    />
+                  </>
                 )}
               </Show>
             </div>

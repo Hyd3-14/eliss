@@ -49,7 +49,8 @@ export function PreflightDialog(props: {
       maxSizeMb: maxSizeMb(),
     });
   };
-  const failed = () => checks().filter((c) => !c.ok).length;
+  const failed = () => checks().filter((c) => !c.ok && !c.pending).length;
+  const pendingCount = () => checks().filter((c) => c.pending).length;
   onSettled(() => {
     dialog?.showModal?.();
   });
@@ -77,16 +78,32 @@ export function PreflightDialog(props: {
         </button>
       </div>
       <p class="preflight-summary" role="status">
-        {failed() === 0 ? t("preflight.allOk") : t("preflight.ngCount", { count: failed() })}
+        {failed() > 0
+          ? t("preflight.ngCount", { count: failed() })
+          : pendingCount() > 0
+            ? t("preflight.checking")
+            : t("preflight.allOk")}
       </p>
       <ul class="preflight-list">
         <For each={checks()} keyed={(c) => c.id}>
           {(check) => (
-            <li data-check={check().id} data-ok={check().ok ? "true" : "false"}>
+            <li
+              data-check={check().id}
+              data-ok={check().ok ? "true" : "false"}
+              data-pending={check().pending ? "true" : undefined}
+            >
               <div class="preflight-row">
                 <span class="preflight-mark">
-                  <Icon name={check().ok ? "circle-check" : "circle-x"} />
-                  {check().ok ? t("common.ok") : t("common.ng")}
+                  <Icon
+                    name={
+                      check().pending ? "loader-circle" : check().ok ? "circle-check" : "circle-x"
+                    }
+                  />
+                  {check().pending
+                    ? t("preflight.pendingMark")
+                    : check().ok
+                      ? t("common.ok")
+                      : t("common.ng")}
                 </span>
                 <span>{check().label}</span>
                 <span class="preflight-detail">{check().detail}</span>

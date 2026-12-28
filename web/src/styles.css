@@ -520,13 +520,13 @@ button.status-button:hover {
   gap: 2px;
 }
 
-/* ヘッダーが詰まる幅では目的別モードをアイコンだけにする（操作名は aria-label） */
+/* ヘッダーが詰まる幅では選択中の目的別モードだけラベルを表示する */
 @media (max-width: 1100px) {
-  .header-modes .purpose-name {
+  .header-modes .layout-option[data-purpose][aria-pressed="false"] .purpose-name {
     display: none;
   }
 
-  .header-modes .layout-option[data-purpose] .icon {
+  .header-modes .layout-option[data-purpose][aria-pressed="false"] .icon {
     margin-right: 0;
   }
 }
@@ -609,6 +609,11 @@ button.status-button:hover {
 }
 
 .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   padding: 4px 6px;
   border: 0;
   border-radius: var(--radius);
@@ -680,8 +685,9 @@ button.status-button:hover {
 .command-item {
   display: block;
   width: 100%;
+  min-height: 24px;
   overflow: hidden;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -913,7 +919,6 @@ button.status-button:hover {
 .button.settings-option[aria-pressed="true"] {
   background: var(--selected-bg);
   color: var(--text);
-  font-weight: 700;
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
@@ -1047,8 +1052,18 @@ button.status-button:hover {
   font-weight: 700;
 }
 
-.preflight-list li[data-ok="false"] > .preflight-row .preflight-mark {
+.preflight-list li[data-ok="false"]:not([data-pending="true"]) > .preflight-row .preflight-mark {
   color: var(--accent);
+}
+
+.preflight-list li[data-pending="true"] > .preflight-row .preflight-mark {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .preflight-list li[data-pending="true"] .preflight-mark .icon {
+    animation: spin 1s linear infinite;
+  }
 }
 
 .preflight-detail {
@@ -1264,6 +1279,11 @@ button.preflight-item:hover {
 }
 
 .file-tree .file-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   flex: none;
   padding: 4px 3px;
   border-radius: var(--radius);
@@ -1430,6 +1450,11 @@ button.preflight-item:hover {
 }
 
 .file-tree .folder-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   flex: 0 0 auto;
   padding: 5px 4px 5px 6px;
   color: var(--muted);
@@ -1726,6 +1751,10 @@ button.preflight-item:hover {
   border-left-style: dashed;
 }
 
+.review-item:not(.selected):not(.is-accepted):hover {
+  background: var(--active-line);
+}
+
 .review-item.selected {
   background: var(--selected-bg);
 }
@@ -1738,10 +1767,11 @@ button.preflight-item:hover {
 .review-item-head {
   all: unset;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   width: 100%;
+  min-height: 24px;
 }
 
 .review-badge {
@@ -1937,6 +1967,17 @@ button.preflight-item:hover {
   color: var(--muted);
 }
 
+.button.review-accept {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.button.review-accept:hover:not(:disabled) {
+  background: var(--active-line);
+  filter: none;
+}
+
 .review-accept:disabled {
   opacity: 0.4;
   pointer-events: none;
@@ -2039,6 +2080,7 @@ button.preflight-item:hover {
 }
 
 .preview-pane {
+  position: relative;
   flex: var(--preview-grow, 1) 1 0;
   min-width: 220px;
   background: var(--preview-bg);
@@ -2215,6 +2257,27 @@ button.preflight-item:hover {
   overflow-wrap: anywhere;
 }
 
+.preview-pane.has-compile-error .pdf-viewer {
+  opacity: 0.55;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.preview-stale-note {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 5;
+  translate: -50% 0;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--accent);
+  font-size: var(--font-small);
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 .preview-empty {
   display: flex;
   align-items: center;
@@ -2222,6 +2285,10 @@ button.preflight-item:hover {
   height: 100%;
   color: var(--muted);
   font-size: var(--font-editor);
+}
+
+.preview-empty[data-state="error"] {
+  color: var(--accent);
 }
 
 .diagnostics {
@@ -2263,6 +2330,25 @@ button.preflight-item:hover {
   all: unset;
   display: block;
   width: 100%;
+}
+
+.diagnostics-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-small);
+}
+
+.diagnostics-toggle:hover {
+  background: var(--surface);
+  color: var(--accent);
 }
 
 .review-item-head:hover,
@@ -2584,7 +2670,6 @@ button.preflight-item:hover {
 .tab-button[aria-current="page"] {
   border-top-color: var(--accent);
   color: var(--accent);
-  font-weight: 700;
 }
 
 .harness-row.harness-handles {

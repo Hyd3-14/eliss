@@ -197,12 +197,34 @@ export function ReviewPanel(props: {
                 }${props.acceptedId === item().thread.id ? " is-accepted" : ""}`}
                 data-thread-id={item().thread.id}
                 data-accepted={props.acceptedId === item().thread.id ? "true" : undefined}
+                onClick={(event) => {
+                  if (
+                    (event.target as Element).closest(
+                      "button, a, input, textarea, select, label, form",
+                    )
+                  ) {
+                    return;
+                  }
+                  const selection = window.getSelection();
+                  if (
+                    selection &&
+                    !selection.isCollapsed &&
+                    selection.anchorNode &&
+                    event.currentTarget.contains(selection.anchorNode)
+                  ) {
+                    return;
+                  }
+                  props.onSelect(item());
+                }}
               >
                 <button
                   type="button"
                   class="review-item-head"
                   aria-current={props.selectedId === item().thread.id ? "true" : undefined}
-                  onClick={() => props.onSelect(item())}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onSelect(item());
+                  }}
                 >
                   <span class={`review-badge badge-${item().status}`}>
                     {t(STATUS_KEY[item().status])}
@@ -248,7 +270,10 @@ export function ReviewPanel(props: {
                           <button
                             type="button"
                             class="button review-accept"
-                            onClick={() => setReanchorError(props.onReanchor(item(), candidate))}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setReanchorError(props.onReanchor(item(), candidate));
+                            }}
                           >
                             {t("review.reanchorHere")}
                           </button>
@@ -258,7 +283,10 @@ export function ReviewPanel(props: {
                     <button
                       type="button"
                       class="button review-status"
-                      onClick={() => setReanchorError(props.onReanchor(item()))}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setReanchorError(props.onReanchor(item()));
+                      }}
                     >
                       {t("review.reanchorSelection")}
                     </button>
@@ -305,7 +333,10 @@ export function ReviewPanel(props: {
                                   isStaleSuggestion(item().thread, comment) ||
                                   !suggestionRange(item(), props.text)
                                 }
-                                onClick={() => props.onAccept(item(), comment.suggestion!)}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  props.onAccept(item(), comment.suggestion!);
+                                }}
                               >
                                 <Icon name="circle-check" />
                                 {t("review.accept")}
@@ -351,12 +382,13 @@ export function ReviewPanel(props: {
                       <button
                         type="button"
                         class="button review-status"
-                        onClick={() =>
+                        onClick={(event) => {
+                          event.stopPropagation();
                           props.onStatusChange(
                             item(),
                             item().status === "resolved" ? "open" : "resolved",
-                          )
-                        }
+                          );
+                        }}
                       >
                         <Icon name={item().status === "resolved" ? "rotate-ccw" : "circle-check"} />
                         {item().status === "resolved"
