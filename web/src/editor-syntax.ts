@@ -157,8 +157,7 @@ const typstParser: StreamParser<TypstState> = {
       return "number";
     }
     if (stream.match(/^#[a-zA-Z_][a-zA-Z0-9_-]*/)) {
-      const word = stream.current().slice(1);
-      return TYPST_KEYWORDS.has(word) ? "keyword" : "keyword";
+      return "keyword";
     }
     if (stream.match(/^@[a-zA-Z0-9_:-]+/)) return "link";
     if (stream.match(/^<[a-zA-Z0-9_:-]+>/)) return "labelName";
@@ -292,7 +291,10 @@ const bibtexParser: StreamParser<BibtexState> = {
     }
 
     if (state.expectKey) {
-      if (stream.match("{")) return null;
+      if (stream.match("{")) {
+        state.braceDepth++;
+        return null;
+      }
       if (stream.match(/[^,\s}]+/)) {
         state.expectKey = false;
         return "labelName";

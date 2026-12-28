@@ -2907,6 +2907,12 @@ button.preflight-item:hover {
   }
 }
 
+/* .md を開いている間、PDF プレビューは状態（倍率・スクロール）を保ったまま隠す */
+.preview-pane.showing-markdown .pdf-viewer,
+.preview-pane.showing-markdown .preview-empty {
+  display: none;
+}
+
 /* 軽量 Markdown プレビュー（.md を開いているときのみ右ペインへ表示） */
 .markdown-preview {
   height: 100%;

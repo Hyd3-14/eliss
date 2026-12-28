@@ -433,26 +433,25 @@ export function App(props: AppProps) {
               pxPerUnit={percentPx}
               onChange={(editorPercent) => updateLayout({ editorPercent })}
             />
-            <div class="preview-pane" ref={previewPane}>
-              <Show
-                when={isMarkdownPath(active())}
-                fallback={
-                  <Show
-                    when={pdf()}
-                    fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
-                  >
-                    {(current) => (
-                      <PdfViewer
-                        data={current().bytes}
-                        onSource={jumpToSource}
-                        commenting={review.pdfCommenting}
-                        highlight={review.pdfHighlight()}
-                      />
-                    )}
-                  </Show>
-                }
-              >
+            <div
+              class={`preview-pane${isMarkdownPath(active()) ? " showing-markdown" : ""}`}
+              ref={previewPane}
+            >
+              <Show when={isMarkdownPath(active())}>
                 <MarkdownPreview path={active()} content={editorText()} />
+              </Show>
+              <Show
+                when={pdf()}
+                fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+              >
+                {(current) => (
+                  <PdfViewer
+                    data={current().bytes}
+                    onSource={jumpToSource}
+                    commenting={review.pdfCommenting}
+                    highlight={review.pdfHighlight()}
+                  />
+                )}
               </Show>
             </div>
             <Show when={layout().reviewOpen}>

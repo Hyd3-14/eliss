@@ -90,4 +90,38 @@ describe("editor-syntax", () => {
       host.remove();
     }
   });
+
+  it("BibTeX の単一中括弧値（title = {...}）にハイライト用クラスが付く", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let view: EditorView | undefined;
+    const bib = "@article{doe2026,\n  title = {A Sample Paper},\n  year = 2026,\n}";
+    const dispose = render(
+      () => (
+        <Editor
+          path="refs.bib"
+          initialValue={bib}
+          diagnostics={[]}
+          theme="light"
+          onChange={() => {}}
+          onReady={(v) => {
+            view = v;
+          }}
+        />
+      ),
+      host,
+    );
+
+    try {
+      await vi.waitFor(() => expect(view).toBeDefined());
+      await vi.waitFor(() => {
+        const spans = Array.from(host.querySelectorAll(".cm-line span[class]"));
+        const valueSpan = spans.find((el) => el.textContent?.includes("A Sample Paper"));
+        expect(valueSpan, "title の単一括弧値にハイライト span が付く").toBeDefined();
+      });
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
 });

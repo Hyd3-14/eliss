@@ -121,4 +121,31 @@ describe("markdown-preview", () => {
       host.remove();
     }
   });
+
+  it("外部画像に referrerpolicy=no-referrer を付与し、深い引用や長い見出しでも安全に描画する", () => {
+    const deepQuote = `${"> ".repeat(45)}深い引用テキスト`;
+    const longHeading = `# ${"a".repeat(2000)} ${"#".repeat(2000)}`;
+    const source = [longHeading, "", deepQuote, "", "![図](https://example.com/figure.png)"].join(
+      "\n",
+    );
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(() => <MarkdownPreview path="README.md" content={source} />, host);
+    try {
+      const img = host.querySelector("img");
+      expect(img?.getAttribute("src")).toBe("https://example.com/figure.png");
+      expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
+
+      const heading = host.querySelector("h1");
+      expect(heading?.textContent).toBe("a".repeat(2000));
+
+      // 再帰上限 32 を超えた分は blockquote のネストを打ち切り通常テキストになる
+      expect(host.querySelectorAll("blockquote").length).toBeLessThanOrEqual(32);
+      expect(host.textContent).toContain("深い引用テキスト");
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
 });

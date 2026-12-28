@@ -177,8 +177,23 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
+const MAX_QUOTE_DEPTH = 32;
+
+/** 見出し末尾の空白と閉じ '#' を線形時間で除去する（正規表現の二乗バックトラッキング回避） */
+function stripTrailingHeadingHashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && /\s/.test(raw[end - 1])) end--;
+  let hashEnd = end;
+  while (hashEnd > 0 && raw[hashEnd - 1] === "#") hashEnd--;
+  if (hashEnd < end) {
+    while (hashEnd > 0 && /\s/.test(raw[hashEnd - 1])) hashEnd--;
+    end = hashEnd;
+  }
+  return raw.slice(0, end);
+}
+
 /** Markdown 文字列をブロック AST へ変換する */
-export function parseMarkdown(source: string): BlockNode[] {
+export function parseMarkdown(source: string, depth = 0): BlockNode[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: BlockNode[] = [];
   let i = 0;
@@ -220,10 +235,11 @@ export function parseMarkdown(source: string): BlockNode[] {
     }
 
     // 見出し
-    const headingMatch = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+    const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
     if (headingMatch) {
       const level = headingMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6;
-      blocks.push({ type: "heading", level, children: parseInline(headingMatch[2]) });
+      const text = stripTrailingHeadingHashes(headingMatch[2]);
+      blocks.push({ type: "heading", level, children: parseInline(text) });
       i++;
       continue;
     }
@@ -241,14 +257,19 @@ export function parseMarkdown(source: string): BlockNode[] {
       continue;
     }
 
-    // 引用ブロック
+    // 引用ブロック（再帰の深さ上限を超えた分は通常テキストとして扱う）
     if (/^>\s?/.test(line)) {
       const quoted: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) {
         quoted.push(lines[i].replace(/^>\s?/, ""));
         i++;
       }
-      blocks.push({ type: "blockquote", children: parseMarkdown(quoted.join("\n")) });
+      const inner = quoted.join("\n");
+      if (depth >= MAX_QUOTE_DEPTH) {
+        blocks.push({ type: "paragraph", children: [{ type: "text", text: inner }] });
+      } else {
+        blocks.push({ type: "blockquote", children: parseMarkdown(inner, depth + 1) });
+      }
       continue;
     }
 
@@ -330,7 +351,7 @@ function InlineContent(props: { nodes: InlineNode[] }) {
             )}
           </Match>
           <Match when={node.type === "image" && node}>
-            {(n) => <img src={n().src} alt={n().alt} loading="lazy" />}
+            {(n) => <img src={n().src} alt={n().alt} loading="lazy" referrerpolicy="no-referrer" />}
           </Match>
         </Switch>
       )}
@@ -472,7 +493,13 @@ function BlockContent(props: { nodes: BlockNode[] }) {
 
 /** .md ファイルを開いているときに右ペインへ表示する読み取り専用プレビュー */
 export function MarkdownPreview(props: { path: string; content: string }) {
-  const blocks = createMemo(() => parseMarkdown(props.content));
+  const blocks = createMemo<BlockNode[]>(() => {
+    try {
+      return parseMarkdown(props.content);
+    } catch {
+      return [{ type: "paragraph", children: [{ type: "text", text: props.content }] }];
+    }
+  });
 
   return (
     <div class="markdown-preview" aria-label={t("markdown.previewAriaLabel")}>
