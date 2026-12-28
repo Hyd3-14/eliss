@@ -256,6 +256,34 @@ export function SettingsDialog(props: {
             }
           />
         </label>
+
+        <div class="settings-row">
+          <span class="settings-label">{t("settings.showInternalFiles")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.showInternalFiles")}>
+            <For
+              each={
+                [
+                  { value: false, key: "settings.showInternalFiles.off" },
+                  { value: true, key: "settings.showInternalFiles.on" },
+                ] as const
+              }
+            >
+              {(option) => (
+                <button
+                  type="button"
+                  class="button settings-option"
+                  data-setting-internal-files={String(option.value)}
+                  aria-pressed={
+                    props.settings.showInternalFiles === option.value ? "true" : "false"
+                  }
+                  onClick={() => props.onChange({ showInternalFiles: option.value })}
+                >
+                  {t(option.key)}
+                </button>
+              )}
+            </For>
+          </div>
+        </div>
       </section>
     </dialog>
   );

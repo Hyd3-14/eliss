@@ -7,6 +7,9 @@ const STATUS = '[role="status"]';
 // 再読み込みでも上書きしないため、保存データの互換もそのまま確かめられる
 async function seedProject(page: Page, introSource = "#let intro = [Intro body]") {
   await page.addInitScript((intro: string) => {
+    if (localStorage.getItem("eliss-web:layout") === null) {
+      localStorage.setItem("eliss-web:layout", JSON.stringify({ treeOpen: true }));
+    }
     if (localStorage.getItem("eliss-web:project") === null) {
       localStorage.setItem(
         "eliss-web:project",
@@ -229,6 +232,9 @@ test("キーボードで名前を変え、フォルダ行から配下へ追加�
 
 async function seedIssue139Project(page: Page) {
   await page.addInitScript(() => {
+    if (localStorage.getItem("eliss-web:layout") === null) {
+      localStorage.setItem("eliss-web:layout", JSON.stringify({ treeOpen: true }));
+    }
     if (localStorage.getItem("eliss-web:project") === null) {
       localStorage.setItem(
         "eliss-web:project",
@@ -433,6 +439,9 @@ test("ファイルツリーで Typst / LaTeX ファイルに専用モノクロ�
   page,
 }) => {
   await page.addInitScript(() => {
+    if (localStorage.getItem("eliss-web:layout") === null) {
+      localStorage.setItem("eliss-web:layout", JSON.stringify({ treeOpen: true }));
+    }
     localStorage.setItem(
       "eliss-web:project",
       JSON.stringify({
@@ -465,4 +474,46 @@ test("ファイルツリーで Typst / LaTeX ファイルに専用モノクロ�
   }
   await expect(mdIcon).toHaveAttribute("aria-hidden", "true");
   await expect(mdIcon).toHaveAttribute("stroke", "currentColor");
+});
+
+test("ファイルツリーでは既定で内部の.reviewフォルダが隠れ、設定から表示を切り替えられる", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "eliss-web:project",
+      JSON.stringify({
+        files: {
+          "main.typ": "= Main",
+          ".review/threads/thr-000000000001.json": JSON.stringify({
+            version: 1,
+            id: "thr-000000000001",
+            target: "main.typ",
+            anchor: { type: "TextQuoteSelector", exact: "Main", prefix: "", suffix: "" },
+            position: { start: 2, end: 6, line: 1 },
+            status: "open",
+            created_at: "2026-12-25T00:00:00Z",
+            updated_at: "2026-12-25T00:00:00Z",
+            comments: [],
+          }),
+        },
+        active: "main.typ",
+      }),
+    );
+  });
+  await page.goto("/");
+  await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  await page.getByRole("button", { name: "ファイル一覧を開く" }).click();
+
+  await expect(page.getByRole("button", { name: "main.typ", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: ".review", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await page.locator('[data-setting-internal-files="true"]').click();
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: ".review", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: ".review/threads/thr-000000000001.json", exact: true }),
+  ).toBeVisible();
 });

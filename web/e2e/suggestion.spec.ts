@@ -40,6 +40,7 @@ test("修正案を採用すると原稿が置き換わり、解決して再コ�
   await page.goto("/");
   const status = page.locator('[role="status"]');
   await expect(status).toHaveText("コンパイル成功");
+  await page.locator(".open-comments").click();
 
   await page.getByRole("button", { name: "採用" }).click();
 

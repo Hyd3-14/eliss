@@ -27,6 +27,8 @@ async function openProjectWithFiles(page: import("@playwright/test").Page) {
       JSON.stringify({ files, active: "main.typ", entry: "main.typ" }),
     );
     localStorage.setItem("eliss-web:theme", "light");
+    localStorage.setItem("eliss-web:layout", JSON.stringify({ treeOpen: true }));
+    localStorage.setItem("eliss-web:settings", JSON.stringify({ showInternalFiles: true }));
   }, FILES);
   await page.goto("/");
   await expect(page.locator(".cm-content")).toBeVisible();

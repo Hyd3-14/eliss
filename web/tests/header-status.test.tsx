@@ -79,8 +79,7 @@ describe("ヘッダーの状態表示（#67）", () => {
 
   it("未対応の件数を出し、押すと畳んだコメント欄を開いてそこへ移る", async () => {
     expect(openButton().textContent).toBe("未対応 3件");
-    host.querySelector<HTMLButtonElement>('[aria-label="コメント欄を閉じる"]')!.click();
-    await vi.waitFor(() => expect(host.querySelector(".sidebar-review.collapsed")).not.toBeNull());
+    expect(host.querySelector(".sidebar-review.collapsed")).not.toBeNull();
 
     openButton().click();
     expect(host.querySelector(".sidebar-review.collapsed")).toBeNull();

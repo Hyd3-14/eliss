@@ -51,6 +51,7 @@ describe("ペイン配置（#66）", () => {
   });
 
   it("ファイル一覧の幅はドラッグと矢印キーで変わり、再マウント後も保たれる", async () => {
+    await choose("compare");
     drag(".handle-tree", 100, 160);
     await vi.waitFor(() => expect(saved().treeWidth).toBe(240));
     key(".handle-tree", "ArrowLeft");
@@ -61,6 +62,7 @@ describe("ペイン配置（#66）", () => {
   });
 
   it("コメント欄は左へドラッグすると広がり、上限で止まる", async () => {
+    await choose("compare");
     drag(".handle-review", 500, 400);
     await vi.waitFor(() => expect(saved().reviewWidth).toBe(400));
     drag(".handle-review", 500, -500);
@@ -73,6 +75,7 @@ describe("ペイン配置（#66）", () => {
   });
 
   it("ファイル一覧とコメント欄を畳むと境界が消え、開閉状態が保たれる", async () => {
+    await choose("compare");
     $(".sidebar-tree .sidebar-toggle").click();
     $(".sidebar-review .sidebar-toggle").click();
     await vi.waitFor(() => expect(saved()).toMatchObject({ treeOpen: false, reviewOpen: false }));
@@ -85,6 +88,7 @@ describe("ペイン配置（#66）", () => {
   });
 
   it("サイドバーの左右を入れ替えるとドラッグの向きも反転し、配置が保たれる", async () => {
+    await choose("compare");
     $(".sidebar-swap").click();
     await vi.waitFor(() => expect(saved().swapped).toBe(true));
     drag(".handle-tree", 500, 440);
@@ -115,11 +119,11 @@ describe("ペイン配置（#66）", () => {
   };
 
   it("執筆・添削・比較で配置がまとめて切り替わり、再マウント後も保たれる", async () => {
-    expect(pressed()).toBe("compare");
+    expect(pressed()).toBe("write");
     for (const [purpose, expected] of [
-      ["write", { mode: "editor", treeOpen: false, reviewOpen: false }],
       ["review", { mode: "preview", treeOpen: false, reviewOpen: true }],
       ["compare", { mode: "split", treeOpen: true, reviewOpen: true }],
+      ["write", { mode: "split", treeOpen: false, reviewOpen: false }],
     ] as const) {
       await choose(purpose);
       expect(saved()).toMatchObject(expected);
@@ -132,6 +136,7 @@ describe("ペイン配置（#66）", () => {
   });
 
   it("モード内の手直しはそのモードだけに残り、左右の入れ替えは共通になる", async () => {
+    await choose("compare");
     await choose("write");
     $(".sidebar-tree .sidebar-toggle").click();
     $(".sidebar-swap").click();
@@ -143,7 +148,7 @@ describe("ペイン配置（#66）", () => {
     mount();
     await choose("write");
     expect(saved()).toMatchObject({
-      mode: "editor",
+      mode: "split",
       treeOpen: true,
       treeWidth: 420,
       swapped: true,
@@ -152,9 +157,9 @@ describe("ペイン配置（#66）", () => {
 
   it("キーボードとコマンドパレットでもモードを切り替えられる", async () => {
     window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "!", code: "Digit1", ctrlKey: true, shiftKey: true }),
+      new KeyboardEvent("keydown", { key: "#", code: "Digit3", ctrlKey: true, shiftKey: true }),
     );
-    await vi.waitFor(() => expect(saved().purpose).toBe("write"));
+    await vi.waitFor(() => expect(saved().purpose).toBe("compare"));
     $(".palette-open").click();
     await vi.waitFor(() => expect($(".command-item")).not.toBeNull());
     [...host.querySelectorAll<HTMLElement>(".command-item")]
@@ -179,5 +184,26 @@ describe("ペイン配置（#66）", () => {
       JSON.stringify({ mode: "x", treeWidth: 9999, reviewWidth: "a", swapped: "yes" }),
     );
     expect(loadLayout(localStorage)).toEqual({ ...DEFAULT_LAYOUT, treeWidth: 420 });
+  });
+
+  it("既存の localStorage レイアウト設定を持つ利用者の配置を上書き・リセットしない", () => {
+    const existing = {
+      purpose: "compare",
+      tweaks: {},
+      mode: "split",
+      swapped: true,
+      treeOpen: true,
+      reviewOpen: true,
+      treeWidth: 240,
+      reviewWidth: 360,
+      editorPercent: 60,
+    };
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(existing));
+    expect(loadLayout(localStorage)).toEqual(existing);
+    mount();
+    expect(saved()).toEqual(existing);
+    expect($(".panes").classList.contains("swapped")).toBe(true);
+    expect($(".sidebar-tree").classList.contains("collapsed")).toBe(false);
+    expect($(".sidebar-review").classList.contains("collapsed")).toBe(false);
   });
 });
