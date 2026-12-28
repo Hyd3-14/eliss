@@ -1,4 +1,5 @@
 import { createSignal, flush, For, onSettled, Show } from "solid-js";
+import { buildMcpConfigSnippet } from "./github-remote";
 import { Icon } from "./icons";
 import { t, type MessageKey } from "./i18n";
 import { PurposeSwitch, type Layout, type Purpose, type ViewMode } from "./layout";
@@ -70,12 +71,27 @@ export interface AppHeaderProps {
   onSaveAsTemplate: () => void;
   onToggleTheme: () => void;
   hasRemote?: boolean;
+  repoName?: string;
   remoteDirtyCount?: number;
   onOpenCheckpoint?: () => void;
+  onOpenPromote?: () => void;
 }
 
 export function AppHeader(props: AppHeaderProps) {
   const [overflowOpen, setOverflowOpen] = createSignal(false);
+  const [mcpCopied, setMcpCopied] = createSignal(false);
+  let mcpTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+  const copyMcpConfig = async () => {
+    const snippet = buildMcpConfigSnippet(props.repoName);
+    try {
+      await navigator.clipboard.writeText(snippet);
+    } catch {
+      // clipboard API が利用できない環境では失敗を握りつぶしてクラッシュさせない
+    }
+    setMcpCopied(true);
+    if (mcpTimer !== undefined) clearTimeout(mcpTimer);
+    mcpTimer = setTimeout(() => setMcpCopied(false), 2000);
+  };
   let overflowContainer: HTMLDivElement | undefined = undefined;
   let overflowButton: HTMLButtonElement | undefined = undefined;
   const closeOverflow = (restoreFocus = false) => {
@@ -314,6 +330,34 @@ export function AppHeader(props: AppHeaderProps) {
                     </span>
                   </button>
                 </Show>
+                <Show when={!props.hasRemote && props.onOpenPromote}>
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeOverflow(false);
+                      props.onOpenPromote?.();
+                    }}
+                  >
+                    <Icon name="git-branch" />
+                    <span class="overflow-label">{t("gitSync.promoteMenu")}</span>
+                  </button>
+                </Show>
+                <button
+                  type="button"
+                  class="overflow-item"
+                  role="menuitem"
+                  data-action="copy-mcp-config"
+                  onClick={() => {
+                    void copyMcpConfig();
+                  }}
+                >
+                  <Icon name={mcpCopied() ? "circle-check" : "copy"} />
+                  <span class="overflow-label">
+                    {mcpCopied() ? t("mcp.copied") : t("mcp.copyConfig")}
+                  </span>
+                </button>
                 <button
                   type="button"
                   class="overflow-item"

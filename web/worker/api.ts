@@ -97,9 +97,17 @@ type CommitChange =
 
 interface ParsedCommitRequest {
   readonly branch: string;
-  readonly baseCommit: string;
+  readonly baseCommit: string | null;
   readonly message: string;
   readonly changes: CommitChange[];
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 }
 
 function githubApiHeaders(accessToken: string, accept = "application/vnd.github+json"): Headers {
@@ -153,7 +161,7 @@ function parseCommitBody(
   if (typeof branch !== "string" || !isValidBranchName(branch)) {
     return { ok: false, status: 400, error: "invalid_branch" };
   }
-  if (typeof baseCommit !== "string" || !isValidGitSha(baseCommit)) {
+  if (baseCommit !== null && (typeof baseCommit !== "string" || !isValidGitSha(baseCommit))) {
     return { ok: false, status: 400, error: "invalid_base_commit" };
   }
   if (typeof message !== "string" || message.trim().length === 0) {
@@ -221,7 +229,7 @@ function parseCommitBody(
     ok: true,
     data: {
       branch,
-      baseCommit: normalizeGitSha(baseCommit),
+      baseCommit: baseCommit === null ? null : normalizeGitSha(baseCommit),
       message,
       changes: parsedChanges,
     },
@@ -764,6 +772,21 @@ export function createApiApp(
       return c.json({ error: "github_request_failed" }, 502);
     }
     if (!refRes.ok) {
+      if (refRes.status === 409 || (!queryRef && refRes.status === 404)) {
+        const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
+        copyRateLimitHeaders(refRes.headers, headers);
+        return new Response(
+          JSON.stringify({
+            branch,
+            headCommit: null,
+            treeSha: null,
+            truncated: false,
+            empty: true,
+            files: [],
+          }),
+          { status: 200, headers },
+        );
+      }
       return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
     }
     let refData: unknown;
@@ -1012,26 +1035,156 @@ export function createApiApp(
     } catch {
       return c.json({ error: "github_request_failed" }, 502);
     }
-    if (!refRes.ok) {
-      return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
-    }
-    let refData: unknown;
-    try {
-      refData = await refRes.json();
-    } catch {
-      return c.json({ error: "github_ref_failed" }, 502);
-    }
-    if (
-      !isRecord(refData) ||
-      !isRecord(refData.object) ||
-      typeof refData.object.sha !== "string" ||
-      !isValidGitSha(refData.object.sha)
-    ) {
-      return c.json({ error: "github_ref_failed" }, 502);
-    }
-    const head = normalizeGitSha(refData.object.sha);
-    if (head !== baseCommit) {
-      return c.json({ error: "conflict", headCommit: head }, 409);
+
+    const jsonHeaders = githubApiHeaders(session.accessToken);
+    jsonHeaders.set("Content-Type", "application/json");
+
+    let head: string;
+    let remainingChanges: CommitChange[] = changes;
+    let initialFileShas: Record<string, string> = {};
+
+    if (baseCommit === null) {
+      // 空リポ初回作成: 既に誰かが先に初回 commit を積んでいた場合は安全に 409 で止める
+      if (refRes.ok) {
+        let refData: unknown;
+        try {
+          refData = await refRes.json();
+        } catch {
+          return c.json({ error: "conflict" }, 409);
+        }
+        const existingHead =
+          isRecord(refData) &&
+          isRecord(refData.object) &&
+          typeof refData.object.sha === "string" &&
+          isValidGitSha(refData.object.sha)
+            ? normalizeGitSha(refData.object.sha)
+            : undefined;
+        return c.json(
+          { error: "conflict", ...(existingHead ? { headCommit: existingHead } : {}) },
+          409,
+        );
+      }
+      if (refRes.status !== 409 && refRes.status !== 404) {
+        return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
+      }
+
+      const createChanges = changes.filter((ch) => ch.kind !== "delete");
+      if (createChanges.length === 0) {
+        return c.json({ error: "invalid_changes" }, 400);
+      }
+      const first = createChanges.find((ch) => ch.kind === "text") ?? createChanges[0]!;
+      let firstBytes: Uint8Array;
+      if (first.kind === "text") {
+        firstBytes = new TextEncoder().encode(first.content);
+      } else if (first.kind === "blob") {
+        let blobRes: Response;
+        try {
+          blobRes = await githubFetch(`${baseUrl}/git/blobs/${first.blobSha}`, {
+            headers: githubApiHeaders(session.accessToken, "application/vnd.github.raw"),
+          });
+        } catch {
+          return c.json({ error: "github_request_failed" }, 502);
+        }
+        if (!blobRes.ok) {
+          return makeUpstreamErrorResponse(blobRes, "github_blob_failed", [404]);
+        }
+        firstBytes = new Uint8Array(await blobRes.arrayBuffer());
+      } else {
+        return c.json({ error: "invalid_changes" }, 400);
+      }
+
+      let putRes: Response;
+      try {
+        putRes = await githubFetch(`${baseUrl}/contents/${encodeGitRefPath(first.path)}`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({
+            message,
+            content: bytesToBase64(firstBytes),
+            branch,
+          }),
+        });
+      } catch {
+        return c.json({ error: "github_request_failed" }, 502);
+      }
+      if (putRes.status === 409 || putRes.status === 422) {
+        return c.json({ error: "conflict" }, 409);
+      }
+      if (!putRes.ok) {
+        return makeUpstreamErrorResponse(putRes, "github_contents_create_failed", [404, 409, 422]);
+      }
+
+      let putData: unknown;
+      try {
+        putData = await putRes.json();
+      } catch {
+        return c.json({ error: "github_contents_create_failed" }, 502);
+      }
+      const firstCommitSha =
+        isRecord(putData) &&
+        isRecord(putData.commit) &&
+        typeof putData.commit.sha === "string" &&
+        isValidGitSha(putData.commit.sha)
+          ? normalizeGitSha(putData.commit.sha)
+          : null;
+      if (firstCommitSha === null) {
+        return c.json({ error: "github_contents_create_failed" }, 502);
+      }
+      const firstTreeSha =
+        isRecord(putData) &&
+        isRecord(putData.commit) &&
+        isRecord(putData.commit.tree) &&
+        typeof putData.commit.tree.sha === "string" &&
+        isValidGitSha(putData.commit.tree.sha)
+          ? normalizeGitSha(putData.commit.tree.sha)
+          : "";
+      const firstFileSha =
+        isRecord(putData) &&
+        isRecord(putData.content) &&
+        typeof putData.content.sha === "string" &&
+        isValidGitSha(putData.content.sha)
+          ? normalizeGitSha(putData.content.sha)
+          : undefined;
+      if (firstFileSha) {
+        initialFileShas = { [first.path]: firstFileSha };
+      }
+
+      remainingChanges = createChanges.filter((ch) => ch !== first);
+      if (remainingChanges.length === 0) {
+        const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
+        copyRateLimitHeaders(putRes.headers, headers);
+        return new Response(
+          JSON.stringify({
+            commitSha: firstCommitSha,
+            treeSha: firstTreeSha,
+            fileShas: initialFileShas,
+          }),
+          { status: 200, headers },
+        );
+      }
+      head = firstCommitSha;
+    } else {
+      if (!refRes.ok) {
+        return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
+      }
+      let refData: unknown;
+      try {
+        refData = await refRes.json();
+      } catch {
+        return c.json({ error: "github_ref_failed" }, 502);
+      }
+      if (
+        !isRecord(refData) ||
+        !isRecord(refData.object) ||
+        typeof refData.object.sha !== "string" ||
+        !isValidGitSha(refData.object.sha)
+      ) {
+        return c.json({ error: "github_ref_failed" }, 502);
+      }
+      head = normalizeGitSha(refData.object.sha);
+      if (head !== baseCommit) {
+        return c.json({ error: "conflict", headCommit: head }, 409);
+      }
     }
 
     // 2. head の tree SHA を取得
@@ -1062,7 +1215,7 @@ export function createApiApp(
     }
 
     // 3. 新しい tree を作成
-    const treeEntries = changes.map((change) => {
+    const treeEntries = remainingChanges.map((change) => {
       if (change.kind === "delete") {
         return { path: change.path, mode: "100644", type: "blob", sha: null };
       }
@@ -1071,9 +1224,6 @@ export function createApiApp(
       }
       return { path: change.path, mode: "100644", type: "blob", content: change.content };
     });
-
-    const jsonHeaders = githubApiHeaders(session.accessToken);
-    jsonHeaders.set("Content-Type", "application/json");
 
     let createTreeRes: Response;
     try {
@@ -1162,7 +1312,7 @@ export function createApiApp(
 
     // 6. POST git/trees は直下エントリのみ返すため、recursive tree を取得して入れ子パスの blob SHA も収集する
     const changedPaths = new Set(changes.filter((ch) => ch.kind !== "delete").map((ch) => ch.path));
-    const fileShas: Record<string, string> = {};
+    const fileShas: Record<string, string> = { ...initialFileShas };
     try {
       const fullTreeRes = await githubFetch(`${baseUrl}/git/trees/${newTreeSha}?recursive=1`, {
         headers: githubApiHeaders(session.accessToken),

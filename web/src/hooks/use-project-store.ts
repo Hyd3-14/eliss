@@ -249,17 +249,25 @@ export function useProjectStore(options: ProjectStoreOptions) {
       debounceTimer = undefined;
     }
     // IndexedDB 書き込みの await 中に入った入力で巻き戻らないよう、先に同期でエディタ状態へ反映する
-    if (applyToEditor && id === activeProjectId()) {
+    const applySync = () => {
       const nextEntry = nextProject.entry ?? nextProject.active;
       setFiles({ ...nextProject.files });
       if (nextProject.active !== active()) setActive(nextProject.active);
       if (nextEntry !== entry()) setEntry(nextEntry);
       triggerCompile({ files: nextProject.files, entry: nextEntry });
       setSaveState("saved");
+    };
+    const appliedBeforeSave = applyToEditor && id === activeProjectId();
+    if (appliedBeforeSave) {
+      applySync();
     }
     const updated = repository.saveWithRemote
       ? await repository.saveWithRemote(id, nextProject, remote)
       : await repository.save(id, nextProject);
+    // V-4 (RACE4): 非アクティブ時に保存を開始したが await 中に対象プロジェクトへ戻っていた場合もエディタへ反映する
+    if (!appliedBeforeSave && id === activeProjectId()) {
+      applySync();
+    }
     await refreshProjects();
     return updated;
   };

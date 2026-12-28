@@ -42,9 +42,10 @@ export interface RemoteTreeEntry {
 
 export interface RemoteTreeData {
   readonly branch: string;
-  readonly headCommit: string;
-  readonly treeSha: string;
+  readonly headCommit: string | null;
+  readonly treeSha: string | null;
   readonly truncated: boolean;
+  readonly empty?: boolean;
   readonly files: RemoteTreeEntry[];
 }
 
@@ -59,7 +60,7 @@ export type CommitChange =
 
 export interface CreateCommitRequest {
   readonly branch: string;
-  readonly baseCommit: string;
+  readonly baseCommit: string | null;
   readonly message: string;
   readonly changes: readonly CommitChange[];
 }
@@ -81,6 +82,7 @@ export type GitHubApiErrorKind =
   | "server"
   | "invalid"
   | "unloaded_collision"
+  | "promote_collision"
   | "save_failed";
 
 export class GitHubApiError extends Error {
@@ -613,7 +615,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     owner: string;
     repo: string;
     branch: string;
-    baseCommit: string;
+    baseCommit: string | null;
     baseShas: Readonly<Record<string, string>>;
     message: string;
     changes: readonly CommitChange[];
@@ -656,3 +658,25 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 }
 
 export type GitHubRemote = ReturnType<typeof createGitHubRemote>;
+
+/** 対象リポジトリ用の stdio MCP 設定 JSON スニペットを生成する */
+export function buildMcpConfigSnippet(repoName?: string): string {
+  const leaf = repoName ? repoName.split("/").pop() || "paper" : "paper";
+  const safeLeaf = leaf.replace(/[^A-Za-z0-9._-]/g, "-") || "paper";
+  return JSON.stringify(
+    {
+      mcpServers: {
+        "eliss-review": {
+          command: "node",
+          args: [
+            "/path/to/eliss/packages/review-core/src/mcp.ts",
+            "--project",
+            `/path/to/${safeLeaf}`,
+          ],
+        },
+      },
+    },
+    null,
+    2,
+  );
+}

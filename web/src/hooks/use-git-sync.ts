@@ -384,6 +384,7 @@ export function useGitSync(options: UseGitSyncOptions) {
       }
 
       // 再計算後に再度最新状態を取得する（別ファイルの連続入力は絶対に巻き戻さず、非アクティブ時は IDB 最新を読む）
+      const latest = await readLatestSource();
       const applyNowActive = options.activeProject()?.id === record.id;
       const applySource = applyNowActive
         ? {
@@ -392,7 +393,7 @@ export function useGitSync(options: UseGitSyncOptions) {
             active: options.active(),
             entry: options.entry(),
           }
-        : await readLatestSource();
+        : latest;
       const applyFiles = applySource.files;
       const applyActive = applySource.active;
       const applyEntry = applySource.entry;
@@ -561,6 +562,10 @@ export function useGitSync(options: UseGitSyncOptions) {
       const treeResult = await client.getTree(repo.owner, repo.name, repo.defaultBranch);
       if (treeResult.notModified) return;
       const tree = treeResult.data;
+      if (tree.empty || tree.headCommit === null) {
+        setReposError({ kind: "not_found" });
+        return;
+      }
       const fetched = await client.fetchFilesForTree(repo.owner, repo.name, tree);
       const entry = pickInitialEntry(fetched.files);
       const remote: ProjectRemote = {
@@ -845,6 +850,109 @@ export function useGitSync(options: UseGitSyncOptions) {
     setSyncState("idle");
   };
 
+  /** 未紐づけのローカル下書きを選択した GitHub リポジトリへ昇格（初回 commit）する */
+  const promoteToGitHub = async (repo: RemoteRepoSummary, message: string): Promise<boolean> => {
+    const record = options.activeProject();
+    if (!record || record.remote) return false;
+    const trimmedMessage = message.trim();
+    if (!trimmedMessage) return false;
+
+    setSyncState("saving");
+    setSyncError(undefined);
+
+    try {
+      const treeResult = await client.getTree(repo.owner, repo.name, repo.defaultBranch);
+      if (treeResult.notModified) return false;
+      const tree = treeResult.data;
+
+      const currentFiles = { ...options.files() };
+      const localShas = await computeAllBlobShas(currentFiles);
+
+      if (tree.empty || tree.headCommit === null) {
+        const diff = diffShas(localShas, {});
+        if (diff.changedPaths.length === 0) {
+          setSyncError({ kind: "invalid" });
+          setSyncState("error");
+          return false;
+        }
+        const changes = await client.buildCommitChanges(repo.owner, repo.name, currentFiles, diff);
+        const committed = await client.commitAndSyncShas({
+          owner: repo.owner,
+          repo: repo.name,
+          branch: tree.branch,
+          baseCommit: null,
+          baseShas: {},
+          message: trimmedMessage,
+          changes,
+        });
+        const nextRemote: ProjectRemote = {
+          owner: repo.owner,
+          repo: repo.name,
+          branch: tree.branch,
+          baseCommit: committed.commitSha,
+          baseShas: committed.baseShas,
+        };
+        await options.updateProjectRemoteOnly(record.id, nextRemote);
+        etagCache.delete(cacheKey(nextRemote));
+        setLocalDiff(EMPTY_DIFF);
+        setLastSyncedAt(Date.now());
+        setSyncState("saved");
+        return true;
+      }
+
+      // 非空リポジトリ: パスが重なる場合は上書きせず一覧を示して止める
+      const remotePaths = new Set(tree.files.map((entry) => entry.path));
+      const collisions = Object.keys(currentFiles)
+        .filter((path) => remotePaths.has(path))
+        .sort();
+      if (collisions.length > 0) {
+        setSyncError({ kind: "promote_collision", paths: collisions });
+        setSyncState("error");
+        return false;
+      }
+
+      const diff = diffShas(localShas, {});
+      const changes = await client.buildCommitChanges(repo.owner, repo.name, currentFiles, diff);
+      const baseShas = Object.fromEntries(
+        tree.files.map((entry) => [entry.path, entry.sha.toLowerCase()]),
+      );
+      const committed = await client.commitAndSyncShas({
+        owner: repo.owner,
+        repo: repo.name,
+        branch: tree.branch,
+        baseCommit: tree.headCommit,
+        baseShas,
+        message: trimmedMessage,
+        changes,
+      });
+      const unloadedPaths = tree.files
+        .map((entry) => entry.path)
+        .filter((path) => !Object.hasOwn(currentFiles, path))
+        .sort();
+      const nextRemote: ProjectRemote = {
+        owner: repo.owner,
+        repo: repo.name,
+        branch: tree.branch,
+        baseCommit: committed.commitSha,
+        baseShas: committed.baseShas,
+        ...(unloadedPaths.length > 0 ? { unloadedPaths } : {}),
+      };
+      await options.updateProjectRemoteOnly(record.id, nextRemote);
+      etagCache.delete(cacheKey(nextRemote));
+      setLocalDiff(EMPTY_DIFF);
+      setLastSyncedAt(Date.now());
+      setSyncState("saved");
+      return true;
+    } catch (error) {
+      if (isAuthError(error)) {
+        clearAuthState();
+      }
+      setSyncError(toErrorInfo(error));
+      setSyncState("error");
+      return false;
+    }
+  };
+
   const clearSyncFeedback = () => {
     setSyncError(undefined);
     if (syncState() === "error" || syncState() === "saved") {
@@ -877,6 +985,7 @@ export function useGitSync(options: UseGitSyncOptions) {
     openRemoteRepo,
     pullUpdatesIfNeeded,
     checkpointSave,
+    promoteToGitHub,
     resolveConflictTakeRemote,
     cancelConflict,
     clearSyncFeedback,

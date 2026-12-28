@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
-import type { ShaDiff } from "./github-remote";
+import type { RemoteRepoSummary, SessionInfo, ShaDiff } from "./github-remote";
 import type { GitSyncConflict, GitSyncErrorInfo, GitSyncState } from "./hooks/use-git-sync";
 import { t } from "./i18n";
 import { Icon } from "./icons";
@@ -40,6 +40,10 @@ export function formatGitSyncError(error: GitSyncErrorInfo): string {
       return t("gitSync.error.unloaded_collision", {
         paths: (error.paths ?? []).join(", "),
       });
+    case "promote_collision":
+      return t("gitSync.error.promote_collision", {
+        paths: (error.paths ?? []).join(", "),
+      });
     case "save_failed":
       return t("gitSync.error.save_failed");
   }
@@ -53,13 +57,19 @@ export interface CheckpointSaveDialogProps {
   unloadedPaths?: readonly string[];
   syncState: GitSyncState;
   error?: GitSyncErrorInfo;
+  promoteMode?: boolean;
+  githubSession?: SessionInfo | null;
+  githubRepos?: readonly RemoteRepoSummary[];
+  githubReposLoading?: boolean;
   onSave: (message: string) => Promise<boolean>;
+  onPromote?: (repo: RemoteRepoSummary, message: string) => Promise<boolean>;
   onReconnect: () => void;
   onClose: () => void;
 }
 
 export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
   const [message, setMessage] = createSignal("");
+  const [selectedRepoFullName, setSelectedRepoFullName] = createSignal("");
   const [validationError, setValidationError] = createSignal<string>();
   const [justSaved, setJustSaved] = createSignal(false);
 
@@ -73,6 +83,14 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
       if (open) {
         setValidationError(undefined);
         setJustSaved(false);
+        if (props.promoteMode) {
+          if (!message().trim()) {
+            setMessage(t("gitSync.defaultInitialMessage"));
+          }
+          if (!selectedRepoFullName() && props.githubRepos && props.githubRepos.length > 0) {
+            setSelectedRepoFullName(props.githubRepos[0]!.fullName);
+          }
+        }
         if (!dialogRef.open) {
           dialogRef.showModal();
           queueMicrotask(() => inputRef?.focus());
@@ -83,10 +101,23 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
     },
   );
 
+  createEffect(
+    () => props.githubRepos,
+    (list) => {
+      if (!props.promoteMode || !list || list.length === 0) return;
+      if (!list.some((r) => r.fullName === selectedRepoFullName())) {
+        setSelectedRepoFullName(list[0]!.fullName);
+      }
+    },
+  );
+
   const isAuthError = () =>
     props.error?.kind === "unauthenticated" || props.error?.kind === "github_unauthorized";
 
   const isBusy = () => props.syncState === "saving" || props.syncState === "syncing";
+
+  const selectedRepo = () =>
+    props.githubRepos?.find((repo) => repo.fullName === selectedRepoFullName());
 
   const handleSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -97,6 +128,16 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
     }
     setValidationError(undefined);
     setJustSaved(false);
+    if (props.promoteMode) {
+      const target = selectedRepo();
+      if (!target || !props.onPromote) return;
+      const ok = await props.onPromote(target, trimmed);
+      if (ok) {
+        setMessage("");
+        setJustSaved(true);
+      }
+      return;
+    }
     const ok = await props.onSave(trimmed);
     if (ok) {
       setMessage("");
@@ -120,7 +161,7 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
       <form class="projects-dialog-form" onSubmit={(event) => void handleSubmit(event)}>
         <div class="projects-dialog-head">
           <h2 id="git-checkpoint-title" class="projects-dialog-heading">
-            {t("gitSync.checkpointTitle")}
+            {props.promoteMode ? t("gitSync.promoteTitle") : t("gitSync.checkpointTitle")}
           </h2>
           <button
             type="button"
@@ -132,74 +173,124 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
           </button>
         </div>
 
-        <div class="git-dialog-meta">
-          <Icon name="git-branch" />
-          <span class="git-mono">
-            {props.repoFullName} ({props.branch})
-          </span>
-        </div>
+        <Show
+          when={!props.promoteMode}
+          fallback={
+            <Show
+              when={props.githubSession}
+              fallback={
+                <div class="git-dialog-meta">
+                  <button
+                    type="button"
+                    class="button projects-dialog-submit"
+                    onClick={props.onReconnect}
+                  >
+                    <Icon name="git-branch" />
+                    <span>{t("gitSync.connect")}</span>
+                  </button>
+                </div>
+              }
+            >
+              <div class="projects-dialog-field">
+                <label class="projects-field-label" for="git-promote-repo">
+                  {t("gitSync.repoLabel")}
+                </label>
+                <Show
+                  when={!props.githubReposLoading}
+                  fallback={<p class="git-muted">{t("gitSync.reposLoading")}</p>}
+                >
+                  <select
+                    id="git-promote-repo"
+                    class="projects-title-input git-mono"
+                    value={selectedRepoFullName()}
+                    disabled={isBusy() || (props.githubRepos?.length ?? 0) === 0}
+                    onChange={(event) => setSelectedRepoFullName(event.currentTarget.value)}
+                  >
+                    <Show when={(props.githubRepos?.length ?? 0) === 0}>
+                      <option value="">{t("gitSync.reposEmpty")}</option>
+                    </Show>
+                    <For each={props.githubRepos ?? []}>
+                      {(repo) => <option value={repo.fullName}>{repo.fullName}</option>}
+                    </For>
+                  </select>
+                </Show>
+              </div>
+            </Show>
+          }
+        >
+          <div class="git-dialog-meta">
+            <Icon name="git-branch" />
+            <span class="git-mono">
+              {props.repoFullName} ({props.branch})
+            </span>
+          </div>
+        </Show>
 
-        <div class="projects-dialog-field">
-          <label class="projects-field-label" for="git-checkpoint-message">
-            {t("gitSync.messageLabel")}
-          </label>
-          <input
-            id="git-checkpoint-message"
-            type="text"
-            class="projects-title-input"
-            ref={inputRef}
-            placeholder={t("gitSync.messagePlaceholder")}
-            value={message()}
-            disabled={isBusy()}
-            onInput={(event) => {
-              setMessage(event.currentTarget.value);
-              if (validationError()) setValidationError(undefined);
-              if (justSaved()) setJustSaved(false);
-            }}
-          />
-          <Show when={validationError()}>
-            <p class="projects-field-error" role="alert">
-              {validationError()}
-            </p>
-          </Show>
-        </div>
+        <Show when={!props.promoteMode || props.githubSession}>
+          <div class="projects-dialog-field">
+            <label class="projects-field-label" for="git-checkpoint-message">
+              {t("gitSync.messageLabel")}
+            </label>
+            <input
+              id="git-checkpoint-message"
+              type="text"
+              class="projects-title-input"
+              ref={inputRef}
+              placeholder={t("gitSync.messagePlaceholder")}
+              value={message()}
+              disabled={isBusy()}
+              onInput={(event) => {
+                setMessage(event.currentTarget.value);
+                if (validationError()) setValidationError(undefined);
+                if (justSaved()) setJustSaved(false);
+              }}
+            />
+            <Show when={validationError()}>
+              <p class="projects-field-error" role="alert">
+                {validationError()}
+              </p>
+            </Show>
+          </div>
+        </Show>
 
-        <div class="git-diff-summary">
-          <Show
-            when={props.diff.changedPaths.length > 0}
-            fallback={<p class="git-muted">{t("gitSync.noChanges")}</p>}
-          >
-            <p class="git-diff-count">
-              {t("gitSync.changesCount", { count: props.diff.changedPaths.length })}
-            </p>
-            <ul class="git-path-list">
-              <For each={props.diff.added}>
-                {(path) => (
-                  <li class="git-path-item">
-                    <span class="git-change-kind">{t("gitSync.change.added")}</span>
-                    <span class="git-mono">{path}</span>
-                  </li>
-                )}
-              </For>
-              <For each={props.diff.modified}>
-                {(path) => (
-                  <li class="git-path-item">
-                    <span class="git-change-kind">{t("gitSync.change.modified")}</span>
-                    <span class="git-mono">{path}</span>
-                  </li>
-                )}
-              </For>
-              <For each={props.diff.deleted}>
-                {(path) => (
-                  <li class="git-path-item">
-                    <span class="git-change-kind">{t("gitSync.change.deleted")}</span>
-                    <span class="git-mono">{path}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </div>
+        <Show when={!props.promoteMode}>
+          <div class="git-diff-summary">
+            <Show
+              when={props.diff.changedPaths.length > 0}
+              fallback={<p class="git-muted">{t("gitSync.noChanges")}</p>}
+            >
+              <p class="git-diff-count">
+                {t("gitSync.changesCount", { count: props.diff.changedPaths.length })}
+              </p>
+              <ul class="git-path-list">
+                <For each={props.diff.added}>
+                  {(path) => (
+                    <li class="git-path-item">
+                      <span class="git-change-kind">{t("gitSync.change.added")}</span>
+                      <span class="git-mono">{path}</span>
+                    </li>
+                  )}
+                </For>
+                <For each={props.diff.modified}>
+                  {(path) => (
+                    <li class="git-path-item">
+                      <span class="git-change-kind">{t("gitSync.change.modified")}</span>
+                      <span class="git-mono">{path}</span>
+                    </li>
+                  )}
+                </For>
+                <For each={props.diff.deleted}>
+                  {(path) => (
+                    <li class="git-path-item">
+                      <span class="git-change-kind">{t("gitSync.change.deleted")}</span>
+                      <span class="git-mono">{path}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+          </div>
+        </Show>
 
         <Show when={(props.unloadedPaths?.length ?? 0) > 0}>
           <p class="git-muted">
@@ -241,13 +332,18 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
           <button type="button" class="button theme-toggle" onClick={props.onClose}>
             {t("common.cancel")}
           </button>
-          <button
-            type="submit"
-            class="button projects-dialog-submit"
-            disabled={isBusy() || props.diff.changedPaths.length === 0}
-          >
-            {t("gitSync.saveSubmit")}
-          </button>
+          <Show when={!props.promoteMode || props.githubSession}>
+            <button
+              type="submit"
+              class="button projects-dialog-submit"
+              disabled={
+                isBusy() ||
+                (props.promoteMode ? !selectedRepo() : props.diff.changedPaths.length === 0)
+              }
+            >
+              {t("gitSync.saveSubmit")}
+            </button>
+          </Show>
         </div>
       </form>
     </dialog>

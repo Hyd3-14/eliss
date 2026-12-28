@@ -228,6 +228,7 @@ export function App(props: AppProps) {
   const [preflightOpen, setPreflightOpen] = createSignal(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = createSignal(false);
   const [checkpointOpen, setCheckpointOpen] = createSignal(false);
+  const [promoteOpen, setPromoteOpen] = createSignal(false);
   const maxPages = () => settings().maxPages;
   const changeMaxPages = (value: number | undefined) => {
     updateSettings({ maxPages: value });
@@ -402,8 +403,18 @@ export function App(props: AppProps) {
             onSaveAsTemplate={() => setSaveTemplateOpen(true)}
             onToggleTheme={toggleTheme}
             hasRemote={store.activeProject()?.remote !== undefined}
+            repoName={
+              store.activeProject()?.remote
+                ? `${store.activeProject()!.remote!.owner}/${store.activeProject()!.remote!.repo}`
+                : store.activeProject()?.title
+            }
             remoteDirtyCount={gitSync.localDiff().changedPaths.length}
             onOpenCheckpoint={() => setCheckpointOpen(true)}
+            onOpenPromote={() => {
+              gitSync.clearSyncFeedback();
+              void gitSync.refreshSession();
+              setPromoteOpen(true);
+            }}
           />
           <main
             class={`panes mode-${layout().mode}${layout().swapped ? " swapped" : ""}`}
@@ -643,7 +654,11 @@ export function App(props: AppProps) {
             onClose={() => setSaveTemplateOpen(false)}
           />
           <CheckpointSaveDialog
-            open={checkpointOpen() && store.activeProject()?.remote !== undefined}
+            open={
+              (checkpointOpen() && store.activeProject()?.remote !== undefined) ||
+              (promoteOpen() && store.activeProject()?.remote === undefined)
+            }
+            promoteMode={promoteOpen() && store.activeProject()?.remote === undefined}
             repoFullName={
               store.activeProject()?.remote
                 ? `${store.activeProject()!.remote!.owner}/${store.activeProject()!.remote!.repo}`
@@ -654,12 +669,17 @@ export function App(props: AppProps) {
             unloadedPaths={store.activeProject()?.remote?.unloadedPaths}
             syncState={gitSync.syncState()}
             error={gitSync.syncError()}
+            githubSession={gitSync.session()}
+            githubRepos={gitSync.repos()}
+            githubReposLoading={gitSync.reposLoading()}
             onSave={(message) => gitSync.checkpointSave(message)}
+            onPromote={(repo, message) => gitSync.promoteToGitHub(repo, message)}
             onReconnect={() =>
               void gitSync.connectGitHub(window.location.pathname + window.location.search)
             }
             onClose={() => {
               setCheckpointOpen(false);
+              setPromoteOpen(false);
               gitSync.clearSyncFeedback();
             }}
           />

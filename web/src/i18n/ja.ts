@@ -394,8 +394,16 @@ export const ja = {
   "gitSync.error.invalid": "入力またはリクエストが不正です。",
   "gitSync.error.unloaded_collision":
     "未読み込みの GitHub 上のファイルと同名のため保存を中止しました: {paths}",
+  "gitSync.error.promote_collision": "選択したリポジトリに同名のファイルが既にあります: {paths}",
   "gitSync.error.save_failed": "ローカル保存に失敗したため、GitHub 接続を中止しました。",
   "gitSync.unloadedNotice": "未読み込みのリモートファイル（{count}件）: {paths}",
+  "gitSync.promoteMenu": "GitHub に保存",
+  "gitSync.promoteTitle": "GitHub リポジトリへ保存",
+  "gitSync.repoLabel": "保存先リポジトリ",
+  "gitSync.repoPlaceholder": "リポジトリを選択",
+  "gitSync.defaultInitialMessage": "Initial commit",
+  "mcp.copyConfig": "MCP 設定をコピー",
+  "mcp.copied": "MCP 設定をコピーしました",
 } as const;
 
 export type MessageKey = keyof typeof ja;

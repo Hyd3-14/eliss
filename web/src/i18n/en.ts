@@ -390,6 +390,15 @@ export const en: Messages = {
   "gitSync.error.invalid": "Invalid request.",
   "gitSync.error.unloaded_collision":
     "Stopped save because a file collides with an unloaded file on GitHub: {paths}",
+  "gitSync.error.promote_collision":
+    "The selected repository already contains files with the same path: {paths}",
   "gitSync.error.save_failed": "Stopped GitHub connection because local save failed.",
   "gitSync.unloadedNotice": "Unloaded remote files ({count}): {paths}",
+  "gitSync.promoteMenu": "Save to GitHub",
+  "gitSync.promoteTitle": "Save to GitHub repository",
+  "gitSync.repoLabel": "Target repository",
+  "gitSync.repoPlaceholder": "Select a repository",
+  "gitSync.defaultInitialMessage": "Initial commit",
+  "mcp.copyConfig": "Copy MCP config",
+  "mcp.copied": "Copied MCP config",
 };
