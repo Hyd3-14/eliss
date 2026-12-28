@@ -3,14 +3,17 @@ import { Hono } from "hono";
 import {
   copyRateLimitHeaders,
   encodeGitRefPath,
+  isIfNoneMatchHit,
   isValidBranchName,
   isValidGitHubOwner,
   isValidGitHubRepo,
   isValidGitSha,
   isValidRepoPath,
   MAX_BLOB_BYTES,
+  MAX_COMMIT_BODY_BYTES,
   MAX_COMMIT_CHANGES,
   MAX_COMMIT_TOTAL_BYTES,
+  normalizeGitSha,
   utf8ByteLength,
   withTimeoutSignal,
 } from "./github.ts";
@@ -108,10 +111,14 @@ function githubApiHeaders(accessToken: string, accept = "application/vnd.github+
   });
 }
 
-function makeRateLimitErrorResponse(source: Response, fallbackError: string): Response {
+function makeForbiddenOrRateLimitResponse(source: Response): Response {
   const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
   copyRateLimitHeaders(source.headers, headers);
-  return new Response(JSON.stringify({ error: fallbackError }), {
+  const isRateLimited =
+    source.status === 429 ||
+    source.headers.get("retry-after") !== null ||
+    source.headers.get("x-ratelimit-remaining") === "0";
+  return new Response(JSON.stringify({ error: isRateLimited ? "rate_limited" : "forbidden" }), {
     status: source.status === 429 ? 429 : 403,
     headers,
   });
@@ -122,8 +129,13 @@ function makeUpstreamErrorResponse(
   error: string,
   allowedStatuses: readonly number[] = [404],
 ): Response {
+  if (source.status === 401) {
+    const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
+    copyRateLimitHeaders(source.headers, headers);
+    return new Response(JSON.stringify({ error: "github_unauthorized" }), { status: 401, headers });
+  }
   if (source.status === 403 || source.status === 429) {
-    return makeRateLimitErrorResponse(source, error);
+    return makeForbiddenOrRateLimitResponse(source);
   }
   const status = allowedStatuses.includes(source.status) ? source.status : 502;
   const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
@@ -184,7 +196,11 @@ function parseCommitBody(
       if (typeof item.blobSha !== "string" || !isValidGitSha(item.blobSha)) {
         return { ok: false, status: 400, error: "invalid_blob_sha" };
       }
-      parsedChanges.push({ kind: "blob", path: item.path, blobSha: item.blobSha });
+      parsedChanges.push({
+        kind: "blob",
+        path: item.path,
+        blobSha: normalizeGitSha(item.blobSha),
+      });
     } else {
       if (typeof item.content !== "string") {
         return { ok: false, status: 400, error: "invalid_change" };
@@ -205,7 +221,7 @@ function parseCommitBody(
     ok: true,
     data: {
       branch,
-      baseCommit,
+      baseCommit: normalizeGitSha(baseCommit),
       message,
       changes: parsedChanges,
     },
@@ -221,13 +237,15 @@ class PayloadTooLargeError extends Error {
 function createSizeLimitedStream(
   source: ReadableStream<Uint8Array>,
   maxBytes: number,
-): ReadableStream<Uint8Array> {
+): { stream: ReadableStream<Uint8Array>; isExceeded: () => boolean } {
   let received = 0;
-  return source.pipeThrough(
+  let exceeded = false;
+  const stream = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         received += chunk.byteLength;
         if (received > maxBytes) {
+          exceeded = true;
           controller.error(new PayloadTooLargeError());
           return;
         }
@@ -235,6 +253,39 @@ function createSizeLimitedStream(
       },
     }),
   );
+  return { stream, isExceeded: () => exceeded };
+}
+
+async function readBodyBytesWithLimit(
+  source: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const reader = source.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new PayloadTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
 }
 
 export function createApiApp(
@@ -729,31 +780,23 @@ export function createApiApp(
     ) {
       return c.json({ error: "github_ref_failed" }, 502);
     }
-    const headCommit = refData.object.sha;
+    const headCommit = normalizeGitSha(refData.object.sha);
+    const etag = `"${headCommit}"`;
 
-    const treeHeaders = githubApiHeaders(session.accessToken);
     const ifNoneMatch = c.req.header("If-None-Match");
-    if (ifNoneMatch !== undefined && ifNoneMatch.length > 0) {
-      treeHeaders.set("If-None-Match", ifNoneMatch);
+    if (ifNoneMatch !== undefined && isIfNoneMatchHit(ifNoneMatch, etag)) {
+      const headers = new Headers({ ETag: etag });
+      copyRateLimitHeaders(refRes.headers, headers);
+      return new Response(null, { status: 304, headers });
     }
 
     let treeRes: Response;
     try {
       treeRes = await githubFetch(`${baseUrl}/git/trees/${headCommit}?recursive=1`, {
-        headers: treeHeaders,
+        headers: githubApiHeaders(session.accessToken),
       });
     } catch {
       return c.json({ error: "github_request_failed" }, 502);
-    }
-
-    if (treeRes.status === 304) {
-      const headers = new Headers();
-      const etag = treeRes.headers.get("ETag");
-      if (etag !== null) {
-        headers.set("ETag", etag);
-      }
-      copyRateLimitHeaders(treeRes.headers, headers);
-      return new Response(null, { status: 304, headers });
     }
 
     if (!treeRes.ok) {
@@ -789,11 +832,10 @@ export function createApiApp(
       });
     }
 
-    const responseHeaders = new Headers({ "Content-Type": "application/json; charset=utf-8" });
-    const etag = treeRes.headers.get("ETag");
-    if (etag !== null) {
-      responseHeaders.set("ETag", etag);
-    }
+    const responseHeaders = new Headers({
+      "Content-Type": "application/json; charset=utf-8",
+      ETag: etag,
+    });
     copyRateLimitHeaders(treeRes.headers, responseHeaders);
 
     return new Response(
@@ -819,11 +861,12 @@ export function createApiApp(
       return c.json({ error: "invalid_sha" }, 400);
     }
 
+    const normalizedSha = normalizeGitSha(sha);
     const session = c.get("session");
     let blobRes: Response;
     try {
       blobRes = await githubFetch(
-        `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${sha}`,
+        `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${normalizedSha}`,
         { headers: githubApiHeaders(session.accessToken, "application/vnd.github.raw") },
       );
     } catch {
@@ -834,10 +877,12 @@ export function createApiApp(
       return makeUpstreamErrorResponse(blobRes, "github_blob_failed", [404]);
     }
 
-    const headers = new Headers();
-    const contentType = blobRes.headers.get("Content-Type");
-    headers.set("Content-Type", contentType ?? "application/octet-stream");
-    headers.set("Cache-Control", "private, max-age=31536000, immutable");
+    const headers = new Headers({
+      "Content-Type": "application/octet-stream",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": "attachment",
+      "Cache-Control": "private, max-age=31536000, immutable",
+    });
     copyRateLimitHeaders(blobRes.headers, headers);
 
     return new Response(blobRes.body, { status: 200, headers });
@@ -870,12 +915,13 @@ export function createApiApp(
     const forwardHeaders = githubApiHeaders(session.accessToken);
     forwardHeaders.set("Content-Type", c.req.header("Content-Type") ?? "application/json");
 
+    const limited = createSizeLimitedStream(rawBody, MAX_BLOB_BYTES);
     let blobRes: Response;
     try {
       const init: RequestInit & { duplex?: "half" } = {
         method: "POST",
         headers: forwardHeaders,
-        body: createSizeLimitedStream(rawBody, MAX_BLOB_BYTES),
+        body: limited.stream,
         duplex: "half",
       };
       blobRes = await githubFetch(
@@ -883,7 +929,7 @@ export function createApiApp(
         init,
       );
     } catch (err) {
-      if (err instanceof PayloadTooLargeError) {
+      if (limited.isExceeded() || err instanceof PayloadTooLargeError) {
         return c.json({ error: "blob_too_large" }, 413);
       }
       return c.json({ error: "github_request_failed" }, 502);
@@ -915,9 +961,35 @@ export function createApiApp(
       return c.json({ error: "invalid_repo" }, 400);
     }
 
+    const contentLengthHeader = c.req.header("Content-Length");
+    if (contentLengthHeader !== undefined) {
+      const contentLength = Number(contentLengthHeader);
+      if (!Number.isFinite(contentLength) || contentLength < 0) {
+        return c.json({ error: "invalid_content_length" }, 400);
+      }
+      if (contentLength > MAX_COMMIT_BODY_BYTES) {
+        return c.json({ error: "commit_too_large" }, 413);
+      }
+    }
+
+    const requestBody = c.req.raw.body;
+    if (requestBody === null) {
+      return c.json({ error: "empty_body" }, 400);
+    }
+
+    let rawBytes: Uint8Array;
+    try {
+      rawBytes = await readBodyBytesWithLimit(requestBody, MAX_COMMIT_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        return c.json({ error: "commit_too_large" }, 413);
+      }
+      return c.json({ error: "invalid_json" }, 400);
+    }
+
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(new TextDecoder().decode(rawBytes)) as unknown;
     } catch {
       return c.json({ error: "invalid_json" }, 400);
     }
@@ -957,7 +1029,7 @@ export function createApiApp(
     ) {
       return c.json({ error: "github_ref_failed" }, 502);
     }
-    const head = refData.object.sha;
+    const head = normalizeGitSha(refData.object.sha);
     if (head !== baseCommit) {
       return c.json({ error: "conflict", headCommit: head }, 409);
     }
@@ -1032,22 +1104,7 @@ export function createApiApp(
     ) {
       return c.json({ error: "github_tree_create_failed" }, 502);
     }
-    const newTreeSha = newTreeData.sha;
-
-    const changedPaths = new Set(changes.filter((ch) => ch.kind !== "delete").map((ch) => ch.path));
-    const fileShas: Record<string, string> = {};
-    if (Array.isArray(newTreeData.tree)) {
-      for (const entry of newTreeData.tree) {
-        if (
-          isRecord(entry) &&
-          typeof entry.path === "string" &&
-          typeof entry.sha === "string" &&
-          changedPaths.has(entry.path)
-        ) {
-          fileShas[entry.path] = entry.sha;
-        }
-      }
-    }
+    const newTreeSha = normalizeGitSha(newTreeData.sha);
 
     // 4. 新しい commit を作成
     let createCommitRes: Response;
@@ -1080,7 +1137,7 @@ export function createApiApp(
     ) {
       return c.json({ error: "github_commit_create_failed" }, 502);
     }
-    const newCommitSha = newCommitData.sha;
+    const newCommitSha = normalizeGitSha(newCommitData.sha);
 
     // 5. ref を non-fast-forward 禁止 (force: false) で更新
     let updateRefRes: Response;
@@ -1096,11 +1153,38 @@ export function createApiApp(
     } catch {
       return c.json({ error: "github_request_failed" }, 502);
     }
-    if (updateRefRes.status === 422) {
+    if (updateRefRes.status === 422 || updateRefRes.status === 409) {
       return c.json({ error: "conflict" }, 409);
     }
     if (!updateRefRes.ok) {
       return makeUpstreamErrorResponse(updateRefRes, "github_ref_update_failed", [404, 409]);
+    }
+
+    // 6. POST git/trees は直下エントリのみ返すため、recursive tree を取得して入れ子パスの blob SHA も収集する
+    const changedPaths = new Set(changes.filter((ch) => ch.kind !== "delete").map((ch) => ch.path));
+    const fileShas: Record<string, string> = {};
+    try {
+      const fullTreeRes = await githubFetch(`${baseUrl}/git/trees/${newTreeSha}?recursive=1`, {
+        headers: githubApiHeaders(session.accessToken),
+      });
+      if (fullTreeRes.ok) {
+        const fullTreeData: unknown = await fullTreeRes.json();
+        if (isRecord(fullTreeData) && Array.isArray(fullTreeData.tree)) {
+          for (const entry of fullTreeData.tree) {
+            if (
+              isRecord(entry) &&
+              entry.type === "blob" &&
+              typeof entry.path === "string" &&
+              typeof entry.sha === "string" &&
+              changedPaths.has(entry.path)
+            ) {
+              fileShas[entry.path] = entry.sha;
+            }
+          }
+        }
+      }
+    } catch {
+      // ref 更新は成功済みのため、SHA 再取得に失敗しても commit 成功として返す（次回 tree で同期可能）。
     }
 
     const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });

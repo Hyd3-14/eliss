@@ -2,7 +2,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { type ApiEnv, createApiApp } from "../worker/api.ts";
-import { MAX_BLOB_BYTES, MAX_COMMIT_CHANGES, MAX_COMMIT_TOTAL_BYTES } from "../worker/github.ts";
+import {
+  MAX_BLOB_BYTES,
+  MAX_COMMIT_BODY_BYTES,
+  MAX_COMMIT_CHANGES,
+  MAX_COMMIT_TOTAL_BYTES,
+} from "../worker/github.ts";
 import {
   encryptSession,
   importSessionKey,
@@ -238,23 +243,22 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
     });
   });
 
-  it("GET /api/repos/:owner/:repo/tree は default_branch 解決と If-None-Match 304 透過を行う", async () => {
+  it("GET /api/repos/:owner/:repo/tree は headCommit 基準 ETag で 304 判定し、git/trees 呼び出しを省略する", async () => {
     const cookie = await makeSessionCookie();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    let currentHead = BASE_COMMIT;
+    let treesFetchCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = input.toString();
-      const headers = new Headers(init?.headers);
       if (url === "https://api.github.com/repos/Hyd3-14/paper") {
         return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
       }
       if (url === "https://api.github.com/repos/Hyd3-14/paper/git/ref/heads/main") {
-        return new Response(JSON.stringify({ object: { sha: BASE_COMMIT } }), { status: 200 });
+        return new Response(JSON.stringify({ object: { sha: currentHead } }), { status: 200 });
       }
       if (
-        url === `https://api.github.com/repos/Hyd3-14/paper/git/trees/${BASE_COMMIT}?recursive=1`
+        url === `https://api.github.com/repos/Hyd3-14/paper/git/trees/${currentHead}?recursive=1`
       ) {
-        if (headers.get("If-None-Match") === 'W/"tree-etag-1"') {
-          return new Response(null, { status: 304, headers: { ETag: 'W/"tree-etag-1"' } });
-        }
+        treesFetchCount += 1;
         return new Response(
           JSON.stringify({
             sha: BASE_TREE,
@@ -271,7 +275,7 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
               },
             ],
           }),
-          { status: 200, headers: { ETag: 'W/"tree-etag-1"' } },
+          { status: 200, headers: { ETag: 'W/"ignored-github-tree-etag"' } },
         );
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -287,7 +291,8 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
     );
     expect(firstRes.status).toBe(200);
     expectCoopCoep(firstRes);
-    expect(firstRes.headers.get("ETag")).toBe('W/"tree-etag-1"');
+    expect(firstRes.headers.get("ETag")).toBe(`"${BASE_COMMIT}"`);
+    expect(treesFetchCount).toBe(1);
     expect(await firstRes.json()).toEqual({
       branch: "main",
       headCommit: BASE_COMMIT,
@@ -299,22 +304,40 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       ],
     });
 
+    // headCommit と一致する If-None-Match (弱 ETag 含む) なら git/trees を呼ばず 304 を返す
     const notModifiedRes = await app.request(
       `${ORIGIN}/api/repos/Hyd3-14/paper/tree?ref=main`,
       {
         headers: {
           Cookie: cookie,
-          "If-None-Match": 'W/"tree-etag-1"',
+          "If-None-Match": `W/"${BASE_COMMIT}"`,
         },
       },
       env,
     );
     expect(notModifiedRes.status).toBe(304);
     expectCoopCoep(notModifiedRes);
-    expect(notModifiedRes.headers.get("ETag")).toBe('W/"tree-etag-1"');
+    expect(notModifiedRes.headers.get("ETag")).toBe(`"${BASE_COMMIT}"`);
+    expect(treesFetchCount).toBe(1);
+
+    // 空 commit 等で treeSha は同じまま headCommit だけ進んだ場合、古い ETag でも 200 を返す
+    currentHead = OTHER_COMMIT;
+    const advancedRes = await app.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree?ref=main`,
+      {
+        headers: {
+          Cookie: cookie,
+          "If-None-Match": `"${BASE_COMMIT}"`,
+        },
+      },
+      env,
+    );
+    expect(advancedRes.status).toBe(200);
+    expect(advancedRes.headers.get("ETag")).toBe(`"${OTHER_COMMIT}"`);
+    expect(treesFetchCount).toBe(2);
   });
 
-  it("GET /api/repos/:owner/:repo/blobs/:sha は生バイト透過と immutable キャッシュを返す", async () => {
+  it("GET /api/repos/:owner/:repo/blobs/:sha は生バイト透過・固定セキュリティヘッダ・immutable キャッシュを返す", async () => {
     const cookie = await makeSessionCookie();
     const rawBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -323,18 +346,21 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       expect(new Headers(init?.headers).get("Accept")).toBe("application/vnd.github.raw");
       return new Response(rawBytes, {
         status: 200,
-        headers: { "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "text/html; charset=utf-8" },
       });
     });
 
     const app = createApiApp({ fetch: fetchMock, now: () => 1_700_000_000_000 });
     const res = await app.request(
-      `${ORIGIN}/api/repos/Hyd3-14/paper/blobs/${BLOB_SHA}`,
+      `${ORIGIN}/api/repos/Hyd3-14/paper/blobs/${BLOB_SHA.toUpperCase()}`,
       { headers: { Cookie: cookie } },
       makeApiEnv(),
     );
     expect(res.status).toBe(200);
     expectCoopCoep(res);
+    expect(res.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Content-Disposition")).toBe("attachment");
     expect(res.headers.get("Cache-Control")).toBe("private, max-age=31536000, immutable");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(rawBytes);
 
@@ -402,7 +428,12 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       },
     });
     const fetchRejectingOversize = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      await new Response(init?.body ?? null).arrayBuffer();
+      try {
+        await new Response(init?.body ?? null).arrayBuffer();
+      } catch {
+        // fetch 実装が元エラーを TypeError にラップして投げても超過フラグで 413 を返すことを確認
+        throw new TypeError("stream failed");
+      }
       return new Response(JSON.stringify({ sha: BLOB_SHA }), { status: 201 });
     });
     const streamApp = createApiApp({ fetch: fetchRejectingOversize, now: () => 1_700_000_000_000 });
@@ -457,6 +488,9 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       ".git/config",
       "dir/.GIT/HEAD",
       "bad\x00name.typ",
+      "bad\x85name.typ",
+      "bad\u202ename.typ",
+      "bad\u2066name.typ",
     ]) {
       const res = await app.request(
         `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
@@ -527,10 +561,50 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
     );
     expect(MAX_COMMIT_TOTAL_BYTES).toBe(10 * 1024 * 1024);
     expect(tooLargeTotalRes.status).toBe(413);
+
+    // Content-Length が MAX_COMMIT_BODY_BYTES を超える場合は JSON.parse 前に 413 で拒否
+    const tooLargeBodyHeaderRes = await app.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+          "Content-Length": String(MAX_COMMIT_BODY_BYTES + 1),
+        },
+        body: "{}",
+      },
+      env,
+    );
+    expect(tooLargeBodyHeaderRes.status).toBe(413);
+
+    // Content-Length なしストリームでも MAX_COMMIT_BODY_BYTES 超過で中断して 413 を返す
+    const oversizedCommitStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(MAX_COMMIT_BODY_BYTES + 1));
+        controller.close();
+      },
+    });
+    const tooLargeBodyStreamRes = await app.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: oversizedCommitStream,
+        duplex: "half",
+      } as RequestInit,
+      env,
+    );
+    expect(tooLargeBodyStreamRes.status).toBe(413);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("POST /commits は正常系で .review/ 同時 commit・バイナリ sha・削除 sha:null を送る", async () => {
+  it("POST /commits は正常系で .review/ 同時 commit・バイナリ sha・削除 sha:null を送り、recursive tree から入れ子 fileShas を返す", async () => {
     const cookie = await makeSessionCookie();
     let capturedTreeBody: Record<string, unknown> | undefined;
     let capturedCommitBody: Record<string, unknown> | undefined;
@@ -553,13 +627,14 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       }
       if (url === "https://api.github.com/repos/Hyd3-14/paper/git/trees" && method === "POST") {
         capturedTreeBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        // 実 GitHub API と同様、POST git/trees はルート直下エントリのみ返す
         return new Response(
           JSON.stringify({
             sha: NEW_TREE,
             tree: [
-              { path: "main.typ", sha: "1".repeat(40) },
-              { path: ".review/threads/t1.json", sha: "2".repeat(40) },
-              { path: "figures/a.png", sha: BLOB_SHA },
+              { path: "main.typ", type: "blob", sha: "1".repeat(40) },
+              { path: ".review", type: "tree", sha: "3".repeat(40) },
+              { path: "figures", type: "tree", sha: "4".repeat(40) },
             ],
           }),
           { status: 201 },
@@ -575,6 +650,24 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
       ) {
         capturedRefBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         return new Response(JSON.stringify({ object: { sha: NEW_COMMIT } }), { status: 200 });
+      }
+      if (
+        url === `https://api.github.com/repos/Hyd3-14/paper/git/trees/${NEW_TREE}?recursive=1` &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({
+            sha: NEW_TREE,
+            tree: [
+              { path: "main.typ", type: "blob", sha: "1".repeat(40) },
+              { path: ".review", type: "tree", sha: "3".repeat(40) },
+              { path: ".review/threads/t1.json", type: "blob", sha: "2".repeat(40) },
+              { path: "figures", type: "tree", sha: "4".repeat(40) },
+              { path: "figures/a.png", type: "blob", sha: BLOB_SHA },
+            ],
+          }),
+          { status: 200 },
+        );
       }
       throw new Error(`Unexpected fetch: ${method} ${url}`);
     });
@@ -739,5 +832,128 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
     expect(rateLimitedRes.status).toBe(429);
     expect(rateLimitedRes.headers.get("Retry-After")).toBe("60");
     expect(rateLimitedRes.headers.get("X-RateLimit-Reset")).toBe("1700003600");
+    expect(await rateLimitedRes.json()).toEqual({ error: "rate_limited" });
+
+    // 403 (x-ratelimit-remaining: 0) -> rate_limited
+    const secondary403App = createApiApp({
+      fetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify({ message: "API rate limit exceeded" }), {
+            status: 403,
+            headers: {
+              "x-ratelimit-remaining": "0",
+              "x-ratelimit-reset": "1700003600",
+            },
+          }),
+      ),
+      now: () => 1_700_000_000_000,
+    });
+    const secondary403Res = await secondary403App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(secondary403Res.status).toBe(403);
+    expect(secondary403Res.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(await secondary403Res.json()).toEqual({ error: "rate_limited" });
+
+    // 403 (権限不足) -> forbidden
+    const forbidden403App = createApiApp({
+      fetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify({ message: "Resource not accessible by integration" }), {
+            status: 403,
+            headers: { "x-ratelimit-remaining": "4999" },
+          }),
+      ),
+      now: () => 1_700_000_000_000,
+    });
+    const forbidden403Res = await forbidden403App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(forbidden403Res.status).toBe(403);
+    expect(forbidden403Res.headers.get("X-RateLimit-Remaining")).toBe("4999");
+    expect(await forbidden403Res.json()).toEqual({ error: "forbidden" });
+
+    // GitHub 上流 401 -> 401 github_unauthorized
+    const upstream401App = createApiApp({
+      fetch: vi.fn(
+        async () => new Response(JSON.stringify({ message: "Bad credentials" }), { status: 401 }),
+      ),
+      now: () => 1_700_000_000_000,
+    });
+    const upstream401Res = await upstream401App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(upstream401Res.status).toBe(401);
+    expect(await upstream401Res.json()).toEqual({ error: "github_unauthorized" });
+
+    // ref 更新 409 -> 409 { error: "conflict" }
+    const refConflictApp = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/git/ref/heads/main") && method === "GET") {
+          return new Response(JSON.stringify({ object: { sha: BASE_COMMIT } }), { status: 200 });
+        }
+        if (url.endsWith(`/git/commits/${BASE_COMMIT}`) && method === "GET") {
+          return new Response(JSON.stringify({ tree: { sha: BASE_TREE } }), { status: 200 });
+        }
+        if (url.endsWith("/git/trees") && method === "POST") {
+          return new Response(JSON.stringify({ sha: NEW_TREE, tree: [] }), { status: 201 });
+        }
+        if (url.endsWith("/git/commits") && method === "POST") {
+          return new Response(JSON.stringify({ sha: NEW_COMMIT }), { status: 201 });
+        }
+        if (url.endsWith("/git/refs/heads/main") && method === "PATCH") {
+          return new Response(JSON.stringify({ message: "Conflict" }), { status: 409 });
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const refConflictRes = await refConflictApp.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(refConflictRes.status).toBe(409);
+    expect(await refConflictRes.json()).toEqual({ error: "conflict" });
   });
 });
