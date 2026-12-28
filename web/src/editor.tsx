@@ -60,6 +60,7 @@ function editorTheme(theme: Theme | undefined) {
 const themeCompartment = new Compartment();
 const tabWidthCompartment = new Compartment();
 const languageCompartment = new Compartment();
+const editableCompartment = new Compartment();
 
 function tabWidthExtension(tabWidth: TabWidth) {
   return [EditorState.tabSize.of(tabWidth), indentUnit.of(" ".repeat(tabWidth))];
@@ -148,6 +149,8 @@ export function Editor(props: {
   theme?: Theme;
   /** タブ幅（2 または 4）。変わると tabSize と indentUnit だけを差し替える */
   tabWidth?: TabWidth;
+  /** true の間はユーザー入力を受け付けない（初期復元中などの誤上書き防止） */
+  readOnly?: boolean;
   onChange: (value: string) => void;
   onReady: (view: EditorView) => void;
   /** ハイライトされた範囲がクリックされたときに、そのスレッドを通知する */
@@ -180,6 +183,7 @@ export function Editor(props: {
     EditorView.lineWrapping,
     themeCompartment.of(editorTheme(props.theme)),
     tabWidthCompartment.of(tabWidthExtension(props.tabWidth ?? 2)),
+    editableCompartment.of(EditorView.editable.of(!props.readOnly)),
     languageCompartment.of(languageExtensionForPath(props.path)),
     editorSyntaxHighlighting,
     // 行操作・Ctrl+D・折りたたみのキーは basicSetup が持つ。言語ごとに要るものだけを足す
@@ -286,6 +290,17 @@ export function Editor(props: {
     (tabWidth) => {
       if (!view) return;
       view.dispatch({ effects: tabWidthCompartment.reconfigure(tabWidthExtension(tabWidth ?? 2)) });
+    },
+  );
+
+  // 初期復元完了などで入力可否だけを切り替える
+  createEffect(
+    () => Boolean(props.readOnly),
+    (readOnly) => {
+      if (!view) return;
+      view.dispatch({
+        effects: editableCompartment.reconfigure(EditorView.editable.of(!readOnly)),
+      });
     },
   );
 

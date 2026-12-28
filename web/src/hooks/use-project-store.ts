@@ -23,6 +23,7 @@ import {
   readActiveProjectId,
   writeActiveProjectId,
   type ProjectRecord,
+  type ProjectRemote,
   type ProjectTemplate,
   type TemplateId,
 } from "../projects";
@@ -95,6 +96,22 @@ export interface ProjectStoreOptions {
   setTab: (tab: Tab) => void;
 }
 
+function sameFiles(a: Files, b: Files): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
+function sameProjectSnapshot(record: ProjectRecord, initial: InitialProject): boolean {
+  const recEntry = record.project.entry ?? record.project.active;
+  return (
+    record.project.active === initial.active &&
+    recEntry === initial.entry &&
+    sameFiles(record.project.files, initial.files)
+  );
+}
+
 /**
  * 原稿（files・active・entry）、プロジェクト一覧、保存（localStorage + ProjectRepository）、
  * ファイル操作。保存先の実装は repository の向こう側に閉じる
@@ -110,9 +127,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [view, setView] = createSignal<"editor" | "projects">(initialView);
   const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
   const [userTemplates, setUserTemplates] = createSignal<ProjectTemplate[]>([]);
-  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(
-    readActiveProjectId(localStorage),
-  );
+  // 初期復元が完了するまで activeProjectId を未確定にし、誤って既存リポジトリへ上書きしない
+  const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
 
   // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
   const [files, setFiles] = createSignal<Files>(initial.files);
@@ -120,23 +136,78 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [entry, setEntry] = createSignal<Entry>(initial.entry);
   const engine = () => engineOf(entry())!;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
+  // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave・ユーザー入力を抑止する
+  const [storeReadySignal, setStoreReadySignal] = createSignal(false);
+  const [storeInitializing, setStoreInitializing] = createSignal(true);
+  let storeReady = false;
+  const setStoreReady = (ready: boolean) => {
+    storeReady = ready;
+    setStoreReadySignal(ready);
+  };
+  // 初期読込に失敗したときは localStorage フォールバックへ保存を続けつつ「保存失敗」を示す
+  let initFailed = false;
 
   const appliedListeners: Array<() => void> = [];
+  const recordOpenedListeners: Array<(record: ProjectRecord) => void> = [];
   /** 別のプロジェクトを開いたときに呼ぶ処理を登録する（選択中スレッドの解除など） */
   const onProjectApplied = (listener: () => void) => {
     appliedListeners.push(listener);
   };
+  const onRecordOpened = (listener: (record: ProjectRecord) => void) => {
+    recordOpenedListeners.push(listener);
+  };
 
-  const persistProject = (project: Project, projectId = activeProjectId()) => {
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+
+  const persistProject = async (
+    project: Project,
+    projectId = activeProjectId(),
+  ): Promise<{ localOk: boolean; repoOk: boolean }> => {
+    let localOk = true;
     if (Object.hasOwn(project.files, MAIN_FILE)) {
-      saveProject(localStorage, project);
+      try {
+        saveProject(localStorage, project);
+      } catch {
+        // localStorage が容量超過しても IndexedDB（主作業コピー）への保存は必ず続行する
+        localOk = false;
+      }
     }
-    if (projectId) {
-      void repository.save(projectId, project);
+    if (!projectId) return { localOk, repoOk: localOk };
+    try {
+      await repository.save(projectId, project);
+      return { localOk, repoOk: true };
+    } catch {
+      return { localOk, repoOk: false };
     }
   };
 
-  const applyProjectRecord = (record: ProjectRecord) => {
+  const flushSave = async (): Promise<boolean> => {
+    if (debounceTimer !== undefined) {
+      clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    if (!storeReady) {
+      // 初期化中・初期化失敗中は遷移を止め、編集の消失や誤上書きを防ぐ
+      if (initFailed) {
+        const project: Project = { files: files(), active: active(), entry: entry() };
+        try {
+          if (Object.hasOwn(project.files, MAIN_FILE)) {
+            saveProject(localStorage, project);
+          }
+        } catch {
+          // localStorage も失敗しても状態表示は failed のままにする
+        }
+        setSaveState("failed");
+      }
+      return false;
+    }
+    const project: Project = { files: files(), active: active(), entry: entry() };
+    const { repoOk, localOk } = await persistProject(project);
+    setSaveState(repoOk && localOk ? "saved" : "failed");
+    return repoOk;
+  };
+
+  const applyProjectRecord = (record: ProjectRecord, notifyOpened = true) => {
     const nextEntry = record.project.entry ?? record.project.active;
     setActiveProjectId(record.id);
     writeActiveProjectId(localStorage, record.id);
@@ -145,7 +216,64 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setActive(record.project.active);
     setEntry(nextEntry);
     triggerCompile({ files: record.project.files, entry: nextEntry });
+    if (notifyOpened) {
+      for (const listener of recordOpenedListeners) listener(record);
+    }
   };
+
+  const refreshProjects = async () => {
+    setProjects(await repository.list());
+  };
+
+  const createProjectFromDataAndOpen = async (
+    project: Project,
+    createOptions: { title: string; remote?: ProjectRemote },
+  ): Promise<ProjectRecord | undefined> => {
+    if (!repository.createFromData) return undefined;
+    const created = await repository.createFromData(project, createOptions);
+    applyProjectRecord(created, false);
+    syncUrl("editor", created.id);
+    setView("editor");
+    await refreshProjects();
+    return created;
+  };
+
+  const saveRemoteSnapshot = async (
+    id: string,
+    nextProject: Project,
+    remote: ProjectRemote,
+    applyToEditor = true,
+  ): Promise<ProjectRecord | undefined> => {
+    if (debounceTimer !== undefined && id === activeProjectId()) {
+      clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    // IndexedDB 書き込みの await 中に入った入力で巻き戻らないよう、先に同期でエディタ状態へ反映する
+    if (applyToEditor && id === activeProjectId()) {
+      const nextEntry = nextProject.entry ?? nextProject.active;
+      setFiles({ ...nextProject.files });
+      if (nextProject.active !== active()) setActive(nextProject.active);
+      if (nextEntry !== entry()) setEntry(nextEntry);
+      triggerCompile({ files: nextProject.files, entry: nextEntry });
+      setSaveState("saved");
+    }
+    const updated = repository.saveWithRemote
+      ? await repository.saveWithRemote(id, nextProject, remote)
+      : await repository.save(id, nextProject);
+    await refreshProjects();
+    return updated;
+  };
+
+  const updateProjectRemoteOnly = async (
+    id: string,
+    remote: ProjectRemote,
+  ): Promise<ProjectRecord | undefined> => {
+    const updated = repository.updateRemote ? await repository.updateRemote(id, remote) : undefined;
+    await refreshProjects();
+    return updated;
+  };
+
+  const activeProject = createMemo(() => projects().find((item) => item.id === activeProjectId()));
 
   const syncUrl = (nextView: "editor" | "projects", projectId?: string) => {
     const url = new URL(window.location.href);
@@ -162,8 +290,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const openProjectsView = () => {
     const currentId = activeProjectId();
-    if (currentId) {
-      persistProject({ files: files(), active: active(), entry: entry() }, currentId);
+    if (storeReady && currentId) {
+      void persistProject({ files: files(), active: active(), entry: entry() }, currentId);
     }
     syncUrl("projects");
     setView("projects");
@@ -304,21 +432,40 @@ export function useProjectStore(options: ProjectStoreOptions) {
       if (projectsInitialized) return;
       projectsInitialized = true;
       void refreshTemplates();
-      void repository.ensureInitial().then((list) => {
-        setProjects(list);
-        const requestedId = new URLSearchParams(window.location.search).get("project");
-        const preferredId = requestedId ?? readActiveProjectId(localStorage);
-        const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
-        if (requestedId && matched) {
-          applyProjectRecord(matched);
-          return;
-        }
-        const resolvedId = matched?.id ?? list[0]?.id;
-        if (resolvedId) {
-          setActiveProjectId(resolvedId);
-          writeActiveProjectId(localStorage, resolvedId);
-        }
-      });
+      void repository.ensureInitial().then(
+        (list) => {
+          setProjects(list);
+          const requestedId = new URLSearchParams(window.location.search).get("project");
+          const preferredId = requestedId ?? readActiveProjectId(localStorage);
+          const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
+          const resolved = matched ?? list[0];
+          if (resolved) {
+            const untouched =
+              files() === initial.files && active() === initial.active && entry() === initial.entry;
+            if (requestedId && matched) {
+              applyProjectRecord(matched, true);
+            } else if (untouched && !sameProjectSnapshot(resolved, initial)) {
+              applyProjectRecord(resolved, false);
+            } else if (untouched) {
+              setActiveProjectId(resolved.id);
+              writeActiveProjectId(localStorage, resolved.id);
+            } else if (sameProjectSnapshot(resolved, initial)) {
+              // 初期表示と同じ原稿への編集なら同じ ID を引き継ぐ
+              setActiveProjectId(resolved.id);
+              writeActiveProjectId(localStorage, resolved.id);
+            }
+            // 読み込み中に別原稿へ編集が走った場合は既存レコードの ID を結び付けず保護する
+          }
+          setStoreReady(true);
+          setStoreInitializing(false);
+        },
+        () => {
+          initFailed = true;
+          setStoreReady(false);
+          setStoreInitializing(false);
+          setSaveState("failed");
+        },
+      );
 
       const onPopState = () => {
         const params = new URLSearchParams(window.location.search);
@@ -344,11 +491,10 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const runManualCompile = () => {
     const project = { files: files(), active: active(), entry: entry() };
-    try {
-      persistProject(project);
-      setSaveState("saved");
-    } catch {
-      setSaveState("failed");
+    if (storeReady) {
+      void persistProject(project).then(({ repoOk, localOk }) => {
+        setSaveState(repoOk && localOk ? "saved" : "failed");
+      });
     }
     triggerCompile({ files: project.files, entry: project.entry });
   };
@@ -361,12 +507,23 @@ export function useProjectStore(options: ProjectStoreOptions) {
     (project) => {
       setSaveState("saving");
       const timer = setTimeout(() => {
-        try {
-          persistProject(project);
-          setSaveState("saved");
-        } catch {
-          // 容量超過などで保存できなくても、プレビューの更新は止めない
+        debounceTimer = undefined;
+        if (storeReady) {
+          void persistProject(project).then(({ repoOk, localOk }) => {
+            setSaveState(repoOk && localOk ? "saved" : "failed");
+          });
+        } else if (initFailed) {
+          // 初期化失敗時は localStorage フォールバックへ保存を続けつつ「保存失敗」を表示する
+          if (Object.hasOwn(project.files, MAIN_FILE)) {
+            try {
+              saveProject(localStorage, project);
+            } catch {
+              // localStorage も失敗しても状態表示は failed のままにする
+            }
+          }
           setSaveState("failed");
+        } else {
+          setSaveState("saved");
         }
         const requested = compiler.requested();
         // ファイルの切り替えだけなら再コンパイルしない（compiling が戻らなくなる）
@@ -375,7 +532,11 @@ export function useProjectStore(options: ProjectStoreOptions) {
         if (settings().compileMode === "manual" && project.entry === requested.entry) return;
         triggerCompile({ files: project.files, entry: project.entry });
       }, DEBOUNCE_MS);
-      return () => clearTimeout(timer);
+      debounceTimer = timer;
+      return () => {
+        clearTimeout(timer);
+        if (debounceTimer === timer) debounceTimer = undefined;
+      };
     },
   );
 
@@ -436,10 +597,50 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setEntry(nextEntry);
     if (active() === path) setActive(nextEntry);
   };
+  const remapRemotePathMetadata = (mapPath: (path: string) => string) => {
+    const current = activeProject();
+    if (!current?.remote) return;
+    const remote = current.remote;
+    let changed = false;
+
+    let nextCrlfPaths: string[] | undefined;
+    if (remote.crlfPaths) {
+      nextCrlfPaths = remote.crlfPaths
+        .map((path) => {
+          const mapped = mapPath(path);
+          if (mapped !== path) changed = true;
+          return mapped;
+        })
+        .sort();
+    }
+
+    let nextMixedEolShas: Record<string, string> | undefined;
+    if (remote.mixedEolShas) {
+      nextMixedEolShas = {};
+      for (const [path, sha] of Object.entries(remote.mixedEolShas)) {
+        const mapped = mapPath(path);
+        if (mapped !== path) changed = true;
+        nextMixedEolShas[mapped] = sha;
+      }
+    }
+
+    if (!changed) return;
+    const { crlfPaths: _oldCrlf, mixedEolShas: _oldMixed, ...baseRemote } = remote;
+    const nextRemote: ProjectRemote = {
+      ...baseRemote,
+      ...(nextCrlfPaths && nextCrlfPaths.length > 0 ? { crlfPaths: nextCrlfPaths } : {}),
+      ...(nextMixedEolShas && Object.keys(nextMixedEolShas).length > 0
+        ? { mixedEolShas: nextMixedEolShas }
+        : {}),
+    };
+    void updateProjectRemoteOnly(current.id, nextRemote);
+  };
+
   const renamePath = (from: string, to: string) => {
     const wasActive = active() === from;
     const wasEntry = entry() === from;
     setFiles((prev) => renameFile(prev, from, to));
+    remapRemotePathMetadata((path) => (path === from ? to : path));
     if (wasActive) setActive(to);
     flush();
     if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
@@ -467,6 +668,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
       }
       return next;
     });
+    remapRemotePathMetadata(mapPath);
     if (prevActive.startsWith(prefix)) setActive(mapPath(prevActive));
     if (prevEntry.startsWith(prefix)) setEntry(mapPath(prevEntry));
   };
@@ -493,6 +695,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     projects,
     userTemplates,
     activeProjectId,
+    activeProject,
     files,
     setFiles,
     active,
@@ -501,6 +704,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setEntry,
     engine,
     saveState,
+    storeReady: storeReadySignal,
+    storeInitializing,
     paths,
     targets,
     sourcePaths,
@@ -508,6 +713,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
     activeIsImage,
     editorText,
     onProjectApplied,
+    onRecordOpened,
+    flushSave,
+    refreshProjects,
+    createProjectFromDataAndOpen,
+    saveRemoteSnapshot,
+    updateProjectRemoteOnly,
     openProjectsView,
     handleOpenProject,
     handleCreateProject,

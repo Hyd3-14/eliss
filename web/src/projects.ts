@@ -43,6 +43,20 @@ export interface ProjectTemplate {
   updatedAt?: number;
 }
 
+export interface ProjectRemote {
+  owner: string;
+  repo: string;
+  branch: string;
+  baseCommit: string;
+  baseShas: Record<string, string>;
+  /** GitHub tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8） */
+  unloadedPaths?: string[];
+  /** files() 内は LF に統一しつつ、SHA 計算・commit 送信時に CRLF へ戻す純 CRLF パス */
+  crlfPaths?: string[];
+  /** 改行混在ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は baseShas を維持する */
+  mixedEolShas?: Record<string, string>;
+}
+
 export interface ProjectRecord {
   id: string;
   title: string;
@@ -51,6 +65,7 @@ export interface ProjectRecord {
   updatedAt: number;
   lastOpenedAt: number;
   project: Project;
+  remote?: ProjectRemote;
 }
 
 export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
@@ -140,6 +155,68 @@ function cloneProject(project: Project): Project {
   };
 }
 
+export function cloneRemote(remote: ProjectRemote | undefined): ProjectRemote | undefined {
+  if (!remote) return undefined;
+  return {
+    owner: remote.owner,
+    repo: remote.repo,
+    branch: remote.branch,
+    baseCommit: remote.baseCommit,
+    baseShas: { ...remote.baseShas },
+    ...(remote.unloadedPaths ? { unloadedPaths: [...remote.unloadedPaths] } : {}),
+    ...(remote.crlfPaths ? { crlfPaths: [...remote.crlfPaths] } : {}),
+    ...(remote.mixedEolShas ? { mixedEolShas: { ...remote.mixedEolShas } } : {}),
+  };
+}
+
+function cloneRecord(record: ProjectRecord): ProjectRecord {
+  const remote = cloneRemote(record.remote);
+  return {
+    ...record,
+    project: cloneProject(record.project),
+    ...(remote ? { remote } : {}),
+  };
+}
+
+function isProjectRemote(value: unknown): value is ProjectRemote {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const rem = value as Partial<ProjectRemote>;
+  if (
+    typeof rem.owner !== "string" ||
+    typeof rem.repo !== "string" ||
+    typeof rem.branch !== "string" ||
+    typeof rem.baseCommit !== "string" ||
+    typeof rem.baseShas !== "object" ||
+    rem.baseShas === null ||
+    Array.isArray(rem.baseShas)
+  ) {
+    return false;
+  }
+  if (
+    rem.unloadedPaths !== undefined &&
+    (!Array.isArray(rem.unloadedPaths) ||
+      !rem.unloadedPaths.every((path) => typeof path === "string"))
+  ) {
+    return false;
+  }
+  if (
+    rem.crlfPaths !== undefined &&
+    (!Array.isArray(rem.crlfPaths) || !rem.crlfPaths.every((path) => typeof path === "string"))
+  ) {
+    return false;
+  }
+  if (
+    rem.mixedEolShas !== undefined &&
+    (typeof rem.mixedEolShas !== "object" ||
+      rem.mixedEolShas === null ||
+      Array.isArray(rem.mixedEolShas) ||
+      !Object.values(rem.mixedEolShas).every((sha) => typeof sha === "string"))
+  ) {
+    return false;
+  }
+  return Object.values(rem.baseShas).every((sha) => typeof sha === "string");
+}
+
 function isProjectRecord(value: unknown): value is ProjectRecord {
   if (typeof value !== "object" || value === null) return false;
   const rec = value as Partial<ProjectRecord>;
@@ -154,7 +231,8 @@ function isProjectRecord(value: unknown): value is ProjectRecord {
     rec.project !== null &&
     typeof rec.project.files === "object" &&
     rec.project.files !== null &&
-    typeof rec.project.active === "string"
+    typeof rec.project.active === "string" &&
+    (rec.remote === undefined || isProjectRemote(rec.remote))
   );
 }
 
@@ -207,7 +285,7 @@ function createMemoryStore(initial: readonly ProjectRecord[] = []): ProjectStore
       return map.get(id);
     },
     async put(record) {
-      map.set(record.id, { ...record, project: cloneProject(record.project) });
+      map.set(record.id, cloneRecord(record));
     },
     async delete(id) {
       map.delete(id);
@@ -238,7 +316,7 @@ export function createStorageFallbackStore(storage: Storage): ProjectStore {
     },
     async put(record) {
       const all = readAll().filter((rec) => rec.id !== record.id);
-      all.push({ ...record, project: cloneProject(record.project) });
+      all.push(cloneRecord(record));
       writeAll(all);
     },
     async delete(id) {
@@ -292,9 +370,7 @@ function createIndexedDbStore(factory: IDBFactory): ProjectStore {
       return isProjectRecord(row) ? row : undefined;
     },
     async put(record) {
-      await run("readwrite", (store) =>
-        store.put({ ...record, project: cloneProject(record.project) }),
-      );
+      await run("readwrite", (store) => store.put(cloneRecord(record)));
     },
     async delete(id) {
       await run("readwrite", (store) => store.delete(id));
@@ -374,9 +450,57 @@ export async function openProject(
   return updated;
 }
 
+export async function createProjectFromData(
+  project: Project,
+  options: {
+    title: string;
+    remote?: ProjectRemote;
+    store?: ProjectStore;
+    now?: number;
+  },
+): Promise<ProjectRecord> {
+  const store = options.store ?? getDefaultProjectStore();
+  const now = options.now ?? Date.now();
+  const clonedProject = cloneProject(project);
+  const remote = cloneRemote(options.remote);
+  const record: ProjectRecord = {
+    id: createProjectId(),
+    title: options.title.trim() || inferProjectTitle(clonedProject, "Untitled"),
+    engine: projectEngineOf(clonedProject),
+    createdAt: now,
+    updatedAt: now,
+    lastOpenedAt: now,
+    project: clonedProject,
+    ...(remote ? { remote } : {}),
+  };
+  await store.put(record);
+  return record;
+}
+
 export async function saveProjectRecord(
   id: string,
   project: Project,
+  options: { store?: ProjectStore; now?: number; remote?: ProjectRemote } = {},
+): Promise<ProjectRecord | undefined> {
+  const store = options.store ?? getDefaultProjectStore();
+  const existing = await store.get(id);
+  if (!existing) return undefined;
+  const now = options.now ?? Date.now();
+  const nextRemote = cloneRemote(options.remote ?? existing.remote);
+  const updated: ProjectRecord = {
+    ...existing,
+    engine: projectEngineOf(project),
+    updatedAt: now,
+    project: cloneProject(project),
+    ...(nextRemote ? { remote: nextRemote } : {}),
+  };
+  await store.put(updated);
+  return updated;
+}
+
+export async function updateProjectRemote(
+  id: string,
+  remote: ProjectRemote,
   options: { store?: ProjectStore; now?: number } = {},
 ): Promise<ProjectRecord | undefined> {
   const store = options.store ?? getDefaultProjectStore();
@@ -385,9 +509,9 @@ export async function saveProjectRecord(
   const now = options.now ?? Date.now();
   const updated: ProjectRecord = {
     ...existing,
-    engine: projectEngineOf(project),
     updatedAt: now,
-    project: cloneProject(project),
+    project: cloneProject(existing.project),
+    remote: cloneRemote(remote),
   };
   await store.put(updated);
   return updated;
