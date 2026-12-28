@@ -16,7 +16,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
   - レビュー: 返信・解決・絞り込み（[#59](https://github.com/Hyd3-14/eliss/issues/59)）、その場コメント入力と未対応の巡回（[#60](https://github.com/Hyd3-14/eliss/issues/60)）、保存状態と未対応件数の常設表示（[#67](https://github.com/Hyd3-14/eliss/issues/67)）、指摘種別とブロッカー属性（[#105](https://github.com/Hyd3-14/eliss/issues/105)）、修正案の採用（[#103](https://github.com/Hyd3-14/eliss/issues/103)）、孤児コメントの再アンカー支援（[#104](https://github.com/Hyd3-14/eliss/issues/104)）、修正対照表の生成と提出前検査（[#107](https://github.com/Hyd3-14/eliss/issues/107)）、PDF 上の選択からのコメント作成（[#102](https://github.com/Hyd3-14/eliss/issues/102)）
   - 画面: デザイン基盤（[#58](https://github.com/Hyd3-14/eliss/issues/58), [#75](https://github.com/Hyd3-14/eliss/issues/75), [#86](https://github.com/Hyd3-14/eliss/issues/86), [#93](https://github.com/Hyd3-14/eliss/issues/93)）、ペイン配置の切替（[#66](https://github.com/Hyd3-14/eliss/issues/66)）、専用 PDF.js ビューワ（[#94](https://github.com/Hyd3-14/eliss/issues/94)）、モバイル向けの1カラム画面（[#57](https://github.com/Hyd3-14/eliss/issues/57)）、PDF の段落単位の選択とコピー（[#88](https://github.com/Hyd3-14/eliss/issues/88)）、目的別モード切替（[#109](https://github.com/Hyd3-14/eliss/issues/109)）
   - 編集: ファイルツリー操作（[#97](https://github.com/Hyd3-14/eliss/issues/97)）、画像と `.bib` の素材（[#63](https://github.com/Hyd3-14/eliss/issues/63)）、補完・アウトライン・横断検索置換・VS Code 互換ショートカット（[#62](https://github.com/Hyd3-14/eliss/issues/62)）
-  - CLI と連携: `REVIEW.md` の書き出し（[#65](https://github.com/Hyd3-14/eliss/issues/65)）、AI エージェント向けの `context --json` と stdio MCP サーバー（[#106](https://github.com/Hyd3-14/eliss/issues/106)）
+  - CLI と連携: `REVIEW.md` の書き出し（[#65](https://github.com/Hyd3-14/eliss/issues/65)）、AI エージェント向けの `context --json` と stdio MCP サーバー（[#106](https://github.com/Hyd3-14/eliss/issues/106)）、Web・CLI・MCP サーバーのレビュー処理を TypeScript の共通パッケージ `packages/review-core` に一本化（[#157](https://github.com/Hyd3-14/eliss/issues/157)）
   - CI: Web の e2e は、web に影響する変更のときだけ実行する（[#27](https://github.com/Hyd3-14/eliss/issues/27)）
 - open の PR は、0.3.0 のリリース（[#91](https://github.com/Hyd3-14/eliss/issues/91)）と依存更新（[#73](https://github.com/Hyd3-14/eliss/issues/73)）である。
 
@@ -124,9 +124,17 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 勝ち筋はアプリではなく仕様に置く。コメントの sidecar 形式と CLI の取り決めを仕様として公開し、他のツールが対応できる形にする。アンカーは W3C Web Annotation の TextQuoteSelector に寄せる。階段は、自分の研究室の標準、界隈の標準の順で考える。
 
+## CLI の言語: TypeScript（2026-12-27 決定）
+
+本実装の CLI と stdio MCP サーバーは TypeScript で書き、Web と同じ共通パッケージ `packages/review-core` を呼ぶ（[#157](https://github.com/Hyd3-14/eliss/issues/157)）。試作の Python 版（`tools/eliss_review.py`、`tools/eliss_review_mcp.py`）は撤去した。
+
+- 理由: アンカー解決、再アンカー、修正案の採用は Web と CLI の両方が使う。Python と TypeScript に二重実装すると、片方だけ直したときに同じ `.review/` の解釈が食い違う。
+- 実行時の依存は持たず、Node.js 22.18 以上の型除去（[Node.js: Modules: TypeScript](https://nodejs.org/api/typescript.html)）でビルドせずに動かす。
+- 単一バイナリで配る案（Go）は、Web と実装を共有できないので採らなかった。配布の形は Stage 3 で改めて決める。
+
 ## 未決定事項
 
-- 本実装の CLI 言語（試作は Python。単一バイナリで配るなら Go、Web と揃えるなら TypeScript）
+- 現在はない。
 
 ## 次の一手
 

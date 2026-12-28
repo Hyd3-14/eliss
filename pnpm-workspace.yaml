@@ -1,3 +1,6 @@
+packages:
+  - web
+  - packages/*
 minimumReleaseAgeExclude:
   - "@cloudflare/build-output-utils@1.0.0"
   - "@cloudflare/config@1.0.0"

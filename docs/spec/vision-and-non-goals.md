@@ -24,7 +24,7 @@ Eliss は、**組版 PDF を見ながら書き・選択コメントし・AI の 
 
 範囲の膨張を防ぎ、論文コックピットとしての軽さと信頼性を保つため、次を Non-Goal とします。
 
-1. **Agent 実行機能の内蔵**: チャット UI や Agent の実行基盤は重く、ADE の領域です。Eliss は Agent を内蔵せず、`.review/` 形式・CLI（`tools/eliss_review.py`）・stdio MCP サーバー（`tools/eliss_review_mcp.py`）による疎結合連携に徹します。
+1. **Agent 実行機能の内蔵**: チャット UI や Agent の実行基盤は重く、ADE の領域です。Eliss は Agent を内蔵せず、`.review/` 形式・CLI（`packages/review-core/src/cli.ts`）・stdio MCP サーバー（`packages/review-core/src/mcp.ts`）による疎結合連携に徹します。
 2. **フル機能 Git クライアント**: `rebase`、`cherry-pick`、複雑なブランチグラフ操作、コンフリクトの細粒度エディタは持ちません。UI で扱う Git 操作は最小 3 操作に絞ります（詳細は [files-git-and-distribution.md](files-git-and-distribution.md)）。
 3. **リアルタイム同時編集（CRDT / OT）の自作**: 個人開発の範囲を超えるため、同期編集の自作は行いません。
 4. **アカウント基盤の自作**: 認証は Cloudflare Access や GitHub OAuth などの既存基盤を借ります。

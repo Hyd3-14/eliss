@@ -1,12 +1,13 @@
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { t } from "./i18n";
-import type { ResolvedThread } from "./review";
+import { PDF_MB, type ResolvedThread } from "./review";
 import type { Diagnostic } from "./typst";
 
-/** 提出前検査（#107）。判定は純粋関数で、PDF の読み取りだけが pdf.js に依存する */
+/**
+ * 提出前検査（#107）。判定は純粋関数で、PDF の読み取りだけが pdf.js に依存する。
+ * 容量の 1MB（PDF_MB）は CLI の `--max-size-mb` と共通の値を使う。
+ */
 
-/** 容量の 1MB。提出要件の「1.5MB」は小数の MB と読み、CLI（`--max-size-mb`）と同じ 1,000,000 バイトで数える */
-export const PDF_MB = 1_000_000;
 export const MAX_SIZE_MB_STORAGE_KEY = "eliss-web:max-size-mb";
 
 export interface PdfFacts {

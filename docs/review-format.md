@@ -2,7 +2,7 @@
 
 Eliss のレビューコメントを、アプリのデータベースではなく論文 repo の中に残すための形式。正式な記録は Git に置き、ツールはこの形式の読み書きをするだけの存在にする。勝ち筋はアプリではなく仕様にある、という[設計メモ](2026-12-07-design.md)の判断を、最初に形にしたものがこの文書である。
 
-試作の実装は `tools/eliss_review.py`（Python 標準ライブラリのみ）。スキーマは [`schema/review.schema.json`](../schema/review.schema.json)。
+実装は TypeScript の共通パッケージ `packages/review-core` に1つだけ置き、Web エディタ（`web/`）、CLI（`packages/review-core/src/cli.ts`）、stdio MCP サーバー（`packages/review-core/src/mcp.ts`）が同じ関数を呼ぶ。CLI と MCP サーバーは実行時の依存を持たず、Node.js 22.18 以上の型除去でそのまま動く。スキーマは [`schema/review.schema.json`](../schema/review.schema.json)。
 
 ## ファイル配置
 
@@ -20,7 +20,7 @@ Eliss のレビューコメントを、アプリのデータベースではな�
 | `id` | スレッドの識別子 |
 | `target` | アンカーの対象ファイル（プロジェクトルートからの相対パス） |
 | `anchor` | アンカー（下記） |
-| `position` | 最後にアンカーを解決したときの位置（文字オフセットと行番号）。控えであり、正式な記録ではない |
+| `position` | 最後にアンカーを解決したときの位置（文字オフセットと行番号）。オフセットは UTF-16 のコード単位で数える。控えであり、正式な記録ではない |
 | `status` | `open`（未対応）、`resolved`（解決）、`orphaned`（引用文が原稿から見つからない） |
 | `created_at` / `updated_at` | UTC の ISO 8601 |
 | `comments` | コメントの配列。先頭がスレッドを開いたコメントで、以降が返信 |
@@ -159,21 +159,22 @@ repo で集計（著者別コメント数）するには、同じ人が同じ文
 - 全コマンドが `--json` で機械可読な出力を返す。AI エージェントと MCP の変換層はこの出力に乗る。
 - `context <thread-id> [--lines N]` は、1スレッドに対応するために要る情報を1回で返す（「文脈パック」を参照）。
 - CLI と MCP サーバーは、対象ファイルと `.review/` 内のファイルが `--project` のルート外（`..`、絶対パス、symlink の先）になる操作を拒否する。`export --out` と `dashboard --out` の出力先は利用者の指定どおりで、MCP サーバーはこの2つを公開しない。
-- MCP サーバー `tools/eliss_review_mcp.py` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`、`review_reanchor_candidates`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
+- MCP サーバー `packages/review-core/src/mcp.ts` は、CLI と同じ関数を stdio で公開する（`review_list`、`review_context`、`review_add`、`review_reply`、`review_resolve`、`review_reanchor_candidates`）。設定例は [README](../README.md) の「AI エージェントからの利用（MCP）」に置く。
 - コマンドは `add`、`list`、`context`、`reply`、`resolve`、`reanchor`、`migrate`、`stats`、`export`、`report`、`preflight`、`dashboard`。
-- `reanchor --suggest-candidates [--thread <id>]` は孤児の再アンカー候補を出すだけで、書き換えない。`reanchor --thread <id> --candidate <番号>` は候補（1始まり）へ、`reanchor --thread <id> --start <n> --end <n>` は指定の文字オフセット（Unicode のコードポイント数）の範囲へ付け直す。どちらも孤児でないスレッドは拒否する。`reanchor` の `--json` はサブコマンドの後にも置ける。
+- `reanchor --suggest-candidates [--thread <id>]` は孤児の再アンカー候補を出すだけで、書き換えない。`reanchor --thread <id> --candidate <番号>` は候補（1始まり）へ、`reanchor --thread <id> --start <n> --end <n>` は指定の文字オフセット（UTF-16 のコード単位数。JavaScript の文字列の添字と同じで、BMP の外の文字は2と数える）の範囲へ付け直す。どちらも孤児でないスレッドは拒否する。`reanchor` の `--json` はサブコマンドの後にも置ける。
 - `export` はレビューをファイル別に、引用、状態、コメントを並べた読む用の Markdown にする。既定は標準出力で、`--out REVIEW.md` でファイルへ書く。生成物は控えであり、正式な記録は `.review/` のままである。
 - `add` は `--kind <種別>` と `--blocking` で指摘の分類を付けられる（どちらも任意）。`list` は同じ2つの指定と `--status` で絞り込める（例 `--json list --status open --kind typo`）。MCP の `review_add`、`review_list` も `kind`、`blocking` を受け付ける。`review_list` の `blocking: false` はブロッカー以外だけを返す。
 - `reply` は `--suggestion <置き換え案>` で修正案を付けられる（MCP の `review_reply` は `suggestion`）。
 - `add` は `--quote` か `--label`（Typst のラベル名）でアンカーを指定する。`--author` は `add` と `reply` で省ける（「author と Git identity」を参照）。
-- `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--json` と `--project` はサブコマンドより前に置く。
+- `--project` でプロジェクトルートを指定する（既定はカレントディレクトリ）。`--project` はサブコマンドより前に置き、`--json` は前後どちらにも置ける。
+- 終了コードは、成功が 0、利用者のエラー（引用文が見つからない、ルート外のパスなど）と `preflight` の NG が 1、引数の誤りが 2。エラーの理由は標準エラー出力に出す。
 
 - `report --since <commit|tag> [--format md|typ|tex|json]` は、基準点より後に解決されたスレッドの修正対照表（指摘内容 / 対応・修正内容 / 対象ファイル・節）を標準出力へ出す。「後に解決された」は、基準点の commit の `.review/` でそのスレッドが未作成か未解決であること（解決済みでもコメントが増えていれば含める）。対応・修正内容は返信コメントと、引用箇所に重なる `git diff` の行を並べる。`tex` 形式は `longtable` パッケージが要る。
 - `preflight [--max-pages N] [--max-size-mb MB] [--forbid-outline] [--pdf <path>] [--json]` は、未対応コメント（ブロッカー件数つき）、孤児コメント、未解決参照、ページ数（`--max-pages`）、PDF 容量（`--max-size-mb`。1MB は 1,000,000 バイト。正の数のみ）、しおり・注釈の有無（`--forbid-outline`）を検査し、NG が1つでもあれば終了コード 1 を返す。`.review/` は書き換えない。コンパイルはしないため、未解決参照は原稿の参照とラベル・文献キーの突き合わせ、本文の `??`、LaTeX の `.log` で調べる。ページ数・容量・しおり・注釈は `--pdf`（既定は `main.pdf`）から調べるので、先にコンパイルしておく。PDF が無い、または読めないときは、指定した検査は NG になる。
 
 ## 文脈パック
 
-`python3 tools/eliss_review.py --project <dir> --json context <thread-id> [--lines N]` は次を返す。
+`node packages/review-core/src/cli.ts --project <dir> --json context <thread-id> [--lines N]` は次を返す。
 
 | キー | 内容 |
 | --- | --- |

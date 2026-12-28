@@ -44,29 +44,31 @@
 実装に着手済みで、次の2つが動く。段階の進み具合と次の一手は [ロードマップ](docs/roadmap.md) の「現在地」「次の一手」を見る。
 
 - Web エディタ v0（`web/`）: 公開済み（https://eliss-web.hyd3-14.workers.dev/）
-- レビュー形式 v0 と CLI の試作（`tools/`）
+- レビュー形式 v0 の共通実装と CLI・MCP サーバー（`packages/review-core`）
 
 ## Web エディタ
 
 ブラウザで動く Typst エディタ（`.tex` のコンパイルにも対応）が `web/` にある。左で原稿を編集すると、ブラウザ内でコンパイルして右に PDF プレビューを出す。開発とデプロイの手順は `web/README.md` を参照する。
 
-## レビュー形式と CLI の試作
+## レビュー形式と CLI
 
-コメントを repo 内の sidecar（`.review/`）に持つ形式の仕様は [レビュー形式の仕様](docs/review-format.md) に置く。実装は `tools/`、サンプル原稿は `examples/`、テストは `tests/` にある。ブラウザへの接続は未実装である。
+コメントを repo 内の sidecar（`.review/`）に持つ形式の仕様は [レビュー形式の仕様](docs/review-format.md) に置く。実装は TypeScript の共通パッケージ `packages/review-core` に1つだけあり、Web エディタ、CLI、MCP サーバーが同じ関数を呼ぶ。サンプル原稿は `examples/` にある。
+
+CLI と MCP サーバーは Node.js 22.18 以上で、ビルドも追加の依存もなく動く（Node.js の型除去で `.ts` をそのまま実行する）。下の例は Eliss の repo の直下で実行する。別の場所から使うときは、`packages/review-core/src/cli.ts` を絶対パスで指定する。
 
 コメントをまとめて読むには、`.review/` から Markdown を書き出して GitHub の画面で開く。
 
 ```sh
-python3 tools/eliss_review.py --project examples/sample-paper export --out REVIEW.md
+node packages/review-core/src/cli.ts --project examples/sample-paper export --out REVIEW.md
 ```
 
 投稿や提出の前には、基準にする commit かタグより後の修正対照表を作り、提出前検査を通す。
 
 ```sh
-python3 tools/eliss_review.py --project <論文repo> report --since <tag> --format typ
-python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8
+node packages/review-core/src/cli.ts --project <論文repo> report --since <tag> --format typ
+node packages/review-core/src/cli.ts --project <論文repo> preflight --max-pages 8
 # SCIS: 8ページ以内・1.5MB以内・しおりと注釈なし
-python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8 --max-size-mb 1.5 --forbid-outline
+node packages/review-core/src/cli.ts --project <論文repo> preflight --max-pages 8 --max-size-mb 1.5 --forbid-outline
 ```
 
 ## AI エージェントからの利用（MCP）
@@ -74,10 +76,10 @@ python3 tools/eliss_review.py --project <論文repo> preflight --max-pages 8 --m
 `context` は、1スレッドのコメント、本文の前後、同じファイルの他の未対応スレッドをまとめて返す。
 
 ```sh
-python3 tools/eliss_review.py --project <論文repo> --json context <thread-id> --lines 20
+node packages/review-core/src/cli.ts --project <論文repo> --json context <thread-id> --lines 20
 ```
 
-stdio の MCP サーバーは `tools/eliss_review_mcp.py` で、`--project` に指定した論文 repo だけを読み書きする。Python 3.9 以上が必要で、追加の依存は無い。下の例のパスは絶対パスに置き換える。
+stdio の MCP サーバーは `packages/review-core/src/mcp.ts` で、`--project` に指定した論文 repo だけを読み書きする。Node.js 22.18 以上が必要で、追加の依存は無い。下の例のパスは絶対パスに置き換える。
 
 Claude Code（論文 repo の `.mcp.json`）と Antigravity（`~/.gemini/config/mcp_config.json`）は同じ形で書く。
 
@@ -85,8 +87,8 @@ Claude Code（論文 repo の `.mcp.json`）と Antigravity（`~/.gemini/config/
 {
   "mcpServers": {
     "eliss-review": {
-      "command": "python3",
-      "args": ["/path/to/eliss/tools/eliss_review_mcp.py", "--project", "/path/to/paper"]
+      "command": "node",
+      "args": ["/path/to/eliss/packages/review-core/src/mcp.ts", "--project", "/path/to/paper"]
     }
   }
 }
@@ -96,8 +98,8 @@ Codex の設定は JSON ではなく TOML（`~/.codex/config.toml`）で書く�
 
 ```toml
 [mcp_servers.eliss-review]
-command = "python3"
-args = ["/path/to/eliss/tools/eliss_review_mcp.py", "--project", "/path/to/paper"]
+command = "node"
+args = ["/path/to/eliss/packages/review-core/src/mcp.ts", "--project", "/path/to/paper"]
 ```
 
 孤児の再アンカー候補は `review_reanchor_candidates` で取得できる（付け直しは CLI の `reanchor`）。返信と追加の `author` を省くと、`git config user.email` を `.review/authors.json` で引く（[レビュー形式の仕様](docs/review-format.md)）。
