@@ -214,6 +214,7 @@ export function ReviewPanel(props: {
                   ) {
                     return;
                   }
+                  if (props.selectedId === item().thread.id) return;
                   props.onSelect(item());
                 }}
               >

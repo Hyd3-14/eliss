@@ -2362,7 +2362,7 @@ button.preflight-item:hover {
   font-weight: 700;
 }
 
-/* 幅 1024px 前後でも、最も長いコンパイル状態と重ならないように詰める */
+/* 幅 1100px 以下でもヘッダーを 1 段に保ち、最も長いコンパイル状態と重ならないように詰める */
 @media (min-width: 761px) and (max-width: 1100px) {
   .app-header {
     gap: 8px;
@@ -2374,18 +2374,42 @@ button.preflight-item:hover {
   }
 }
 
-/* 操作が1行に収まらない幅では、状態表示を潰さずに折り返す */
+/* 761〜860px では補助表示を省略し、選択中モードラベルを出しつつ 1 段を維持する */
+@media (min-width: 761px) and (max-width: 860px) {
+  .app-header {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .header-group {
+    gap: 4px;
+  }
+
+  .app-title,
+  .engine-badge,
+  .save-state .save-label {
+    display: none;
+  }
+
+  .header-group .button {
+    padding: 4px 6px;
+  }
+
+  .header-group .icon-button {
+    padding: 4px;
+  }
+}
+
+/* 操作が1行に収まらない幅でも、ヘッダーを 1 段のまま維持する */
 @media (min-width: 761px) and (max-width: 1023px) {
   .app-header {
-    flex-wrap: wrap;
-    height: auto;
+    flex-wrap: nowrap;
     min-height: 48px;
-    padding-block: 4px;
-    row-gap: 4px;
   }
 
   .header-status {
-    flex: 1 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
   }
 }
 
@@ -3101,7 +3125,8 @@ button.preflight-item:hover {
 
 /* .md を開いている間、PDF プレビューは状態（倍率・スクロール）を保ったまま隠す */
 .preview-pane.showing-markdown .pdf-viewer,
-.preview-pane.showing-markdown .preview-empty {
+.preview-pane.showing-markdown .preview-empty,
+.preview-pane.showing-markdown .preview-stale-note {
   display: none;
 }
 

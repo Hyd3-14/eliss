@@ -218,25 +218,48 @@ test("Desktopの主要ボタン・ツリー操作・レビュー行の当たり�
   expect(smallTargets).toEqual([]);
 });
 
-test("狭幅900pxでは選択中の目的別モードだけラベルが表示される", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 800 });
+test("狭幅761〜900pxではヘッダーが1段に収まり、選択中の目的別モードだけラベルが表示される", async ({
+  page,
+}) => {
   await seedProjectWithComment(page);
-  await page.goto("/");
-  await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
+  for (const locale of ["ja", "en"] as const) {
+    await page.addInitScript((loc) => {
+      localStorage.setItem("eliss-web:locale", loc);
+    }, locale);
+    for (const width of [761, 800, 900]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      await expect(page.locator('.app-header [role="status"]')).toHaveText(
+        locale === "ja" ? "コンパイル成功" : "Compiled",
+      );
 
-  const visibleLabels = await page.locator(".header-modes [data-purpose]").evaluateAll((buttons) =>
-    buttons.map((b) => {
-      const label = b.querySelector(".purpose-name");
-      return {
-        purpose: b.getAttribute("data-purpose"),
-        pressed: b.getAttribute("aria-pressed"),
-        labelVisible: label ? getComputedStyle(label).display !== "none" : false,
-      };
-    }),
-  );
-  const pressedVisible = visibleLabels.filter((x) => x.pressed === "true");
-  const unpressedVisible = visibleLabels.filter((x) => x.pressed === "false" && x.labelVisible);
-  expect(pressedVisible).toHaveLength(1);
-  expect(pressedVisible[0].labelVisible).toBe(true);
-  expect(unpressedVisible).toHaveLength(0);
+      const metrics = await page.locator(".app-header").evaluate((header) => {
+        const hRect = header.getBoundingClientRect();
+        return {
+          height: hRect.height,
+          overflowX: header.scrollWidth - header.clientWidth,
+        };
+      });
+      expect(metrics.height, `${locale} width=${width}`).toBeLessThanOrEqual(52);
+      expect(metrics.overflowX, `${locale} width=${width}`).toBeLessThanOrEqual(0);
+
+      const visibleLabels = await page
+        .locator(".header-modes [data-purpose]")
+        .evaluateAll((buttons) =>
+          buttons.map((b) => {
+            const label = b.querySelector(".purpose-name");
+            return {
+              purpose: b.getAttribute("data-purpose"),
+              pressed: b.getAttribute("aria-pressed"),
+              labelVisible: label ? getComputedStyle(label).display !== "none" : false,
+            };
+          }),
+        );
+      const pressedVisible = visibleLabels.filter((x) => x.pressed === "true");
+      const unpressedVisible = visibleLabels.filter((x) => x.pressed === "false" && x.labelVisible);
+      expect(pressedVisible, `${locale} width=${width}`).toHaveLength(1);
+      expect(pressedVisible[0].labelVisible, `${locale} width=${width}`).toBe(true);
+      expect(unpressedVisible, `${locale} width=${width}`).toHaveLength(0);
+    }
+  }
 });

@@ -67,8 +67,16 @@ export function App(props: AppProps) {
 
   const initial = loadInitialProject();
   const compiler = useCompiler({ files: initial.files, entry: initial.entry });
-  const { compiling, progress, pdf, diagnostics, compileStage, compileState, statusText } =
-    compiler;
+  const {
+    compiling,
+    progress,
+    pdf,
+    diagnostics,
+    compileStage,
+    compileState,
+    isStalePdf,
+    statusText,
+  } = compiler;
   const store = useProjectStore({
     initial,
     repository: props.repository ?? createLocalDemoRepository(initial),
@@ -446,7 +454,7 @@ export function App(props: AppProps) {
             />
             <div
               class={`preview-pane${isMarkdownPath(active()) ? " showing-markdown" : ""}${
-                compileState() === "error" ? " has-compile-error" : ""
+                isStalePdf() ? " has-compile-error" : ""
               }`}
               ref={previewPane}
             >
@@ -475,7 +483,7 @@ export function App(props: AppProps) {
               >
                 {(current) => (
                   <>
-                    <Show when={compileState() === "error"}>
+                    <Show when={isStalePdf()}>
                       <div class="preview-stale-note">
                         {t("diagnostics.previewError", {
                           count: Math.max(

@@ -33,6 +33,8 @@ export function useCompiler(initial: CompileInput) {
     if (compiling()) return queued() ? "waiting" : "running";
     return result()?.hasError ? "error" : "success";
   };
+  /** 今回のコンパイルで PDF が生成されず、直前の成功 PDF を保持している状態 */
+  const isStalePdf = () => compileState() === "error" && !result()?.pdf && Boolean(pdf());
   const statusText = () => {
     if (compiling()) return queued() ? t("compile.waiting") : compileStage();
     if (!result()?.hasError) return t("compile.success");
@@ -121,6 +123,7 @@ export function useCompiler(initial: CompileInput) {
     diagnostics,
     compileStage,
     compileState,
+    isStalePdf,
     statusText,
   };
 }
