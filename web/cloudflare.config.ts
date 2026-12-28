@@ -8,8 +8,8 @@ export default defineConfig({
     entrypoint,
     assets: {
       notFoundHandling: "single-page-application",
-      // /tlnet/ は静的資産ではなく Worker から R2 の TeX Live スナップショットを返す。
-      runWorkerFirst: ["/tlnet/*"],
+      // /tlnet/* は R2 の TeX Live スナップショット、/api/* は Hono ベースの認証・GitHub 中継を Worker で処理する。
+      runWorkerFirst: ["/tlnet/*", "/api/*"],
     },
     env: {
       // 固定日付の TeX Live スナップショットを置くバケット。バケット名の正は
