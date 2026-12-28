@@ -318,6 +318,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         shas: { "notes.md": newNotesSha },
         skippedPaths: [],
         unloadedPaths: [],
+        crlfPaths: [],
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: editedMainContent }]),
       commitAndSyncShas: vi
@@ -386,6 +387,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
         shas: { "main.typ": remoteMainSha },
         skippedPaths: [],
         unloadedPaths: [],
+        crlfPaths: [],
       })),
       buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: localMain }]),
       commitAndSyncShas: vi.fn(async () => {

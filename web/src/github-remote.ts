@@ -133,17 +133,32 @@ export async function computeGitBlobSha(bytes: Uint8Array): Promise<string> {
   return hex;
 }
 
-/** 既存の fileBytes() と整合させてテキスト（UTF-8）/ 画像（data URL 復号）の Git blob SHA を計算する */
-export function computeFileBlobSha(path: string, content: string): Promise<string> {
-  return computeGitBlobSha(fileBytes(path, content));
+function restoreCrlfIfNeeded(path: string, content: string, crlfSet?: ReadonlySet<string>): string {
+  if (!crlfSet || !crlfSet.has(path) || imageTypeOf(path) !== undefined) {
+    return content;
+  }
+  return content.replace(/\n/g, "\r\n");
 }
 
-export async function computeAllBlobShas(files: Files): Promise<Record<string, string>> {
+/** 既存の fileBytes() と整合させてテキスト（UTF-8）/ 画像（data URL 復号）の Git blob SHA を計算する */
+export function computeFileBlobSha(
+  path: string,
+  content: string,
+  crlfSet?: ReadonlySet<string>,
+): Promise<string> {
+  return computeGitBlobSha(fileBytes(path, restoreCrlfIfNeeded(path, content, crlfSet)));
+}
+
+export async function computeAllBlobShas(
+  files: Files,
+  crlfPaths?: readonly string[],
+): Promise<Record<string, string>> {
+  const crlfSet = crlfPaths && crlfPaths.length > 0 ? new Set(crlfPaths) : undefined;
   const entries = Object.entries(files);
   const result: Record<string, string> = {};
   await Promise.all(
     entries.map(async ([path, content]) => {
-      result[path] = await computeFileBlobSha(path, content);
+      result[path] = await computeFileBlobSha(path, content, crlfSet);
     }),
   );
   return result;
@@ -158,19 +173,26 @@ export function isElissSupportedPath(path: string): boolean {
 }
 
 export type DecodedFileContent =
-  | { readonly ok: true; readonly content: string }
+  | { readonly ok: true; readonly content: string; readonly crlf: boolean }
   | { readonly ok: false; readonly reason: "non_utf8" };
 
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** バイナリバイト列を Files の値（画像は data URL、それ以外は厳密 UTF-8 / BOM 保持）へ変換する */
+/**
+ * バイナリバイト列を Files の値（画像は data URL、それ以外は LF 統一の厳密 UTF-8 / BOM 保持）へ変換する。
+ * CRLF を含んでいた場合は crlf: true を返し、SHA 計算・commit 送信時のみ CRLF へ復元する。
+ */
 export function tryBytesToFileContent(path: string, bytes: Uint8Array): DecodedFileContent {
   const imageType = imageTypeOf(path);
   if (imageType !== undefined) {
-    return { ok: true, content: toDataUrl(imageType, bytes) };
+    return { ok: true, content: toDataUrl(imageType, bytes), crlf: false };
   }
   try {
-    return { ok: true, content: strictUtf8Decoder.decode(bytes) };
+    const decoded = strictUtf8Decoder.decode(bytes);
+    if (decoded.includes("\r\n")) {
+      return { ok: true, content: decoded.replace(/\r\n/g, "\n"), crlf: true };
+    }
+    return { ok: true, content: decoded, crlf: false };
   } catch {
     return { ok: false, reason: "non_utf8" };
   }
@@ -212,6 +234,28 @@ export function diffShas(
   deleted.sort();
   const changedPaths = [...added, ...modified, ...deleted].sort();
   return { added, modified, deleted, changedPaths };
+}
+
+/**
+ * 最新 tree にある「対象外拡張子（includePaths に含まれないもの）・5MB 超」のパスを返す。
+ * 取得ファイルが 0 件の取り込みでも unloadedPaths を正確に再構築するために使う。
+ */
+export function classifyUnloadedTreePaths(
+  tree: RemoteTreeData,
+  includePaths?: ReadonlySet<string>,
+): string[] {
+  const unloaded: string[] = [];
+  for (const entry of tree.files) {
+    const supported = isElissSupportedPath(entry.path) || (includePaths?.has(entry.path) ?? false);
+    if (!supported) {
+      unloaded.push(entry.path);
+      continue;
+    }
+    if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) {
+      unloaded.push(entry.path);
+    }
+  }
+  return unloaded.sort();
 }
 
 /**
@@ -426,6 +470,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     shas: Record<string, string>;
     skippedPaths: string[];
     unloadedPaths: string[];
+    crlfPaths: string[];
   }> => {
     const targetSet = paths ? new Set(paths) : undefined;
     const includePaths = options?.includePaths;
@@ -433,6 +478,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     const shas: Record<string, string> = {};
     const skippedPaths: string[] = [];
     const unloadedSet = new Set<string>();
+    const crlfPaths: string[] = [];
 
     const toFetch: RemoteTreeEntry[] = [];
     for (const entry of tree.files) {
@@ -477,28 +523,36 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         }
         files[entry.path] = decoded.content;
         shas[entry.path] = entry.sha;
+        if (decoded.crlf) {
+          crlfPaths.push(entry.path);
+        }
       }),
     );
 
     skippedPaths.sort();
+    crlfPaths.sort();
     return {
       files,
       shas,
       skippedPaths,
       unloadedPaths: [...unloadedSet].sort(),
+      crlfPaths,
     };
   };
 
   /**
    * 差分を CommitChange[] に変換する。
    * 画像は POST /blobs で blob 化してから blobSha で送り、テキストは content で直接送る。
+   * crlfPaths に含まれるテキストファイルは送信直前に CRLF へ戻す。
    */
   const buildCommitChanges = async (
     owner: string,
     repo: string,
     files: Files,
     diff: ShaDiff,
+    crlfPaths?: readonly string[],
   ): Promise<CommitChange[]> => {
+    const crlfSet = crlfPaths && crlfPaths.length > 0 ? new Set(crlfPaths) : undefined;
     const changes: CommitChange[] = [];
     const upserts = [...diff.added, ...diff.modified].sort();
     for (const path of upserts) {
@@ -508,7 +562,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         const blobSha = await createBlob(owner, repo, fileBytes(path, content));
         changes.push({ path, blobSha });
       } else {
-        changes.push({ path, content });
+        changes.push({ path, content: restoreCrlfIfNeeded(path, content, crlfSet) });
       }
     }
     for (const path of diff.deleted) {

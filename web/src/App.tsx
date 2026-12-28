@@ -92,6 +92,7 @@ export function App(props: AppProps) {
     active: store.active,
     entry: store.entry,
     flushSave: store.flushSave,
+    getFilesVersion: store.getFilesVersion,
     refreshProjects: store.refreshProjects,
     createProjectFromDataAndOpen: store.createProjectFromDataAndOpen,
     saveRemoteSnapshot: store.saveRemoteSnapshot,
@@ -343,6 +344,7 @@ export function App(props: AppProps) {
             githubHasAllReposSelection={gitSync.hasAllRepositoriesSelection()}
             githubReposLoading={gitSync.reposLoading()}
             githubReposError={gitSync.reposError()}
+            githubSyncError={gitSync.syncError()}
             githubOpeningRepoFullName={gitSync.openingRepoFullName()}
             onGitHubConnect={() => void gitSync.connectGitHub("/?view=projects")}
             onGitHubDisconnect={() => void gitSync.disconnectGitHub()}
@@ -631,7 +633,7 @@ export function App(props: AppProps) {
                   type="button"
                   class="icon-button"
                   aria-label={t("common.close")}
-                  onClick={() => gitSync.clearSyncFeedback()}
+                  onClick={() => gitSync.clearBackupNotice()}
                 >
                   <Icon name="x" />
                 </button>

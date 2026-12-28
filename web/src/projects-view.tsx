@@ -28,6 +28,7 @@ interface ProjectsViewProps {
   githubHasAllReposSelection?: boolean;
   githubReposLoading?: boolean;
   githubReposError?: GitSyncErrorInfo;
+  githubSyncError?: GitSyncErrorInfo;
   githubOpeningRepoFullName?: string;
   onGitHubConnect?: () => void;
   onGitHubDisconnect?: () => void;
@@ -550,7 +551,7 @@ export function ProjectsView(props: ProjectsViewProps) {
               </p>
             </Show>
 
-            <Show when={props.githubReposError}>
+            <Show when={props.githubReposError ?? props.githubSyncError}>
               {(err) => (
                 <div class="projects-github-error" role="alert">
                   <p class="projects-field-error">{formatGitSyncError(err())}</p>

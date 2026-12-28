@@ -132,13 +132,22 @@ export function useProjectStore(options: ProjectStoreOptions) {
   );
 
   // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
-  const [files, setFiles] = createSignal<Files>(initial.files);
+  const [files, setFilesRaw] = createSignal<Files>(initial.files);
   const [active, setActive] = createSignal(initial.active);
   const [entry, setEntry] = createSignal<Entry>(initial.entry);
   const engine = () => engineOf(entry())!;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave 等での上書きを抑止する
   let storeReady = false;
+  // 初期読込に失敗したときは localStorage フォールバックへ保存を続けつつ「保存失敗」を示す
+  let initFailed = false;
+  // 非同期の SHA 計算・取り込み中に files が書き換わったことを検知するための世代カウンタ
+  let filesVersion = 0;
+  const setFiles: typeof setFilesRaw = ((next: Files | ((prev: Files) => Files)) => {
+    filesVersion++;
+    return setFilesRaw(next as Parameters<typeof setFilesRaw>[0]);
+  }) as typeof setFilesRaw;
+  const getFilesVersion = () => filesVersion;
 
   const appliedListeners: Array<() => void> = [];
   const recordOpenedListeners: Array<(record: ProjectRecord) => void> = [];
@@ -180,7 +189,19 @@ export function useProjectStore(options: ProjectStoreOptions) {
       debounceTimer = undefined;
     }
     if (!storeReady) {
-      return true;
+      // 初期化中・初期化失敗中は遷移を止め、編集の消失や誤上書きを防ぐ
+      if (initFailed) {
+        const project: Project = { files: files(), active: active(), entry: entry() };
+        try {
+          if (Object.hasOwn(project.files, MAIN_FILE)) {
+            saveProject(localStorage, project);
+          }
+        } catch {
+          // localStorage も失敗しても状態表示は failed のままにする
+        }
+        setSaveState("failed");
+      }
+      return false;
     }
     const project: Project = { files: files(), active: active(), entry: entry() };
     const { repoOk, localOk } = await persistProject(project);
@@ -229,18 +250,18 @@ export function useProjectStore(options: ProjectStoreOptions) {
       clearTimeout(debounceTimer);
       debounceTimer = undefined;
     }
+    // IndexedDB 書き込みの await 中に入った入力で巻き戻らないよう、先に同期でエディタ状態へ反映する
+    if (applyToEditor && id === activeProjectId()) {
+      const nextEntry = nextProject.entry ?? nextProject.active;
+      setFiles({ ...nextProject.files });
+      setActive(nextProject.active);
+      setEntry(nextEntry);
+      triggerCompile({ files: nextProject.files, entry: nextEntry });
+      setSaveState("saved");
+    }
     const updated = repository.saveWithRemote
       ? await repository.saveWithRemote(id, nextProject, remote)
       : await repository.save(id, nextProject);
-    if (!updated) return undefined;
-    if (applyToEditor && id === activeProjectId()) {
-      const nextEntry = updated.project.entry ?? updated.project.active;
-      setFiles({ ...updated.project.files });
-      setActive(updated.project.active);
-      setEntry(nextEntry);
-      triggerCompile({ files: updated.project.files, entry: nextEntry });
-      setSaveState("saved");
-    }
     await refreshProjects();
     return updated;
   };
@@ -413,26 +434,38 @@ export function useProjectStore(options: ProjectStoreOptions) {
       if (projectsInitialized) return;
       projectsInitialized = true;
       void refreshTemplates();
-      void repository.ensureInitial().then((list) => {
-        setProjects(list);
-        const requestedId = new URLSearchParams(window.location.search).get("project");
-        const preferredId = requestedId ?? readActiveProjectId(localStorage);
-        const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
-        const resolved = matched ?? list[0];
-        if (resolved) {
-          const untouched =
-            files() === initial.files && active() === initial.active && entry() === initial.entry;
-          if (requestedId && matched) {
-            applyProjectRecord(matched, true);
-          } else if (untouched && !sameProjectSnapshot(resolved, initial)) {
-            applyProjectRecord(resolved, false);
-          } else {
-            setActiveProjectId(resolved.id);
-            writeActiveProjectId(localStorage, resolved.id);
+      void repository.ensureInitial().then(
+        (list) => {
+          setProjects(list);
+          const requestedId = new URLSearchParams(window.location.search).get("project");
+          const preferredId = requestedId ?? readActiveProjectId(localStorage);
+          const matched = preferredId ? list.find((item) => item.id === preferredId) : undefined;
+          const resolved = matched ?? list[0];
+          if (resolved) {
+            const untouched =
+              files() === initial.files && active() === initial.active && entry() === initial.entry;
+            if (requestedId && matched) {
+              applyProjectRecord(matched, true);
+            } else if (untouched && !sameProjectSnapshot(resolved, initial)) {
+              applyProjectRecord(resolved, false);
+            } else if (untouched) {
+              setActiveProjectId(resolved.id);
+              writeActiveProjectId(localStorage, resolved.id);
+            } else if (sameProjectSnapshot(resolved, initial)) {
+              // 初期表示と同じ原稿への編集なら同じ ID を引き継ぐ
+              setActiveProjectId(resolved.id);
+              writeActiveProjectId(localStorage, resolved.id);
+            }
+            // 読み込み中に別原稿へ編集が走った場合は既存レコードの ID を結び付けず保護する
           }
-        }
-        storeReady = true;
-      });
+          storeReady = true;
+        },
+        () => {
+          initFailed = true;
+          storeReady = false;
+          setSaveState("failed");
+        },
+      );
 
       const onPopState = () => {
         const params = new URLSearchParams(window.location.search);
@@ -479,6 +512,16 @@ export function useProjectStore(options: ProjectStoreOptions) {
           void persistProject(project).then(({ repoOk, localOk }) => {
             setSaveState(repoOk && localOk ? "saved" : "failed");
           });
+        } else if (initFailed) {
+          // 初期化失敗時は localStorage フォールバックへ保存を続けつつ「保存失敗」を表示する
+          if (Object.hasOwn(project.files, MAIN_FILE)) {
+            try {
+              saveProject(localStorage, project);
+            } catch {
+              // localStorage も失敗しても状態表示は failed のままにする
+            }
+          }
+          setSaveState("failed");
         } else {
           setSaveState("saved");
         }
@@ -628,6 +671,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     editorText,
     onProjectApplied,
     onRecordOpened,
+    getFilesVersion,
     flushSave,
     refreshProjects,
     createProjectFromDataAndOpen,
