@@ -153,6 +153,7 @@ test("書き出したテンプレートを別のブラウザで読み込める",
   await page2.locator(".projects-dialog-submit").click();
 
   await expect(page2.locator(".editor-pane")).toBeVisible();
+  await ensureTreeOpen(page2);
   await expect(page2.locator('.file-tree [data-path="main.typ"]')).toBeVisible();
   await expect(page2.locator('.file-tree [data-path="notes.typ"]')).toBeVisible();
   await ctx2.close();
