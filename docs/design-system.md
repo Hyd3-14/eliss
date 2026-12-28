@@ -117,7 +117,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | バッジ | `.review-badge` | 塗り＋太字＋`--radius`。状態ごとの色は下の状態色の表に従う |
 | 分類タグ | `.review-tag`、`.review-tag-blocking` | 指摘種別は面 `--active-line`＋`--text`、ブロッカーは面 `--error-bg`＋`--accent` の太字。状態バッジの塗りとは区別する |
 | 分類の指定と絞り込み | `.review-select`、`.review-check`、`.review-filters`、`.review-tags` | 選択欄は面 `--surface`＋`--border` の枠。種別は既定が未指定。「ブロッカーのみ」は `.button.review-filter` |
-| 修正案 | `.review-suggestion`、`.button.review-accept` | 前は面 `--error-bg`＋打ち消し線＋「−」、後は面 `--selected-bg`＋「+」で、色以外でも区別する。「採用」は主ボタンで、解決済みでは出さず、引用文を指せないときは `disabled` と理由を出す |
+| 修正案 | `.review-suggestion`、`.button.review-accept` | 前は面 `--error-bg`＋打ち消し線＋「−」、後は面 `--selected-bg`＋「+」で、色以外でも区別する。「採用」は枠線＋アクセント文字のボタン（Primary 塗り重複を避ける）で、解決済みでは出さず、引用文を指せないときは `disabled` と理由を出す |
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（どちらも `--bg`）。診断は0件なら出さない。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea`、`.review-reply textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
 | 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。面は持たず `--text` の文字だけで、幅は選択中の名前に合わせる。枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
@@ -131,7 +131,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | Markdown プレビュー | `.markdown-preview` | `.md` を開いている間のみ右ペインへ読み取り専用で出すサニタイズ済みプレビュー。紙面として `--surface` を `--preview-bg` の上に置く |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--surface`＋`--accent` の下線） |
-| 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1500px 以下はアイコンだけ |
+| 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1100px 以下では選択中のモードだけラベルを表示し、非選択モードはアイコンだけ |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンは選択中の面に載るため面 `--bg`＋`--border` の枠、「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
 | 選択範囲のコメント入力 | `.comment-trigger`、`.comment-composer` | 原稿の範囲を選ぶと上に入口の主ボタンを出し、押すとその場で入力を開く。面と枠は `.cm-tooltip` に従う。Escape か `x` で閉じる（IME 変換中の Escape は無視） |
 | PDFの選択へのコメント入力 | `.pdf-comment`、`.comment-note` | PDF の選択の上（入らなければ下）に、原稿と同じ入口と入力を出す。面 `--surface`＋`--border`。原稿と一致しないときだけ、断りと対象の段落を入力欄の上に示す。対応する原稿が無ければ「エディタで選ぶ」を出す |

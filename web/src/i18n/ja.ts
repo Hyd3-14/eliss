@@ -218,6 +218,9 @@ export const ja = {
   "diagnostics.heading": "診断（{count}件）",
   "diagnostics.pos": "{path} {line}行 {column}列",
   "diagnostics.noPos": "位置なし",
+  "diagnostics.previewError": "エラー {count}件。下の診断を確認",
+  "diagnostics.showMore": "他 {count}件を表示",
+  "diagnostics.collapse": "折りたたむ",
 
   // PDF ビューワ
   "pdf.toolbarAria": "PDFの表示",
@@ -266,6 +269,8 @@ export const ja = {
   "preflight.compiling": "コンパイル中",
   "preflight.compileFailed": "コンパイル失敗のため未確認",
   "preflight.checkingPdf": "PDF を確認中",
+  "preflight.checking": "確認中",
+  "preflight.pendingMark": "確認",
   "preflight.count": "{count}件",
   "preflight.openDetail": "{open}件（ブロッカー {blocking}件）",
   "preflight.unresolvedPage": "PDF {page}ページに「??」",

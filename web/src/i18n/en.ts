@@ -215,6 +215,9 @@ export const en: Messages = {
   "diagnostics.heading": "Diagnostics ({count})",
   "diagnostics.pos": "{path}:{line}:{column}",
   "diagnostics.noPos": "No location",
+  "diagnostics.previewError": "{count} errors. Check diagnostics below",
+  "diagnostics.showMore": "Show {count} more",
+  "diagnostics.collapse": "Collapse",
 
   // PDF viewer
   "pdf.toolbarAria": "PDF view",
@@ -263,6 +266,8 @@ export const en: Messages = {
   "preflight.compiling": "Compiling",
   "preflight.compileFailed": "Not checked (compile failed)",
   "preflight.checkingPdf": "Checking PDF",
+  "preflight.checking": "Checking",
+  "preflight.pendingMark": "…",
   "preflight.count": "{count}",
   "preflight.openDetail": "{open} ({blocking} blocking)",
   "preflight.unresolvedPage": 'PDF page {page} contains "??"',

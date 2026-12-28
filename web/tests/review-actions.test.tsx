@@ -73,6 +73,18 @@ describe("レビューの返信・解決・絞り込み", () => {
     host.remove();
   });
 
+  it("引用テキストをクリックしてもスレッドを選択できる", async () => {
+    item(OPEN_ID)!.querySelector<HTMLElement>(".review-quote-text")!.click();
+    await vi.waitFor(() => expect(item(OPEN_ID)!.querySelector(".review-reply")).not.toBeNull());
+  });
+
+  it("コメント本文をクリックしてもスレッドを選択できる", async () => {
+    item(RESOLVED_ID)!.querySelector<HTMLElement>(".review-body")!.click();
+    await vi.waitFor(() =>
+      expect(item(RESOLVED_ID)!.querySelector(".review-reply")).not.toBeNull(),
+    );
+  });
+
   it("返信が sidecar に保存され、CLI でも同じ内容が読める", async () => {
     await select(OPEN_ID);
     const textarea = item(OPEN_ID)!.querySelector<HTMLTextAreaElement>(".review-reply textarea")!;

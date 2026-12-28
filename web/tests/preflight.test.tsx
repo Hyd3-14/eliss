@@ -96,10 +96,19 @@ describe("提出前検査の判定", () => {
 
   it("コンパイル中や失敗のときは、古い PDF を根拠に OK にしない", () => {
     expect(checkPreflight(input({ compiling: true })).filter((c) => c.ok)).toHaveLength(2);
+    expect(checkPreflight(input({ compiling: true })).filter((c) => c.pending)).toHaveLength(5);
     const failed = byId(input({ diagnostics: [{ severity: "error", path: "", message: "x" }] }));
     expect(failed.references.ok).toBe(false);
+    expect(failed.references.pending).toBeUndefined();
     expect(failed.pages.ok).toBe(false);
     expect(failed.size.ok).toBe(false);
+  });
+
+  it("PDF 検査中の項目は pending になり、NG 件数に数える対象から外せる", () => {
+    const checks = checkPreflight(input({ pdf: undefined }));
+    const pending = checks.filter((c) => c.pending);
+    expect(pending.map((c) => c.id)).toEqual(["references", "pages", "size"]);
+    expect(checks.filter((c) => !c.ok && !c.pending)).toHaveLength(0);
   });
 });
 
