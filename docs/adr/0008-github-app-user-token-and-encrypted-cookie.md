@@ -1,6 +1,6 @@
 # GitHub App のユーザーアクセストークンと暗号化 Cookie セッションで Git 連携する
 
-Stage 2 の Git 連携（[#9](https://github.com/Hyd3-14/eliss/issues/9)、2026-12-27 / 2026-12-28 `@Hyd3-14` 承認コメント）では、本番 `eliss-web` を Cloudflare Access なしの公開デモとして運用しつつ、クラウド保存・共有を最小権限の **Public GitHub App**（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）へ委譲する。本番公開前には [#159](https://github.com/Hyd3-14/eliss/issues/159) でハイブリッドライセンス境界（`.review/`・CLI・MCP = MIT、Web 本体 = AGPL-3.0）を適用する。サーバー層（Cloudflare Workers + Hono、`/api/*`）は DB を持たない薄い中継層とし、認証には GitHub App のユーザーアクセストークン（PKCE 付き全画面リダイレクト）と AES-GCM 暗号化 Cookie セッション（`__Host-eliss_session`、`Secure`・`HttpOnly`・`Path=/`・`SameSite=Lax`）を使う。
+Stage 2 の Git 連携（[#9](https://github.com/Hyd3-14/eliss/issues/9)、2026-12-27 / 2026-12-28 `@Hyd3-14` 承認コメント）では、本番 `eliss-web` を Cloudflare Access なしの公開デモとして運用しつつ、クラウド保存・共有を最小権限の **Public GitHub App**（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）へ委譲する。本番公開前には [#159](https://github.com/Hyd3-14/eliss/issues/159) でハイブリッドライセンス境界（`.review/`・CLI・MCP = MIT、Web 本体 = AGPL-3.0-or-later）を適用する。サーバー層（Cloudflare Workers + Hono、`/api/*`）は DB を持たない薄い中継層とし、認証には GitHub App のユーザーアクセストークン（PKCE 付き全画面リダイレクト）と AES-GCM 暗号化 Cookie セッション（`__Host-eliss_session`、`Secure`・`HttpOnly`・`Path=/`・`SameSite=Lax`）を使う。
 
 Web の編集保存は従来どおり IndexedDB のローカル作業コピーに対する 400ms 自動保存に留め、`ProjectRecord.remote` で GitHub リポジトリと紐づけたうえで、利用者が明示したときだけチェックポイント保存（1 commit）を行う。チェックポイント保存時に `baseCommit` が先頭と一致しない場合はサーバー側でマージせず `409` を返し、クライアント側で開いたときと同じ取り込み処理へ流す。
 

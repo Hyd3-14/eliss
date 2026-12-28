@@ -49,7 +49,7 @@
 
 - **確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）**: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は **AGPL-3.0-or-later** とします。
 - **適用状況（2026-12-29 時点）**: ルート `LICENSE`（GNU AGPL v3.0）、`packages/review-core/LICENSE`（MIT）、`NOTICE`（境界一覧）、各 `package.json` の `"license"` フィールド（ルート・`web/` は `AGPL-3.0-or-later`、`packages/review-core/` は `MIT`）、`THIRD_PARTY_LICENSES.md` を整合済みです。
-- **Copier 更新時の注意**: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み）。`repo-template` 側で `LICENSE` を除外または保護するまでは、`copier update` 実行時に `LICENSE` の差分を確認して AGPL-3.0 を維持してください。
+- **Copier 更新時の注意**: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み。追跡: [Hyd3-14/repo-template#111](https://github.com/Hyd3-14/repo-template/issues/111)）。本リポジトリ側では `tests/test_license.py`（`mise run validate` で実行）により、`LICENSE` の MIT への意図しない上書きや `package.json` のライセンス不整合を自動検知します。
 
 ## 既存 Open Issue の対応表
 

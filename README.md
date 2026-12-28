@@ -17,7 +17,7 @@
 - **Anchored review that survives edits.** Select text in the editor or directly on the PDF to comment. Comments use quote/context anchors (`.review/`) so they follow manuscript edits, with candidate re-anchoring when text moves significantly.
 - **Built for AI agents (CLI + MCP).** External agents (Claude Code, Codex, Antigravity) read threads, inspect surrounding manuscript context, and propose suggestions via `--json` CLI or the built-in stdio MCP server—no embedded chat bloat.
 - **Rebuttal tables & preflight checks.** Generate revision/rebuttal tables (`report --since <tag>`) and verify submission constraints (`preflight`) from the same CLI.
-- **Optional GitHub App sync (Stage 2 in progress).** Use the live demo immediately with local browser storage (IndexedDB / `localStorage`), or connect a single repository through a least-privilege GitHub App (`Contents: Read and write`, `Metadata: Read-only`) to save explicit checkpoints as your own commits.
+- **Optional GitHub App sync (Stage 2 in progress — backend API only, editor UI not available yet).** Use the live demo immediately with local browser storage (IndexedDB / `localStorage`). The backend Worker API (`web/worker/api.ts`, `/api/*`) for a least-privilege GitHub App (`Contents: Read and write`, `Metadata: Read-only`) is implemented, while connecting a repository from the editor UI is still in development.
 
 ## Features
 
@@ -27,7 +27,7 @@
 | **Templates & Assets** | Local multi-file projects, PNG/JPEG/SVG/GIF/WebP & `.bib` import, custom template saving/management with JSON export & import |
 | **Review Format (`.review/`)** | Sidecar JSON threads, replies, resolve/reopen, issue types & blocker flag, inline suggestion diff & 1-click accept, orphan re-anchor candidates |
 | **CLI & MCP Server** | Zero-build TypeScript (`node >= 22.18`): `export`, `context --json`, `report --since`, `preflight`, `reanchor`, and stdio MCP (`packages/review-core/src/mcp.ts`) |
-| **GitHub Sync (Stage 2)** | Hono + GitHub App OAuth (PKCE) encrypted cookie session and repository/tree/blob/commit API foundation (not yet wired as default UI) |
+| **GitHub Sync (Stage 2)** | Backend Worker API implemented (`/api/*`: Hono + GitHub App OAuth with PKCE, AES-GCM encrypted cookie session, repository/tree/blob/commit endpoints). Editor UI integration is in development and not available yet. |
 
 ## Quick Start: `.review/` CLI & MCP
 
