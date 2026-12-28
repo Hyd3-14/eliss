@@ -32,7 +32,7 @@ describe("CSS・SCIS テンプレート", () => {
   it("プロジェクト作成の一覧から Typst の main.typ として開ける", async () => {
     const store = createStorageFallbackStore(localStorage);
     for (const id of ["css-paper", "scis-paper"] as const) {
-      const record = await createProjectFromTemplate(id, { store });
+      const record = await createProjectFromTemplate(getTemplate(id), { store });
       expect(record.engine).toBe("typst");
       expect(record.project.active).toBe(MAIN_FILE);
       expect(record.project.files[MAIN_FILE]).toContain("#show:");

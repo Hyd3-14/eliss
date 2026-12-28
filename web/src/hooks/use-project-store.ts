@@ -18,11 +18,26 @@ import {
 import { t, type Locale } from "../i18n";
 import type { Tab } from "../layout";
 import {
+  PROJECT_TEMPLATES,
+  getTemplate,
   readActiveProjectId,
   writeActiveProjectId,
   type ProjectRecord,
+  type ProjectTemplate,
   type TemplateId,
 } from "../projects";
+import {
+  deleteUserTemplate,
+  duplicateTemplate,
+  getDefaultTemplateStore,
+  listUserTemplates,
+  parseTemplateJson,
+  renameUserTemplate,
+  resolveTemplateName,
+  saveUserTemplate,
+  type TemplateImportErrorCode,
+  type TemplateStore,
+} from "../templates";
 import { IndexedDbProjectRepository, type ProjectRepository } from "../project-repository";
 import texSampleSource from "../sample.tex?raw";
 import sampleSource from "../sample.typ?raw";
@@ -70,6 +85,7 @@ export function createLocalDemoRepository(initial: InitialProject): ProjectRepos
 export interface ProjectStoreOptions {
   initial: InitialProject;
   repository: ProjectRepository;
+  templateStore?: TemplateStore;
   compiler: {
     triggerCompile: (input: CompileInput) => void;
     requested: () => CompileInput;
@@ -85,6 +101,7 @@ export interface ProjectStoreOptions {
  */
 export function useProjectStore(options: ProjectStoreOptions) {
   const { initial, repository, compiler, settings, locale, setTab } = options;
+  const templateStore = options.templateStore ?? getDefaultTemplateStore();
   const { triggerCompile } = compiler;
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -92,6 +109,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     urlParams.get("view") === "projects" ? "projects" : "editor";
   const [view, setView] = createSignal<"editor" | "projects">(initialView);
   const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
+  const [userTemplates, setUserTemplates] = createSignal<ProjectTemplate[]>([]);
   const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(
     readActiveProjectId(localStorage),
   );
@@ -161,12 +179,101 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setProjects(await repository.list());
   };
 
+  const refreshTemplates = async () => {
+    setUserTemplates(await listUserTemplates(templateStore));
+  };
+
+  const resolveTemplateById = (templateId: TemplateId): ProjectTemplate => {
+    const custom = userTemplates().find((tpl) => tpl.id === templateId);
+    if (custom) return custom;
+    return PROJECT_TEMPLATES.find((tpl) => tpl.id === templateId) ?? getTemplate(templateId);
+  };
+
   const handleCreateProject = async (templateId: TemplateId, title: string) => {
-    const created = await repository.create(templateId, { title, locale: locale() });
+    const template = resolveTemplateById(templateId);
+    const created = await repository.create(template, { title, locale: locale() });
     applyProjectRecord(created);
     syncUrl("editor", created.id);
     setView("editor");
     setProjects(await repository.list());
+  };
+
+  const findTemplateByName = (name: string): ProjectTemplate | undefined => {
+    const trimmed = name.trim();
+    return userTemplates().find((tpl) => typeof tpl.name === "string" && tpl.name === trimmed);
+  };
+
+  const handleSaveTemplateFromFiles = async (
+    name: string,
+    sourceFiles: Files,
+    preferredEntry?: string,
+  ): Promise<boolean> => {
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    const existing = findTemplateByName(trimmed);
+    if (existing && !confirm(t("templates.confirmOverwrite", { name: trimmed }))) {
+      return false;
+    }
+    await saveUserTemplate(trimmed, sourceFiles, {
+      entry: preferredEntry,
+      overwriteId: existing?.id,
+      store: templateStore,
+    });
+    await refreshTemplates();
+    return true;
+  };
+
+  const handleSaveCurrentAsTemplate = (name: string) =>
+    handleSaveTemplateFromFiles(name, files(), entry());
+
+  const handleSaveProjectAsTemplate = async (projectId: string, name: string): Promise<boolean> => {
+    const target = projects().find((item) => item.id === projectId);
+    if (!target) return false;
+    return handleSaveTemplateFromFiles(
+      name,
+      target.project.files,
+      target.project.entry ?? target.project.active,
+    );
+  };
+
+  const handleRenameTemplate = async (id: string, name: string) => {
+    const updated = await renameUserTemplate(id, name, { store: templateStore });
+    if (!updated) return;
+    await refreshTemplates();
+  };
+
+  const handleDuplicateTemplate = async (source: ProjectTemplate) => {
+    const sourceName = resolveTemplateName(source, locale());
+    const copyName = t("templates.copyName", { name: sourceName });
+    await duplicateTemplate(source, copyName, { store: templateStore });
+    await refreshTemplates();
+  };
+
+  const handleDeleteTemplate = async (id: string) => {
+    const removed = await deleteUserTemplate(id, { store: templateStore });
+    if (!removed) return;
+    await refreshTemplates();
+  };
+
+  const handleImportTemplate = async (
+    jsonText: string,
+  ): Promise<
+    | { ok: true; template: ProjectTemplate }
+    | { ok: false; code: TemplateImportErrorCode; detail?: string }
+  > => {
+    const result = parseTemplateJson(jsonText);
+    if (!result.ok) return result;
+    const existing = findTemplateByName(result.value.name);
+    if (existing && !confirm(t("templates.confirmOverwrite", { name: result.value.name }))) {
+      return { ok: true, template: existing };
+    }
+    const saved = await saveUserTemplate(result.value.name, result.value.files, {
+      entry: result.value.mainFile,
+      overwriteId: existing?.id,
+      store: templateStore,
+    });
+    await refreshTemplates();
+    return { ok: true, template: saved };
   };
 
   const handleRenameProject = async (id: string, title: string) => {
@@ -196,6 +303,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     () => {
       if (projectsInitialized) return;
       projectsInitialized = true;
+      void refreshTemplates();
       void repository.ensureInitial().then((list) => {
         setProjects(list);
         const requestedId = new URLSearchParams(window.location.search).get("project");
@@ -383,6 +491,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
   return {
     view,
     projects,
+    userTemplates,
     activeProjectId,
     files,
     setFiles,
@@ -404,6 +513,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
     handleCreateProject,
     handleRenameProject,
     handleDeleteProject,
+    handleSaveCurrentAsTemplate,
+    handleSaveProjectAsTemplate,
+    handleRenameTemplate,
+    handleDuplicateTemplate,
+    handleDeleteTemplate,
+    handleImportTemplate,
     runManualCompile,
     updateActiveFile,
     openFile,

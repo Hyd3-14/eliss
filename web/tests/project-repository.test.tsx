@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MAIN_FILE } from "../src/files";
 import { IndexedDbProjectRepository, type ProjectRepository } from "../src/project-repository";
-import { createStorageFallbackStore, type ProjectRecord } from "../src/projects";
+import { createStorageFallbackStore, getTemplate, type ProjectRecord } from "../src/projects";
 
 vi.mock("../src/typst", () => ({
   compileToPdf: () => Promise.resolve({ pdf: undefined, diagnostics: [], hasError: false }),
@@ -121,7 +121,7 @@ describe("IndexedDbProjectRepository", () => {
 
   test("作成・一覧・開く・保存・名前変更・削除が ProjectRepository の契約どおり動く", async () => {
     const repository: ProjectRepository = new IndexedDbProjectRepository(options());
-    const created = await repository.create("typst-paper", { title: "論文" });
+    const created = await repository.create(getTemplate("typst-paper"), { title: "論文" });
     expect((await repository.list()).map((r) => r.id)).toEqual([created.id]);
 
     const saved = await repository.save(created.id, {

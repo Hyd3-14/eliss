@@ -1,16 +1,43 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import { FormatIcon, Icon } from "./icons";
 import { t, type Locale } from "./i18n";
-import { PROJECT_TEMPLATES, type ProjectRecord, type TemplateId } from "./projects";
+import {
+  PROJECT_TEMPLATES,
+  type ProjectRecord,
+  type ProjectTemplate,
+  type TemplateId,
+} from "./projects";
+import { SaveTemplateDialog, formatTemplateImportError } from "./template-dialogs";
+import { exportTemplateJson, resolveTemplateName, type TemplateImportErrorCode } from "./templates";
+
+type ImportResult =
+  | { ok: true; template: ProjectTemplate }
+  | { ok: false; code: TemplateImportErrorCode; detail?: string };
 
 interface ProjectsViewProps {
   projects: readonly ProjectRecord[];
+  userTemplates?: readonly ProjectTemplate[];
   activeProjectId?: string;
   locale: Locale;
   onOpen: (id: string) => void;
   onCreate: (templateId: TemplateId, title: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  onSaveAsTemplate?: (projectId: string, name: string) => Promise<boolean>;
+  onRenameTemplate?: (id: string, name: string) => Promise<void>;
+  onDuplicateTemplate?: (template: ProjectTemplate) => Promise<void>;
+  onDeleteTemplate?: (id: string) => Promise<void>;
+  onImportTemplate?: (jsonText: string) => Promise<ImportResult>;
+}
+
+function triggerDownload(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function ProjectsView(props: ProjectsViewProps) {
@@ -20,19 +47,37 @@ export function ProjectsView(props: ProjectsViewProps) {
   const [titleError, setTitleError] = createSignal<string>();
   const [renamingId, setRenamingId] = createSignal<string>();
   const [renameDraft, setRenameDraft] = createSignal("");
+
+  // プロジェクト行メニューとテンプレート保存ダイアログ
+  const [openProjectMenuId, setOpenProjectMenuId] = createSignal<string>();
+  const [saveTarget, setSaveTarget] = createSignal<ProjectRecord>();
+
+  // 新規作成ダイアログ内のテンプレート操作メニュー・改名・読込エラー
+  const [openTemplateMenuId, setOpenTemplateMenuId] = createSignal<string>();
+  const [renamingTemplateId, setRenamingTemplateId] = createSignal<string>();
+  const [renameTemplateDraft, setRenameTemplateDraft] = createSignal("");
+  const [importError, setImportError] = createSignal<string>();
+
   let dialogRef: HTMLDialogElement | undefined = undefined;
   let titleInputRef: HTMLInputElement | undefined = undefined;
+  let importInputRef: HTMLInputElement | undefined = undefined;
 
   const openCreateDialog = () => {
     setTemplateId("typst-paper");
     setTitleInput("");
     setTitleError(undefined);
+    setImportError(undefined);
+    setOpenTemplateMenuId(undefined);
+    setRenamingTemplateId(undefined);
     setDialogOpen(true);
   };
 
   const closeCreateDialog = () => {
     setDialogOpen(false);
     setTitleError(undefined);
+    setImportError(undefined);
+    setOpenTemplateMenuId(undefined);
+    setRenamingTemplateId(undefined);
   };
 
   createEffect(
@@ -48,11 +93,39 @@ export function ProjectsView(props: ProjectsViewProps) {
     },
   );
 
+  onSettled(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (openProjectMenuId() && !target?.closest(".projects-row-menu-wrap")) {
+        setOpenProjectMenuId(undefined);
+      }
+      if (openTemplateMenuId() && !target?.closest(".projects-template-menu-wrap")) {
+        setOpenTemplateMenuId(undefined);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (openProjectMenuId()) {
+        event.preventDefault();
+        setOpenProjectMenuId(undefined);
+      } else if (openTemplateMenuId()) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpenTemplateMenuId(undefined);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
+
   const submitCreate = (event: SubmitEvent) => {
     event.preventDefault();
     const trimmed = titleInput().trim();
     if (trimmed === "") {
-      // 未入力でも作成できるようにするなら既定名へフォールバック
       props.onCreate(templateId(), "");
       closeCreateDialog();
       return;
@@ -78,16 +151,188 @@ export function ProjectsView(props: ProjectsViewProps) {
     props.onDelete(project.id);
   };
 
-  const templateLabel = (id: TemplateId) =>
-    ({
-      "typst-paper": t("projects.template.typst"),
-      "tex-paper": t("projects.template.tex"),
-      "css-paper": t("projects.template.css"),
-      "scis-paper": t("projects.template.scis"),
-    })[id];
+  const startTemplateRename = (tpl: ProjectTemplate) => {
+    setOpenTemplateMenuId(undefined);
+    setRenamingTemplateId(tpl.id);
+    setRenameTemplateDraft(resolveTemplateName(tpl, props.locale));
+  };
+
+  const commitTemplateRename = async (id: string) => {
+    const trimmed = renameTemplateDraft().trim();
+    setRenamingTemplateId(undefined);
+    if (trimmed) await props.onRenameTemplate?.(id, trimmed);
+  };
+
+  const handleExportTemplate = (tpl: ProjectTemplate) => {
+    setOpenTemplateMenuId(undefined);
+    const { filename, content } = exportTemplateJson(tpl, props.locale);
+    triggerDownload(filename, content);
+  };
+
+  const handleDuplicate = async (tpl: ProjectTemplate) => {
+    setOpenTemplateMenuId(undefined);
+    await props.onDuplicateTemplate?.(tpl);
+  };
+
+  const handleDeleteTemplate = async (tpl: ProjectTemplate) => {
+    setOpenTemplateMenuId(undefined);
+    const name = resolveTemplateName(tpl, props.locale);
+    if (!confirm(t("templates.confirmDelete", { name }))) return;
+    await props.onDeleteTemplate?.(tpl.id);
+    if (templateId() === tpl.id) setTemplateId("typst-paper");
+  };
+
+  const handleImportFile = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || !props.onImportTemplate) return;
+    setImportError(undefined);
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setImportError(formatTemplateImportError("invalid-json"));
+      return;
+    }
+    const result = await props.onImportTemplate(text);
+    if (!result.ok) {
+      setImportError(formatTemplateImportError(result.code, result.detail));
+      return;
+    }
+    setTemplateId(result.template.id);
+  };
 
   const engineLabel = (engine: ProjectRecord["engine"]) =>
     engine === "tex" ? t("projects.engine.tex") : t("projects.engine.typst");
+
+  const renderTemplateRow = (tpl: ProjectTemplate) => {
+    const name = () => resolveTemplateName(tpl, props.locale);
+    const isMenuOpen = () => openTemplateMenuId() === tpl.id;
+    const isRenaming = () => renamingTemplateId() === tpl.id;
+    return (
+      <div
+        class={`projects-template-item${templateId() === tpl.id ? " is-selected" : ""}`}
+        data-template-row={tpl.id}
+      >
+        <Show
+          when={isRenaming()}
+          fallback={
+            <button
+              type="button"
+              role="radio"
+              aria-checked={templateId() === tpl.id ? "true" : "false"}
+              data-template={tpl.id}
+              class={`projects-template-option${templateId() === tpl.id ? " is-selected" : ""}`}
+              onClick={() => setTemplateId(tpl.id)}
+            >
+              <span class="projects-template-name">{name()}</span>
+              <span class="projects-template-engine">
+                <FormatIcon name={tpl.engine === "tex" ? "latex" : "typst"} />
+                <span>{engineLabel(tpl.engine)}</span>
+              </span>
+            </button>
+          }
+        >
+          <form
+            class="projects-template-rename-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void commitTemplateRename(tpl.id);
+            }}
+          >
+            <input
+              type="text"
+              class="projects-rename-input"
+              aria-label={t("templates.renameInputAria")}
+              value={renameTemplateDraft()}
+              ref={(el) =>
+                queueMicrotask(() => {
+                  el.focus();
+                  el.select();
+                })
+              }
+              onInput={(event) => setRenameTemplateDraft(event.currentTarget.value)}
+              onBlur={() => void commitTemplateRename(tpl.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setRenamingTemplateId(undefined);
+                }
+              }}
+            />
+          </form>
+        </Show>
+
+        <div class="projects-template-menu-wrap overflow-wrap">
+          <button
+            type="button"
+            class="icon-button projects-template-menu-trigger"
+            aria-label={t("templates.menuAria", { name: name() })}
+            title={t("templates.menuAria", { name: name() })}
+            aria-haspopup="menu"
+            aria-expanded={isMenuOpen() ? "true" : "false"}
+            onClick={(event) => {
+              event.stopPropagation();
+              setOpenTemplateMenuId((prev) => (prev === tpl.id ? undefined : tpl.id));
+            }}
+          >
+            <Icon name="ellipsis" />
+          </button>
+          <Show when={isMenuOpen()}>
+            <div
+              class="overflow-menu projects-context-menu"
+              role="menu"
+              aria-label={t("templates.menuAria", { name: name() })}
+            >
+              <Show when={!tpl.builtIn}>
+                <button
+                  type="button"
+                  class="overflow-item"
+                  role="menuitem"
+                  onClick={() => startTemplateRename(tpl)}
+                >
+                  <Icon name="pencil" />
+                  <span class="overflow-label">{t("common.rename")}</span>
+                </button>
+              </Show>
+              <button
+                type="button"
+                class="overflow-item"
+                role="menuitem"
+                onClick={() => void handleDuplicate(tpl)}
+              >
+                <Icon name="copy" />
+                <span class="overflow-label">{t("common.duplicate")}</span>
+              </button>
+              <button
+                type="button"
+                class="overflow-item"
+                role="menuitem"
+                onClick={() => handleExportTemplate(tpl)}
+              >
+                <Icon name="download" />
+                <span class="overflow-label">{t("templates.export")}</span>
+              </button>
+              <Show when={!tpl.builtIn}>
+                <div class="overflow-divider" role="separator" />
+                <button
+                  type="button"
+                  class="overflow-item"
+                  role="menuitem"
+                  onClick={() => void handleDeleteTemplate(tpl)}
+                >
+                  <Icon name="trash-2" />
+                  <span class="overflow-label">{t("common.delete")}</span>
+                </button>
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div class="projects-view">
@@ -167,6 +412,43 @@ export function ProjectsView(props: ProjectsViewProps) {
                     >
                       <Icon name="trash-2" />
                     </button>
+                    <div class="projects-row-menu-wrap overflow-wrap">
+                      <button
+                        type="button"
+                        class="icon-button"
+                        aria-label={t("projects.menuAria", { title: project.title })}
+                        title={t("projects.menuAria", { title: project.title })}
+                        aria-haspopup="menu"
+                        aria-expanded={openProjectMenuId() === project.id ? "true" : "false"}
+                        onClick={() =>
+                          setOpenProjectMenuId((prev) =>
+                            prev === project.id ? undefined : project.id,
+                          )
+                        }
+                      >
+                        <Icon name="ellipsis" />
+                      </button>
+                      <Show when={openProjectMenuId() === project.id}>
+                        <div
+                          class="overflow-menu projects-context-menu"
+                          role="menu"
+                          aria-label={t("projects.menuAria", { title: project.title })}
+                        >
+                          <button
+                            type="button"
+                            class="overflow-item"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenProjectMenuId(undefined);
+                              setSaveTarget(project);
+                            }}
+                          >
+                            <Icon name="file-plus" />
+                            <span class="overflow-label">{t("templates.saveAs")}</span>
+                          </button>
+                        </div>
+                      </Show>
+                    </div>
                   </div>
                 </li>
               )}
@@ -227,30 +509,47 @@ export function ProjectsView(props: ProjectsViewProps) {
           </div>
 
           <div class="projects-dialog-field">
-            <span class="projects-field-label">{t("projects.templateLabel")}</span>
+            <div class="projects-template-header">
+              <span class="projects-field-label">{t("projects.templateLabel")}</span>
+              <button
+                type="button"
+                class="button theme-toggle projects-template-import-btn"
+                aria-label={t("templates.importAria")}
+                onClick={() => importInputRef?.click()}
+              >
+                <Icon name="upload" />
+                <span>{t("templates.import")}</span>
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,.eliss-template.json,application/json"
+                class="projects-template-import-input"
+                aria-label={t("templates.importAria")}
+                hidden
+                onChange={(event) => void handleImportFile(event)}
+              />
+            </div>
+
+            <Show when={importError()}>
+              <p class="projects-field-error projects-import-error" role="alert">
+                {importError()}
+              </p>
+            </Show>
+
             <div
               class="projects-template-list"
               role="radiogroup"
               aria-label={t("projects.templateLabel")}
             >
-              <For each={PROJECT_TEMPLATES}>
-                {(tpl) => (
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={templateId() === tpl.id ? "true" : "false"}
-                    data-template={tpl.id}
-                    class={`projects-template-option${templateId() === tpl.id ? " is-selected" : ""}`}
-                    onClick={() => setTemplateId(tpl.id)}
-                  >
-                    <span class="projects-template-name">{templateLabel(tpl.id)}</span>
-                    <span class="projects-template-engine">
-                      <FormatIcon name={tpl.engine === "tex" ? "latex" : "typst"} />
-                      <span>{engineLabel(tpl.engine)}</span>
-                    </span>
-                  </button>
-                )}
-              </For>
+              <span class="projects-template-group-label">{t("templates.builtIn")}</span>
+              <For each={PROJECT_TEMPLATES}>{(tpl) => renderTemplateRow(tpl)}</For>
+
+              <Show when={(props.userTemplates?.length ?? 0) > 0}>
+                <div class="projects-template-divider" role="separator" />
+                <span class="projects-template-group-label">{t("templates.custom")}</span>
+                <For each={props.userTemplates ?? []}>{(tpl) => renderTemplateRow(tpl)}</For>
+              </Show>
             </div>
           </div>
 
@@ -264,6 +563,17 @@ export function ProjectsView(props: ProjectsViewProps) {
           </div>
         </form>
       </dialog>
+
+      <SaveTemplateDialog
+        open={saveTarget() !== undefined}
+        defaultName={saveTarget()?.title ?? ""}
+        onSave={async (name) => {
+          const target = saveTarget();
+          if (!target || !props.onSaveAsTemplate) return false;
+          return props.onSaveAsTemplate(target.id, name);
+        }}
+        onClose={() => setSaveTarget(undefined)}
+      />
     </div>
   );
 }

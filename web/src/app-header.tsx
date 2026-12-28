@@ -67,6 +67,7 @@ export interface AppHeaderProps {
   onLayoutChange: (patch: Partial<Layout>) => void;
   onSearchAll: () => void;
   onPreflight: () => void;
+  onSaveAsTemplate: () => void;
   onToggleTheme: () => void;
 }
 
@@ -271,6 +272,18 @@ export function AppHeader(props: AppHeaderProps) {
                 >
                   <Icon name="list-checks" />
                   <span class="overflow-label">{t("header.preflight")}</span>
+                </button>
+                <button
+                  type="button"
+                  class="overflow-item"
+                  role="menuitem"
+                  onClick={() => {
+                    closeOverflow(false);
+                    props.onSaveAsTemplate();
+                  }}
+                >
+                  <Icon name="file-plus" />
+                  <span class="overflow-label">{t("templates.saveAs")}</span>
                 </button>
                 <button
                   type="button"

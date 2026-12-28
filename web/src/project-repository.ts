@@ -17,7 +17,7 @@ import {
   saveProjectRecord,
   type ProjectRecord,
   type ProjectStore,
-  type TemplateId,
+  type ProjectTemplate,
 } from "./projects";
 import type { Files, Project } from "./files";
 
@@ -30,7 +30,7 @@ export interface ProjectRepository {
   list(): Promise<ProjectRecord[]>;
   /** 保存先が空なら初期プロジェクトを用意して返す。空でなければ list と同じ */
   ensureInitial(): Promise<ProjectRecord[]>;
-  create(templateId: TemplateId, options?: CreateProjectOptions): Promise<ProjectRecord>;
+  create(template: ProjectTemplate, options?: CreateProjectOptions): Promise<ProjectRecord>;
   /** 開いた記録（最終オープン時刻の更新を含む）を返す。無ければ undefined */
   open(id: string): Promise<ProjectRecord | undefined>;
   save(id: string, project: Project): Promise<ProjectRecord | undefined>;
@@ -73,8 +73,8 @@ export class IndexedDbProjectRepository implements ProjectRepository {
     });
   }
 
-  create(templateId: TemplateId, options: CreateProjectOptions = {}) {
-    return createProjectFromTemplate(templateId, { ...options, store: this.#store });
+  create(template: ProjectTemplate, options: CreateProjectOptions = {}) {
+    return createProjectFromTemplate(template, { ...options, store: this.#store });
   }
 
   open(id: string) {

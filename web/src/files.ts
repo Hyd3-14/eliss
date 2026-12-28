@@ -25,7 +25,7 @@ export function mainFileOf(engine: Engine): string {
   return engine === "tex" ? TEX_MAIN_FILE : MAIN_FILE;
 }
 
-const IMAGE_TYPES: Record<string, string> = {
+export const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
