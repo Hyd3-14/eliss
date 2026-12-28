@@ -19,7 +19,7 @@
 - **編集に追従するアンカー付きレビュー**: エディタまたは PDF 上で範囲選択してコメントできる。引用文と前後文脈のアンカー（`.review/`）で本文編集に追従し、孤児になったスレッドには再アンカー候補を出す。
 - **AI エージェント連携（CLI + MCP）**: チャット UI は内蔵せず、`--json` CLI と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）で Claude Code / Codex / Antigravity などと疎結合に連携する。
 - **修正対照表（Rebuttal）と提出前検査**: `report --since <tag>` で修正対照表を作り、`preflight` でページ数やサイズ制約を検査できる。
-- **ログイン不要デモと GitHub App 任意同期（Stage 2・バックエンド API のみ実装済み、エディタ UI は未提供）**: 公開 URL は Cloudflare Access なしのログイン不要デモとして動作する（IndexedDB / `localStorage` 保存）。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）向けの Worker API（`web/worker/api.ts`、`/api/*`）は実装済みだが、エディタ UI からのリポジトリ接続機能は開発中で未提供。
+- **ログイン不要デモと GitHub App 任意同期（Stage 2・エディタ UI 統合済み、本番デモ接続は環境変数設定後）**: 公開 URL は Cloudflare Access なしのログイン不要デモとして動作する（IndexedDB / `localStorage` 保存）。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）向けの Worker API（`web/worker/api.ts`、`/api/*`）およびエディタ UI 統合（チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定 1 クリックコピー）は実装済み。公開デモで実リポジトリへ接続するには GitHub App 登録と環境変数設定（`GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`）が必要。
 
 ## 現在動く主な機能
 
@@ -29,7 +29,7 @@
 | **テンプレート・素材** | 複数ファイル管理、画像（PNG / JPEG / SVG / GIF / WebP）・`.bib` 取り込み、カスタムテンプレート保存・管理と JSON 書き出し／読み込み |
 | **レビュー形式（`.review/`）** | 1 スレッド 1 JSON、返信・解決・再オープン、指摘種別・ブロッカー属性、修正案（Suggestion）の差分表示と 1 クリック採用、孤児コメントの再アンカー候補 |
 | **CLI・MCP サーバー** | ビルド不要の TypeScript（Node.js 22.18+）: `export`、`context --json`、`report --since`、`preflight`、`reanchor`、stdio MCP |
-| **GitHub App 任意同期（Stage 2）** | バックエンド Worker API のみ実装済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション・リポジトリ / tree / blob / commit API）。エディタ UI 連携は開発中で未提供 |
+| **GitHub App 任意同期（Stage 2）** | Worker API・エディタ UI 統合済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション、チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー）。実本番公開デモへの接続は GitHub App 環境変数設定後 |
 
 ## 設計の要点
 

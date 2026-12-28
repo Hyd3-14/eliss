@@ -55,6 +55,8 @@ export function selectionOrSentenceRange(
 
 /** サンプルのために使う引用文（sample.typ の本文に存在する1文） */
 export const SAMPLE_EXACT = "日本語の文章と English text を混ぜて書けます。";
+/** 初回サンプルスレッドに同梱する Suggestion（1 クリック採用で本文と PDF が更新される） */
+export const SAMPLE_SUGGESTION = "日本語の文章と English text を自然に混ぜて書けます。";
 
 /**
  * 初回表示用のサンプルスレッド。本文に引用文があればそのアンカーでスレッドを作る。
@@ -73,5 +75,9 @@ export function sampleThread(text: string): { path: string; thread: ReviewThread
     threadId: "thr-000000000001",
     commentId: "cmt-000000000001",
   });
+  thread.comments[0] = {
+    ...thread.comments[0]!,
+    suggestion: SAMPLE_SUGGESTION,
+  };
   return { path: threadPath(thread.id), thread };
 }

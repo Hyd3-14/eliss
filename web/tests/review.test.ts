@@ -10,6 +10,7 @@ import {
   parseThread,
   resolveThreads,
   SAMPLE_EXACT,
+  SAMPLE_SUGGESTION,
   sampleThread,
   selectionOrSentenceRange,
   sentenceRange,
@@ -357,6 +358,7 @@ describe("sampleThread", () => {
     expect(resolved.status).toBe("open");
     expect(resolved.range).not.toBeNull();
     expect(text.slice(resolved.range!.start, resolved.range!.end)).toBe(SAMPLE_EXACT);
+    expect(sample?.thread.comments[0]?.suggestion).toBe(SAMPLE_SUGGESTION);
   });
 
   it("引用文の無い本文では作らない", () => {

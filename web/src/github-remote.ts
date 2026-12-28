@@ -42,9 +42,10 @@ export interface RemoteTreeEntry {
 
 export interface RemoteTreeData {
   readonly branch: string;
-  readonly headCommit: string;
-  readonly treeSha: string;
+  readonly headCommit: string | null;
+  readonly treeSha: string | null;
   readonly truncated: boolean;
+  readonly empty?: boolean;
   readonly files: RemoteTreeEntry[];
 }
 
@@ -54,12 +55,13 @@ export type RemoteTreeResult =
 
 export type CommitChange =
   | { readonly path: string; readonly content: string }
+  | { readonly path: string; readonly content: string; readonly encoding: "base64" }
   | { readonly path: string; readonly blobSha: string }
   | { readonly path: string; readonly delete: true };
 
 export interface CreateCommitRequest {
   readonly branch: string;
-  readonly baseCommit: string;
+  readonly baseCommit: string | null;
   readonly message: string;
   readonly changes: readonly CommitChange[];
 }
@@ -81,6 +83,7 @@ export type GitHubApiErrorKind =
   | "server"
   | "invalid"
   | "unloaded_collision"
+  | "promote_collision"
   | "save_failed";
 
 export class GitHubApiError extends Error {
@@ -585,16 +588,23 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     files: Files,
     diff: ShaDiff,
     crlfPaths?: readonly string[],
+    options?: { inlineBase64?: boolean },
   ): Promise<CommitChange[]> => {
     const crlfSet = crlfPaths && crlfPaths.length > 0 ? new Set(crlfPaths) : undefined;
+    const inlineBase64 = options?.inlineBase64 === true;
     const changes: CommitChange[] = [];
     const upserts = [...diff.added, ...diff.modified].sort();
     for (const path of upserts) {
       const content = files[path];
       if (content === undefined) continue;
       if (imageTypeOf(path) !== undefined) {
-        const blobSha = await createBlob(owner, repo, fileBytes(path, content));
-        changes.push({ path, blobSha });
+        const bytes = fileBytes(path, content);
+        if (inlineBase64) {
+          changes.push({ path, content: bytesToBase64(bytes), encoding: "base64" });
+        } else {
+          const blobSha = await createBlob(owner, repo, bytes);
+          changes.push({ path, blobSha });
+        }
       } else {
         changes.push({ path, content: restoreCrlfIfNeeded(path, content, crlfSet) });
       }
@@ -613,7 +623,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     owner: string;
     repo: string;
     branch: string;
-    baseCommit: string;
+    baseCommit: string | null;
     baseShas: Readonly<Record<string, string>>;
     message: string;
     changes: readonly CommitChange[];
@@ -633,6 +643,13 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         nextBaseShas[change.path] = res.fileShas[change.path]!;
       } else if ("blobSha" in change) {
         nextBaseShas[change.path] = change.blobSha.toLowerCase();
+      } else if ("encoding" in change && change.encoding === "base64") {
+        const binary = atob(change.content);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        nextBaseShas[change.path] = await computeGitBlobSha(bytes);
       } else {
         nextBaseShas[change.path] = await computeFileBlobSha(change.path, change.content);
       }
@@ -656,3 +673,25 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 }
 
 export type GitHubRemote = ReturnType<typeof createGitHubRemote>;
+
+/** 対象リポジトリ用の stdio MCP 設定 JSON スニペットを生成する */
+export function buildMcpConfigSnippet(repoName?: string): string {
+  const leaf = repoName ? repoName.split("/").pop() || "paper" : "paper";
+  const safeLeaf = leaf.replace(/[^A-Za-z0-9._-]/g, "-") || "paper";
+  return JSON.stringify(
+    {
+      mcpServers: {
+        "eliss-review": {
+          command: "node",
+          args: [
+            "/path/to/eliss/packages/review-core/src/mcp.ts",
+            "--project",
+            `/path/to/${safeLeaf}`,
+          ],
+        },
+      },
+    },
+    null,
+    2,
+  );
+}

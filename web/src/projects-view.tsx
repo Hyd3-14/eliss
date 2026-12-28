@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import { formatGitSyncError } from "./git-sync-dialogs";
-import type { RemoteRepoSummary, SessionInfo } from "./github-remote";
+import { buildMcpConfigSnippet, type RemoteRepoSummary, type SessionInfo } from "./github-remote";
 import type { GitSyncErrorInfo } from "./hooks/use-git-sync";
 import { FormatIcon, Icon } from "./icons";
 import { t, type Locale } from "./i18n";
@@ -65,6 +65,27 @@ export function ProjectsView(props: ProjectsViewProps) {
 
   // プロジェクト行メニューとテンプレート保存ダイアログ
   const [openProjectMenuId, setOpenProjectMenuId] = createSignal<string>();
+  const [copiedProjectId, setCopiedProjectId] = createSignal<string | undefined>(undefined);
+  const [copyFailedProjectId, setCopyFailedProjectId] = createSignal<string | undefined>(undefined);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+  const handleCopyMcp = async (project: ProjectRecord) => {
+    const repoName = project.remote
+      ? `${project.remote.owner}/${project.remote.repo}`
+      : project.title;
+    try {
+      await navigator.clipboard.writeText(buildMcpConfigSnippet(repoName));
+      setCopyFailedProjectId(undefined);
+      setCopiedProjectId(project.id);
+    } catch {
+      setCopiedProjectId(undefined);
+      setCopyFailedProjectId(project.id);
+    }
+    if (copyTimer !== undefined) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      setCopiedProjectId(undefined);
+      setCopyFailedProjectId(undefined);
+    }, 2000);
+  };
   const [saveTarget, setSaveTarget] = createSignal<ProjectRecord>();
 
   // 新規作成ダイアログ内のテンプレート操作メニュー・改名・読込エラー
@@ -484,6 +505,32 @@ export function ProjectsView(props: ProjectsViewProps) {
                           >
                             <Icon name="file-plus" />
                             <span class="overflow-label">{t("templates.saveAs")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            class="overflow-item"
+                            role="menuitem"
+                            data-action="copy-mcp-config"
+                            onClick={() => {
+                              void handleCopyMcp(project);
+                            }}
+                          >
+                            <Icon
+                              name={
+                                copiedProjectId() === project.id
+                                  ? "circle-check"
+                                  : copyFailedProjectId() === project.id
+                                    ? "alert-triangle"
+                                    : "copy"
+                              }
+                            />
+                            <span class="overflow-label">
+                              {copiedProjectId() === project.id
+                                ? t("mcp.copied")
+                                : copyFailedProjectId() === project.id
+                                  ? t("mcp.copyFailed")
+                                  : t("mcp.copyConfig")}
+                            </span>
                           </button>
                         </div>
                       </Show>

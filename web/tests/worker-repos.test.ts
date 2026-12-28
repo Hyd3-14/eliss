@@ -956,4 +956,395 @@ describe("Worker GitHub API 中継層 (/api/repos*)", () => {
     expect(refConflictRes.status).toBe(409);
     expect(await refConflictRes.json()).toEqual({ error: "conflict" });
   });
+
+  it("空リポジトリ（409 / default_branch 後の 404）の tree は empty: true を返す", async () => {
+    const cookie = await makeSessionCookie();
+    const env = makeApiEnv();
+
+    const empty409App = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.endsWith("/repos/Hyd3-14/paper")) {
+          return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+        }
+        if (url.endsWith("/git/ref/heads/main")) {
+          return new Response(JSON.stringify({ message: "Git Repository is empty." }), {
+            status: 409,
+          });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const res409 = await empty409App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+    expect(res409.status).toBe(200);
+    expect(await res409.json()).toEqual({
+      branch: "main",
+      headCommit: null,
+      treeSha: null,
+      truncated: false,
+      empty: true,
+      files: [],
+    });
+
+    const empty404App = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.endsWith("/repos/Hyd3-14/paper")) {
+          return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+        }
+        if (url.endsWith("/git/ref/heads/main")) {
+          return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const res404 = await empty404App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+    expect(res404.status).toBe(200);
+    expect(await res404.json()).toMatchObject({ empty: true, headCommit: null, files: [] });
+  });
+
+  it("baseCommit: null の空リポ初回 commit は Contents API 作成後に残りを Git Data API で積み、既存 commit があれば 409 を返す", async () => {
+    const cookie = await makeSessionCookie();
+    const env = makeApiEnv();
+    const calls: string[] = [];
+
+    const emptyCommitApp = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+        calls.push(`${method} ${url}`);
+        if (url.endsWith("/git/ref/heads/main") && method === "GET") {
+          return new Response(JSON.stringify({ message: "Git Repository is empty." }), {
+            status: 409,
+          });
+        }
+        if (url.endsWith("/contents/main.typ") && method === "PUT") {
+          return new Response(
+            JSON.stringify({
+              commit: { sha: BASE_COMMIT, tree: { sha: BASE_TREE } },
+              content: { sha: BLOB_SHA },
+            }),
+            { status: 201 },
+          );
+        }
+        if (url.endsWith(`/git/commits/${BASE_COMMIT}`) && method === "GET") {
+          return new Response(JSON.stringify({ tree: { sha: BASE_TREE } }), { status: 200 });
+        }
+        if (url.endsWith("/git/trees") && method === "POST") {
+          return new Response(JSON.stringify({ sha: NEW_TREE, tree: [] }), { status: 201 });
+        }
+        if (url.endsWith("/git/commits") && method === "POST") {
+          return new Response(JSON.stringify({ sha: NEW_COMMIT }), { status: 201 });
+        }
+        if (url.endsWith("/git/refs/heads/main") && method === "PATCH") {
+          const body = JSON.parse(String(init?.body)) as { force?: boolean };
+          expect(body.force).toBe(false);
+          return new Response(JSON.stringify({ object: { sha: NEW_COMMIT } }), { status: 200 });
+        }
+        if (url.includes(`/git/trees/${NEW_TREE}?recursive=1`) && method === "GET") {
+          return new Response(
+            JSON.stringify({
+              tree: [{ type: "blob", path: ".review/threads/t1.json", sha: BLOB_SHA }],
+            }),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+
+    const okRes = await emptyCommitApp.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          branch: "main",
+          baseCommit: null,
+          message: "Initial commit",
+          changes: [
+            { path: "main.typ", content: "= Hello\n" },
+            { path: ".review/threads/t1.json", content: "{}" },
+          ],
+        }),
+      },
+      env,
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({
+      commitSha: NEW_COMMIT,
+      treeSha: NEW_TREE,
+      fileShas: {
+        "main.typ": BLOB_SHA,
+        ".review/threads/t1.json": BLOB_SHA,
+      },
+    });
+    expect(calls.some((c) => c.startsWith("PUT ") && c.endsWith("/contents/main.typ"))).toBe(true);
+
+    // 既に誰かが初回 commit を積んでいた場合は 409 を返し上書きしない
+    const raceApp = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/git/ref/heads/main") && method === "GET") {
+          return new Response(JSON.stringify({ object: { sha: BASE_COMMIT } }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const raceRes = await raceApp.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          branch: "main",
+          baseCommit: null,
+          message: "Initial commit",
+          changes: [{ path: "main.typ", content: "= Hello\n" }],
+        }),
+      },
+      env,
+    );
+    expect(raceRes.status).toBe(409);
+    expect(await raceRes.json()).toEqual({ error: "conflict", headCommit: BASE_COMMIT });
+  });
+
+  it("B/I: GET /tree は空リポ以外の 409 をそのまま 409 で返し、明示 ref の 404 は default_branch && size===0 のみ空扱いする", async () => {
+    const cookie = await makeSessionCookie();
+    const env = makeApiEnv();
+
+    const nonEmpty409App = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.endsWith("/repos/Hyd3-14/paper")) {
+          return new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
+        }
+        if (url.endsWith("/git/ref/heads/main")) {
+          return new Response(JSON.stringify({ message: "Repository temporarily unavailable" }), {
+            status: 409,
+          });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const res409 = await nonEmpty409App.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+    expect(res409.status).toBe(409);
+
+    const ref404EmptyApp = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.endsWith("/git/ref/heads/main")) {
+          return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+        }
+        if (url.endsWith("/repos/Hyd3-14/paper")) {
+          return new Response(JSON.stringify({ default_branch: "main", size: 0 }), {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const resEmpty = await ref404EmptyApp.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree?ref=main`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+    expect(resEmpty.status).toBe(200);
+    expect(await resEmpty.json()).toMatchObject({ empty: true, headCommit: null, files: [] });
+
+    const ref404MissingBranchApp = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.endsWith("/git/ref/heads/missing")) {
+          return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+        }
+        if (url.endsWith("/repos/Hyd3-14/paper")) {
+          return new Response(JSON.stringify({ default_branch: "main", size: 12 }), {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+    const resMissing = await ref404MissingBranchApp.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/tree?ref=missing`,
+      { headers: { Cookie: cookie } },
+      env,
+    );
+    expect(resMissing.status).toBe(404);
+  });
+
+  it("C: 空リポ初回 commit の base64 画像は非空化後に POST /git/blobs へ変換して 1 回で commit する", async () => {
+    const cookie = await makeSessionCookie();
+    const env = makeApiEnv();
+    const calls: string[] = [];
+
+    const app = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+        calls.push(`${method} ${url}`);
+        if (url.endsWith("/git/ref/heads/main") && method === "GET") {
+          return new Response(JSON.stringify({ message: "Git Repository is empty." }), {
+            status: 409,
+          });
+        }
+        if (url.endsWith("/contents/main.typ") && method === "PUT") {
+          return new Response(
+            JSON.stringify({
+              commit: { sha: BASE_COMMIT, tree: { sha: BASE_TREE }, parents: [] },
+              content: { sha: BLOB_SHA },
+            }),
+            { status: 201 },
+          );
+        }
+        if (url.endsWith(`/git/commits/${BASE_COMMIT}`) && method === "GET") {
+          return new Response(JSON.stringify({ tree: { sha: BASE_TREE } }), { status: 200 });
+        }
+        if (url.endsWith("/git/blobs") && method === "POST") {
+          return new Response(JSON.stringify({ sha: BLOB_SHA }), { status: 201 });
+        }
+        if (url.endsWith("/git/trees") && method === "POST") {
+          const body = JSON.parse(String(init?.body)) as {
+            tree: Array<{ path: string; sha?: string }>;
+          };
+          expect(body.tree.find((t) => t.path === "fig.png")?.sha).toBe(BLOB_SHA);
+          return new Response(JSON.stringify({ sha: NEW_TREE, tree: [] }), { status: 201 });
+        }
+        if (url.endsWith("/git/commits") && method === "POST") {
+          return new Response(JSON.stringify({ sha: NEW_COMMIT }), { status: 201 });
+        }
+        if (url.endsWith("/git/refs/heads/main") && method === "PATCH") {
+          return new Response(JSON.stringify({ object: { sha: NEW_COMMIT } }), { status: 200 });
+        }
+        if (url.includes(`/git/trees/${NEW_TREE}?recursive=1`) && method === "GET") {
+          return new Response(
+            JSON.stringify({
+              tree: [{ type: "blob", path: "fig.png", sha: BLOB_SHA }],
+            }),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+
+    const res = await app.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          branch: "main",
+          baseCommit: null,
+          message: "Initial with image",
+          changes: [
+            { path: "main.typ", content: "= Hi\n" },
+            { path: "fig.png", content: btoa("fake-png-bytes"), encoding: "base64" },
+          ],
+        }),
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    const putIdx = calls.findIndex((c) => c.startsWith("PUT ") && c.endsWith("/contents/main.typ"));
+    const blobIdx = calls.findIndex((c) => c.startsWith("POST ") && c.endsWith("/git/blobs"));
+    expect(putIdx).toBeGreaterThan(-1);
+    expect(blobIdx).toBeGreaterThan(putIdx);
+  });
+
+  it("E (TOCTOU): 初回 PUT 応答の commit.parents が空でなければ後続処理をせず 409 を返す", async () => {
+    const cookie = await makeSessionCookie();
+    const env = makeApiEnv();
+    const calls: string[] = [];
+
+    const app = createApiApp({
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+        calls.push(`${method} ${url}`);
+        if (url.endsWith("/git/ref/heads/main") && method === "GET") {
+          return new Response(JSON.stringify({ message: "Git Repository is empty." }), {
+            status: 409,
+          });
+        }
+        if (url.endsWith("/contents/main.typ") && method === "PUT") {
+          return new Response(
+            JSON.stringify({
+              commit: {
+                sha: NEW_COMMIT,
+                tree: { sha: NEW_TREE },
+                parents: [{ sha: BASE_COMMIT }],
+              },
+              content: { sha: BLOB_SHA },
+            }),
+            { status: 201 },
+          );
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`);
+      }),
+      now: () => 1_700_000_000_000,
+    });
+
+    const res = await app.request(
+      `${ORIGIN}/api/repos/Hyd3-14/paper/commits`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          branch: "main",
+          baseCommit: null,
+          message: "Initial commit",
+          changes: [
+            { path: "main.typ", content: "= Hello\n" },
+            { path: "other.typ", content: "= Other\n" },
+          ],
+        }),
+      },
+      env,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "conflict" });
+    expect(calls.some((c) => c.endsWith("/git/trees"))).toBe(false);
+    expect(calls.some((c) => c.endsWith("/git/refs/heads/main") && c.startsWith("PATCH "))).toBe(
+      false,
+    );
+  });
 });

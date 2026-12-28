@@ -1,6 +1,7 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildMcpConfigSnippet,
   bytesToFileContent,
   computeAllBlobShas,
   computeFileBlobSha,
@@ -416,5 +417,19 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
     } finally {
       dispose();
     }
+  });
+});
+
+describe("buildMcpConfigSnippet", () => {
+  it("packages/review-core/src/mcp.ts と --project を含む有効な JSON を生成する", () => {
+    const parsed = JSON.parse(buildMcpConfigSnippet("octocat/thesis-paper")) as {
+      mcpServers: { "eliss-review": { command: string; args: string[] } };
+    };
+    expect(parsed.mcpServers["eliss-review"].command).toBe("node");
+    expect(parsed.mcpServers["eliss-review"].args).toEqual([
+      "/path/to/eliss/packages/review-core/src/mcp.ts",
+      "--project",
+      "/path/to/thesis-paper",
+    ]);
   });
 });
