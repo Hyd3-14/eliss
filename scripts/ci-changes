@@ -30,7 +30,7 @@ SKIPPABLE_FILES = frozenset(
         ".github/labels.yml",
         ".github/pull_request_template.md",
         # ここから下はこのrepo固有: 重いjob（Web e2e）が読まないfile。
-        ".github/dependabot.yml",
+        "renovate.json",
         "package.json",
         "mise.toml",
         "mise.lock",
