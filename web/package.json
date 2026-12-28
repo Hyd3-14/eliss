@@ -25,6 +25,7 @@
     "@codemirror/view": "^6.44.3",
     "@eliss/review-core": "workspace:*",
     "@fontsource/fraunces": "^5.3.2",
+    "@lezer/highlight": "^1.2.5",
     "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@myriaddreamin/typst.ts": "0.7.0",
     "@solidjs/web": "2.0.6",

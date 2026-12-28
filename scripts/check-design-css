@@ -35,6 +35,12 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--accent", "--error-bg", 4.5),
     ("--on-accent", "--accent", 4.5),
     ("--text", "--selected-bg", 4.5),
+    ("--syntax-string", "--surface", 4.5),
+    ("--syntax-number", "--surface", 4.5),
+    ("--syntax-type", "--surface", 4.5),
+    ("--syntax-string", "--active-line", 4.5),
+    ("--syntax-number", "--active-line", 4.5),
+    ("--syntax-type", "--active-line", 4.5),
 )
 REQUIRED_THEMES = ("light", "dark", "navy")
 

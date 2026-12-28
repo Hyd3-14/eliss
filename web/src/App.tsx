@@ -7,6 +7,7 @@ import { FileTree } from "./file-tree";
 import { LocaleProvider, t } from "./i18n";
 import { ImagePreview } from "./image-preview";
 import { Icon } from "./icons";
+import { isMarkdownPath, MarkdownPreview } from "./markdown-preview";
 import { LIMITS, PURPOSES, ResizeHandle, SidebarToggle, TabBar } from "./layout";
 import { ProjectsView } from "./projects-view";
 import { PdfViewer } from "./pdf-viewer";
@@ -434,17 +435,24 @@ export function App(props: AppProps) {
             />
             <div class="preview-pane" ref={previewPane}>
               <Show
-                when={pdf()}
-                fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+                when={isMarkdownPath(active())}
+                fallback={
+                  <Show
+                    when={pdf()}
+                    fallback={<div class="preview-empty">{compiling() && compileStage()}</div>}
+                  >
+                    {(current) => (
+                      <PdfViewer
+                        data={current().bytes}
+                        onSource={jumpToSource}
+                        commenting={review.pdfCommenting}
+                        highlight={review.pdfHighlight()}
+                      />
+                    )}
+                  </Show>
+                }
               >
-                {(current) => (
-                  <PdfViewer
-                    data={current().bytes}
-                    onSource={jumpToSource}
-                    commenting={review.pdfCommenting}
-                    highlight={review.pdfHighlight()}
-                  />
-                )}
+                <MarkdownPreview path={active()} content={editorText()} />
               </Show>
             </div>
             <Show when={layout().reviewOpen}>
