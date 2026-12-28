@@ -336,6 +336,57 @@ export const ja = {
 
   // Markdown プレビュー
   "markdown.previewAriaLabel": "Markdown プレビュー",
+
+  // GitHub 連携・チェックポイント保存
+  "gitSync.heading": "GitHub",
+  "gitSync.connect": "GitHub と接続",
+  "gitSync.reconnect": "GitHub に再接続",
+  "gitSync.disconnect": "切断",
+  "gitSync.connectedAs": "{login} として接続中",
+  "gitSync.checking": "接続を確認中",
+  "gitSync.allReposWarning":
+    "全リポジトリへのアクセスが許可されています。GitHub App の設定で論文リポジトリ 1 つだけを選ぶことを推奨します。",
+  "gitSync.reposLoading": "リポジトリを取得中",
+  "gitSync.reposEmpty": "利用可能なリポジトリがありません。",
+  "gitSync.refreshRepos": "再読み込み",
+  "gitSync.openRepo": "開く",
+  "gitSync.openingRepo": "読み込み中",
+  "gitSync.linkedAria": "GitHub 連携: {fullName}",
+  "gitSync.confirmDeleteLocal":
+    "「{title}」のローカルの作業コピーを削除しますか？GitHub リポジトリ（{fullName}）は消えません。",
+  "gitSync.checkpoint": "チェックポイント保存",
+  "gitSync.checkpointWithCount": "チェックポイント保存（{count}）",
+  "gitSync.checkpointTitle": "チェックポイント保存",
+  "gitSync.messageLabel": "コミットメッセージ",
+  "gitSync.messagePlaceholder": "例: 第 2 章の草案を追加",
+  "gitSync.error.emptyMessage": "コミットメッセージを入力してください",
+  "gitSync.changesCount": "未コミット変更: {count}件",
+  "gitSync.noChanges": "未コミットの変更はありません",
+  "gitSync.change.added": "追加",
+  "gitSync.change.modified": "変更",
+  "gitSync.change.deleted": "削除",
+  "gitSync.saving": "GitHub に保存中",
+  "gitSync.saved": "チェックポイントを保存しました",
+  "gitSync.saveSubmit": "GitHub に保存",
+  "gitSync.syncing": "GitHub と同期中",
+  "gitSync.backupCreated": "ローカル変更を「{title}」へ退避しました",
+  "gitSync.backupTitle": "{title}（退避）",
+  "gitSync.conflictTitle": "GitHub 側の変更と衝突しています",
+  "gitSync.conflictDescription":
+    "次のファイルが GitHub 側でも更新されています。GitHub の版を取り込むと、現在のローカル変更は新しいローカルプロジェクトへ退避されます。",
+  "gitSync.conflictTakeRemote": "GitHub の版を取り込む",
+  "gitSync.error.unauthenticated": "GitHub への再接続が必要です",
+  "gitSync.error.github_unauthorized":
+    "GitHub の認可が期限切れか取り消されました。再接続してください。",
+  "gitSync.error.rate_limited": "GitHub の回数制限に達しました。時間をおいて再試行してください。",
+  "gitSync.error.rate_limited_retry": "GitHub の回数制限に達しました（Retry-After: {value}）。",
+  "gitSync.error.rate_limited_reset": "GitHub の回数制限に達しました（解除予定: {value}）。",
+  "gitSync.error.forbidden": "このリポジトリへの操作権限がありません。",
+  "gitSync.error.conflict": "GitHub 側が先に更新されています。",
+  "gitSync.error.not_found": "対象のリポジトリまたはファイルが見つかりません。",
+  "gitSync.error.network": "通信に失敗しました。再試行してください。",
+  "gitSync.error.server": "サーバーエラーが発生しました。",
+  "gitSync.error.invalid": "入力またはリクエストが不正です。",
 } as const;
 
 export type MessageKey = keyof typeof ja;

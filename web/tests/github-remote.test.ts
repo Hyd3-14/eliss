@@ -1,0 +1,431 @@
+import { createRoot, createSignal, flush } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  bytesToFileContent,
+  computeAllBlobShas,
+  computeFileBlobSha,
+  computeGitBlobSha,
+  createGitHubRemote,
+  diffShas,
+  GitHubApiError,
+  isElissSupportedPath,
+  MAX_REMOTE_FILE_BYTES,
+  supportedTreeShas,
+  type RemoteTreeData,
+} from "../src/github-remote";
+import { useGitSync } from "../src/hooks/use-git-sync";
+import { IndexedDbProjectRepository } from "../src/project-repository";
+import {
+  createStorageFallbackStore,
+  type ProjectRecord,
+  type ProjectRemote,
+} from "../src/projects";
+import { toDataUrl, type Files, type Project } from "../src/files";
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers },
+  });
+}
+
+describe("Git blob SHA 計算と差分算出", () => {
+  it("既知の git hash-object 期待値と一致する", async () => {
+    const emptySha = await computeGitBlobSha(new Uint8Array(0));
+    expect(emptySha).toBe("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+
+    const helloSha = await computeGitBlobSha(new TextEncoder().encode("hello world\n"));
+    expect(helloSha).toBe("3b18e512dba79e4c8300dd08aeb37f8e728b8dad");
+
+    const textSha = await computeFileBlobSha("main.typ", "hello world\n");
+    expect(textSha).toBe("3b18e512dba79e4c8300dd08aeb37f8e728b8dad");
+
+    const imgBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const imgDataUrl = toDataUrl("image/png", imgBytes);
+    const imgSha = await computeFileBlobSha("fig.png", imgDataUrl);
+    expect(imgSha).toBe(await computeGitBlobSha(imgBytes));
+  });
+
+  it("Eliss 対応パスと 5MB 上限でフィルタリングできる", () => {
+    expect(isElissSupportedPath("main.typ")).toBe(true);
+    expect(isElissSupportedPath("paper.tex")).toBe(true);
+    expect(isElissSupportedPath("refs.bib")).toBe(true);
+    expect(isElissSupportedPath("style.sty")).toBe(true);
+    expect(isElissSupportedPath("cls.cls")).toBe(true);
+    expect(isElissSupportedPath("README.md")).toBe(true);
+    expect(isElissSupportedPath("meta.json")).toBe(true);
+    expect(isElissSupportedPath("fig/a.png")).toBe(true);
+    expect(isElissSupportedPath(".review/threads/t1.json")).toBe(true);
+    expect(isElissSupportedPath(".review/authors.json")).toBe(true);
+    expect(isElissSupportedPath("script.py")).toBe(false);
+    expect(isElissSupportedPath("archive.zip")).toBe(false);
+
+    const tree: RemoteTreeData = {
+      branch: "main",
+      headCommit: "1".repeat(40),
+      treeSha: "2".repeat(40),
+      truncated: false,
+      files: [
+        { path: "main.typ", sha: "a".repeat(40), size: 10, mode: "100644" },
+        { path: "big.png", sha: "b".repeat(40), size: MAX_REMOTE_FILE_BYTES + 1, mode: "100644" },
+        { path: "ignored.bin", sha: "c".repeat(40), size: 10, mode: "100644" },
+        { path: ".review/threads/t1.json", sha: "d".repeat(40), size: 20, mode: "100644" },
+      ],
+    };
+    expect(supportedTreeShas(tree)).toEqual({
+      "main.typ": "a".repeat(40),
+      ".review/threads/t1.json": "d".repeat(40),
+    });
+  });
+
+  it("追加・変更・削除・.review/・画像の差分を正しく分類する", () => {
+    const base = {
+      "main.typ": "1".repeat(40),
+      "old.typ": "2".repeat(40),
+      "fig.png": "3".repeat(40),
+      ".review/threads/t1.json": "4".repeat(40),
+    };
+    const current = {
+      "main.typ": "9".repeat(40),
+      "fig.png": "3".repeat(40),
+      "new.typ": "5".repeat(40),
+      ".review/threads/t1.json": "8".repeat(40),
+    };
+    expect(diffShas(current, base)).toEqual({
+      added: ["new.typ"],
+      modified: [".review/threads/t1.json", "main.typ"],
+      deleted: ["old.typ"],
+      changedPaths: [".review/threads/t1.json", "main.typ", "new.typ", "old.typ"],
+    });
+  });
+
+  it("bytesToFileContent が画像を data URL に、テキストを UTF-8 文字列へ変換する", () => {
+    const pngBytes = new Uint8Array([1, 2, 3, 4]);
+    expect(bytesToFileContent("fig.png", pngBytes)).toBe(toDataUrl("image/png", pngBytes));
+    expect(bytesToFileContent("main.typ", new TextEncoder().encode("こんにちは"))).toBe(
+      "こんにちは",
+    );
+  });
+});
+
+describe("GitHubRemote API クライアント", () => {
+  it("401 / 403 rate_limited / 429 / 403 forbidden / 409 を適切に分類する", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: "github_unauthorized" }, 401))
+      .mockResolvedValueOnce(jsonResponse({ error: "rate_limited" }, 403, { "Retry-After": "120" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ error: "rate_limited" }, 429, { "X-RateLimit-Reset": "1700000000" }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ error: "forbidden" }, 403))
+      .mockResolvedValueOnce(jsonResponse({ error: "conflict", headCommit: "f".repeat(40) }, 409));
+
+    const remote = createGitHubRemote({ fetch: mockFetch });
+
+    await expect(remote.listRepos()).rejects.toMatchObject({
+      name: "GitHubApiError",
+      kind: "github_unauthorized",
+      status: 401,
+    });
+    await expect(remote.listRepos()).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 403,
+      retryAfter: "120",
+    });
+    await expect(remote.listRepos()).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      rateLimitReset: "1700000000",
+    });
+    await expect(remote.listRepos()).rejects.toMatchObject({
+      kind: "forbidden",
+      status: 403,
+    });
+    await expect(
+      remote.createCommit("o", "r", {
+        branch: "main",
+        baseCommit: "a".repeat(40),
+        message: "msg",
+        changes: [{ path: "main.typ", content: "x" }],
+      }),
+    ).rejects.toMatchObject({
+      kind: "conflict",
+      status: 409,
+      headCommit: "f".repeat(40),
+    });
+  });
+
+  it("commitAndSyncShas が fileShas 欠落時に GET .../tree を再取得して補完する", async () => {
+    const newCommit = "c".repeat(40);
+    const treeSha = "t".repeat(40);
+    const mainSha = "1".repeat(40);
+    const reviewSha = "2".repeat(40);
+
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          commitSha: newCommit,
+          treeSha,
+          fileShas: { "main.typ": mainSha }, // .review/threads/t1.json が欠落
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          branch: "main",
+          headCommit: newCommit,
+          treeSha,
+          truncated: false,
+          files: [
+            { path: "main.typ", sha: mainSha, size: 10, mode: "100644" },
+            { path: ".review/threads/t1.json", sha: reviewSha, size: 20, mode: "100644" },
+          ],
+        }),
+      );
+
+    const remote = createGitHubRemote({ fetch: mockFetch });
+    const result = await remote.commitAndSyncShas({
+      owner: "octocat",
+      repo: "paper",
+      branch: "main",
+      baseCommit: "a".repeat(40),
+      baseShas: {},
+      message: "save",
+      changes: [
+        { path: "main.typ", content: "= Title" },
+        { path: ".review/threads/t1.json", content: "{}" },
+      ],
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(String(mockFetch.mock.calls[1]?.[0])).toContain(
+      "/api/repos/octocat/paper/tree?ref=main",
+    );
+    expect(result).toEqual({
+      commitSha: newCommit,
+      baseShas: {
+        "main.typ": mainSha,
+        ".review/threads/t1.json": reviewSha,
+      },
+    });
+  });
+
+  it("getTree が If-None-Match を送り 304 を notModified として返す", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 304, headers: { ETag: '"abc"' } }));
+
+    const remote = createGitHubRemote({ fetch: mockFetch });
+    const res = await remote.getTree("octocat", "paper", "main", '"abc"');
+    expect(res).toEqual({ notModified: true, etag: '"abc"' });
+    const init = mockFetch.mock.calls[0]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>)["If-None-Match"]).toBe('"abc"');
+  });
+});
+
+describe("useGitSync の取り込み・409 非重複自動リトライ・409 重複退避", () => {
+  async function setupSyncHarness(initialFiles: Files, remoteInfo: ProjectRemote) {
+    localStorage.clear();
+    const store = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store });
+    const record = await repository.createFromData(
+      { files: initialFiles, active: "main.typ", entry: "main.typ" },
+      { title: "paper", remote: remoteInfo },
+    );
+
+    const [projects, setProjects] = createSignal<ProjectRecord[]>([record]);
+    const [files, setFiles] = createSignal<Files>({ ...initialFiles });
+    const [active, setActive] = createSignal("main.typ");
+    const [entry, setEntry] = createSignal("main.typ");
+
+    const refreshProjects = async () => {
+      setProjects(await repository.list());
+    };
+    const saveRemoteSnapshot = async (id: string, project: Project, nextRemote: ProjectRemote) => {
+      const updated = await repository.saveWithRemote(id, project, nextRemote);
+      if (updated) {
+        setFiles({ ...updated.project.files });
+        setActive(updated.project.active);
+        setEntry(updated.project.entry ?? updated.project.active);
+      }
+      await refreshProjects();
+      return updated;
+    };
+    const updateProjectRemoteOnly = async (id: string, nextRemote: ProjectRemote) => {
+      const updated = await repository.updateRemote(id, nextRemote);
+      await refreshProjects();
+      return updated;
+    };
+
+    const flushSave = vi.fn(async () => {});
+    const navigate = vi.fn();
+
+    const makeSync = (remote: ReturnType<typeof createGitHubRemote>) =>
+      createRoot((dispose) => {
+        const sync = useGitSync({
+          remote,
+          repository,
+          projects,
+          activeProject: () => projects().find((p) => p.id === record.id),
+          files,
+          active,
+          entry,
+          flushSave,
+          refreshProjects,
+          createProjectFromDataAndOpen: async () => undefined,
+          saveRemoteSnapshot,
+          updateProjectRemoteOnly,
+          openProjectById: async () => {},
+          navigate,
+        });
+        return { sync, dispose };
+      });
+
+    return { repository, record, projects, files, setFiles, flushSave, navigate, makeSync };
+  }
+
+  it("409 で変更パスが非重複なら GitHub 側だけ取り込んで自動で再保存する", async () => {
+    const baseFiles = { "main.typ": "v1\n", "notes.md": "old\n" };
+    const baseShas = await computeAllBlobShas(baseFiles);
+    const baseCommit = "1".repeat(40);
+    const remoteHead = "2".repeat(40);
+    const savedCommit = "3".repeat(40);
+    const newNotesContent = "from github\n";
+    const newNotesSha = await computeFileBlobSha("notes.md", newNotesContent);
+    const editedMainContent = "from local\n";
+    const editedMainSha = await computeFileBlobSha("main.typ", editedMainContent);
+
+    const h = await setupSyncHarness(baseFiles, {
+      owner: "octocat",
+      repo: "paper",
+      branch: "main",
+      baseCommit,
+      baseShas,
+    });
+    h.setFiles({ ...baseFiles, "main.typ": editedMainContent });
+    flush();
+
+    const remote = {
+      getSession: vi.fn(async () => ({
+        login: "octocat",
+        userId: 1,
+        expiresAt: Date.now() + 99999,
+      })),
+      logout: vi.fn(async () => {}),
+      listRepos: vi.fn(async () => ({ repositories: [], hasAllRepositoriesSelection: false })),
+      getTree: vi.fn(async () => ({
+        notModified: false as const,
+        etag: `"${remoteHead}"`,
+        data: {
+          branch: "main",
+          headCommit: remoteHead,
+          treeSha: "a".repeat(40),
+          truncated: false,
+          files: [
+            { path: "main.typ", sha: baseShas["main.typ"]!, size: 3, mode: "100644" },
+            { path: "notes.md", sha: newNotesSha, size: 12, mode: "100644" },
+          ],
+        },
+      })),
+      getBlob: vi.fn(async () => new TextEncoder().encode(newNotesContent)),
+      createBlob: vi.fn(async () => "b".repeat(40)),
+      createCommit: vi.fn(),
+      fetchFilesForTree: vi.fn(async () => ({
+        files: { "notes.md": newNotesContent },
+        shas: { "notes.md": newNotesSha },
+        skippedPaths: [],
+      })),
+      buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: editedMainContent }]),
+      commitAndSyncShas: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new GitHubApiError({ kind: "conflict", status: 409, headCommit: remoteHead }),
+        )
+        .mockResolvedValueOnce({
+          commitSha: savedCommit,
+          baseShas: { "main.typ": editedMainSha, "notes.md": newNotesSha },
+        }),
+    };
+
+    const { sync, dispose } = h.makeSync(remote as ReturnType<typeof createGitHubRemote>);
+    try {
+      const ok = await sync.checkpointSave("auto retry commit");
+      expect(ok).toBe(true);
+      expect(remote.commitAndSyncShas).toHaveBeenCalledTimes(2);
+      expect(h.files()["main.typ"]).toBe(editedMainContent);
+      expect(h.files()["notes.md"]).toBe(newNotesContent);
+      const updated = await h.repository.open(h.record.id);
+      expect(updated?.remote?.baseCommit).toBe(savedCommit);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("409 でパス重複すると衝突状態になり、取り込み選択で自分の変更を新ローカルプロジェクトへ退避する", async () => {
+    const baseFiles = { "main.typ": "v1\n" };
+    const baseShas = await computeAllBlobShas(baseFiles);
+    const baseCommit = "1".repeat(40);
+    const remoteHead = "2".repeat(40);
+    const remoteMain = "from github\n";
+    const remoteMainSha = await computeFileBlobSha("main.typ", remoteMain);
+    const localMain = "from local\n";
+
+    const h = await setupSyncHarness(baseFiles, {
+      owner: "octocat",
+      repo: "paper",
+      branch: "main",
+      baseCommit,
+      baseShas,
+    });
+    h.setFiles({ "main.typ": localMain });
+    flush();
+
+    const remote = {
+      getSession: vi.fn(async () => null),
+      logout: vi.fn(async () => {}),
+      listRepos: vi.fn(async () => ({ repositories: [], hasAllRepositoriesSelection: false })),
+      getTree: vi.fn(async () => ({
+        notModified: false as const,
+        data: {
+          branch: "main",
+          headCommit: remoteHead,
+          treeSha: "a".repeat(40),
+          truncated: false,
+          files: [{ path: "main.typ", sha: remoteMainSha, size: 12, mode: "100644" }],
+        },
+      })),
+      getBlob: vi.fn(async () => new TextEncoder().encode(remoteMain)),
+      createBlob: vi.fn(async () => "b".repeat(40)),
+      createCommit: vi.fn(),
+      fetchFilesForTree: vi.fn(async () => ({
+        files: { "main.typ": remoteMain },
+        shas: { "main.typ": remoteMainSha },
+        skippedPaths: [],
+      })),
+      buildCommitChanges: vi.fn(async () => [{ path: "main.typ", content: localMain }]),
+      commitAndSyncShas: vi.fn(async () => {
+        throw new GitHubApiError({ kind: "conflict", status: 409, headCommit: remoteHead });
+      }),
+    };
+
+    const { sync, dispose } = h.makeSync(remote as ReturnType<typeof createGitHubRemote>);
+    try {
+      const ok = await sync.checkpointSave("conflict commit");
+      expect(ok).toBe(false);
+      expect(sync.conflict()?.overlappingPaths).toEqual(["main.typ"]);
+
+      const resolved = await sync.resolveConflictTakeRemote();
+      expect(resolved).toBe(true);
+      expect(sync.conflict()).toBeUndefined();
+      expect(h.files()["main.typ"]).toBe(remoteMain);
+
+      const all = await h.repository.list();
+      expect(all).toHaveLength(2);
+      const backup = all.find((item) => item.id !== h.record.id);
+      expect(backup?.remote).toBeUndefined();
+      expect(backup?.project.files["main.typ"]).toBe(localMain);
+    } finally {
+      dispose();
+    }
+  });
+});

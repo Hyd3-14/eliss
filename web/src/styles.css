@@ -3157,3 +3157,253 @@ button.preflight-item:hover {
     padding: 16px;
   }
 }
+
+/* GitHub 連携・チェックポイント保存（#9） */
+.git-mono {
+  font-family: var(--font-mono);
+}
+
+.projects-row-remote {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.projects-row-remote .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.projects-github-section {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.projects-github-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.projects-github-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.projects-github-heading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--font-title);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.projects-github-user {
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.projects-github-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.projects-github-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-small);
+}
+
+.projects-github-warning .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.projects-github-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.projects-github-empty {
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.projects-repo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.projects-repo-row {
+  background: var(--surface);
+  border-radius: var(--radius);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.projects-repo-row:hover {
+  background: var(--active-line);
+}
+
+.projects-repo-open {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-body);
+  text-align: left;
+}
+
+.projects-repo-open:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.projects-repo-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.projects-repo-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects-repo-action {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--font-small);
+}
+
+.header-checkpoint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.git-dialog-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.git-dialog-meta .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.git-diff-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.git-diff-count,
+.git-muted,
+.git-conflict-desc {
+  margin: 0;
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.git-path-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.git-path-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: var(--font-caption);
+  color: var(--text);
+  word-break: break-all;
+}
+
+.git-change-kind {
+  flex: none;
+  font-size: var(--font-caption);
+  color: var(--muted);
+  min-width: 2.5em;
+}
+
+.git-status-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-small);
+  color: var(--muted);
+}
+
+.git-status-note.is-saved {
+  color: var(--text);
+}
+
+.git-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}

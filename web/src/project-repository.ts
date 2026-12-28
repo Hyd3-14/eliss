@@ -1,12 +1,13 @@
 /**
- * プロジェクトの保存先を差し替えるための境界（#156）。
+ * ローカル作業コピーの保存先を差し替えるための境界（#156）。
  *
- * 画面側の状態フックはこのインターフェースだけを見る。ログイン不要デモは
- * IndexedDB 実装（IndexedDbProjectRepository）を使い、Stage 2（#9）では
- * GitHub 連携の GitHubRepository を同じ形で差し込む。
+ * 画面側の状態フックはこのインターフェースだけを見る。自動保存（400ms）は常に
+ * ローカル作業コピー（既定は IndexedDbProjectRepository）へ書き込み、
+ * GitHub 連携（#9）は別モジュールの GitHubRemote と useGitSync で明示同期する。
  */
 
 import {
+  createProjectFromData,
   createProjectFromTemplate,
   deleteProject,
   ensureInitialProjects,
@@ -15,7 +16,9 @@ import {
   openProject,
   renameProject,
   saveProjectRecord,
+  updateProjectRemote,
   type ProjectRecord,
+  type ProjectRemote,
   type ProjectStore,
   type ProjectTemplate,
 } from "./projects";
@@ -31,9 +34,20 @@ export interface ProjectRepository {
   /** 保存先が空なら初期プロジェクトを用意して返す。空でなければ list と同じ */
   ensureInitial(): Promise<ProjectRecord[]>;
   create(template: ProjectTemplate, options?: CreateProjectOptions): Promise<ProjectRecord>;
+  /** 任意のファイル群（GitHub リポジトリ取得・衝突退避など）からプロジェクトを作る */
+  createFromData?(
+    project: Project,
+    options: { title: string; remote?: ProjectRemote },
+  ): Promise<ProjectRecord>;
   /** 開いた記録（最終オープン時刻の更新を含む）を返す。無ければ undefined */
   open(id: string): Promise<ProjectRecord | undefined>;
   save(id: string, project: Project): Promise<ProjectRecord | undefined>;
+  saveWithRemote?(
+    id: string,
+    project: Project,
+    remote: ProjectRemote,
+  ): Promise<ProjectRecord | undefined>;
+  updateRemote?(id: string, remote: ProjectRemote): Promise<ProjectRecord | undefined>;
   rename(id: string, title: string): Promise<ProjectRecord | undefined>;
   remove(id: string): Promise<void>;
 }
@@ -77,12 +91,24 @@ export class IndexedDbProjectRepository implements ProjectRepository {
     return createProjectFromTemplate(template, { ...options, store: this.#store });
   }
 
+  createFromData(project: Project, options: { title: string; remote?: ProjectRemote }) {
+    return createProjectFromData(project, { ...options, store: this.#store });
+  }
+
   open(id: string) {
     return openProject(id, { store: this.#store });
   }
 
   save(id: string, project: Project) {
     return saveProjectRecord(id, project, { store: this.#store });
+  }
+
+  saveWithRemote(id: string, project: Project, remote: ProjectRemote) {
+    return saveProjectRecord(id, project, { store: this.#store, remote });
+  }
+
+  updateRemote(id: string, remote: ProjectRemote) {
+    return updateProjectRemote(id, remote, { store: this.#store });
   }
 
   rename(id: string, title: string) {

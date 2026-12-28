@@ -1,0 +1,528 @@
+/**
+ * GitHub App 中継 API（/api/*）の型安全なクライアントと Git blob SHA 計算。
+ *
+ * サーバーは状態を持たない薄い中継層のため、SHA 比較・差分算出・
+ * fileShas 欠落時の tree 再取得・409 取り込み判定はクライアント側で行う。
+ */
+
+import { fileBytes, imageTypeOf, toDataUrl, type Files } from "./files";
+
+export const MAX_REMOTE_FILE_BYTES = 5 * 1024 * 1024;
+
+const TEXT_EXTENSIONS = [".typ", ".tex", ".bib", ".sty", ".cls", ".md", ".json"] as const;
+
+export interface SessionInfo {
+  readonly login: string;
+  readonly userId: number;
+  readonly expiresAt: number;
+}
+
+export interface RemoteRepoSummary {
+  readonly id: number;
+  readonly owner: string;
+  readonly name: string;
+  readonly fullName: string;
+  readonly defaultBranch: string;
+  readonly private: boolean;
+  readonly installationId: number;
+  readonly repositorySelection: string;
+}
+
+export interface ReposResponse {
+  readonly repositories: RemoteRepoSummary[];
+  readonly hasAllRepositoriesSelection: boolean;
+}
+
+export interface RemoteTreeEntry {
+  readonly path: string;
+  readonly sha: string;
+  readonly size?: number;
+  readonly mode: string;
+}
+
+export interface RemoteTreeData {
+  readonly branch: string;
+  readonly headCommit: string;
+  readonly treeSha: string;
+  readonly truncated: boolean;
+  readonly files: RemoteTreeEntry[];
+}
+
+export type RemoteTreeResult =
+  | { readonly notModified: true; readonly etag?: string }
+  | { readonly notModified: false; readonly etag?: string; readonly data: RemoteTreeData };
+
+export type CommitChange =
+  | { readonly path: string; readonly content: string }
+  | { readonly path: string; readonly blobSha: string }
+  | { readonly path: string; readonly delete: true };
+
+export interface CreateCommitRequest {
+  readonly branch: string;
+  readonly baseCommit: string;
+  readonly message: string;
+  readonly changes: readonly CommitChange[];
+}
+
+export interface CreateCommitResponse {
+  readonly commitSha: string;
+  readonly treeSha: string;
+  readonly fileShas: Record<string, string>;
+}
+
+export type GitHubApiErrorKind =
+  | "unauthenticated"
+  | "github_unauthorized"
+  | "rate_limited"
+  | "forbidden"
+  | "conflict"
+  | "not_found"
+  | "network"
+  | "server"
+  | "invalid";
+
+export class GitHubApiError extends Error {
+  readonly kind: GitHubApiErrorKind;
+  readonly status: number;
+  readonly errorCode: string | undefined;
+  readonly retryAfter: string | undefined;
+  readonly rateLimitReset: string | undefined;
+  readonly headCommit: string | undefined;
+
+  constructor(options: {
+    kind: GitHubApiErrorKind;
+    status: number;
+    message?: string;
+    errorCode?: string;
+    retryAfter?: string;
+    rateLimitReset?: string;
+    headCommit?: string;
+  }) {
+    super(options.message ?? options.errorCode ?? options.kind);
+    this.name = "GitHubApiError";
+    this.kind = options.kind;
+    this.status = options.status;
+    this.errorCode = options.errorCode;
+    this.retryAfter = options.retryAfter;
+    this.rateLimitReset = options.rateLimitReset;
+    this.headCommit = options.headCommit;
+  }
+}
+
+export interface ShaDiff {
+  readonly added: string[];
+  readonly modified: string[];
+  readonly deleted: string[];
+  readonly changedPaths: string[];
+}
+
+/** Git の blob オブジェクト形式 `"blob <byteLength>\0<bytes>"` の SHA-1（小文字 40 桁 hex）を計算する */
+export async function computeGitBlobSha(bytes: Uint8Array): Promise<string> {
+  const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+  const combined = new Uint8Array(header.byteLength + bytes.byteLength);
+  combined.set(header, 0);
+  combined.set(bytes, header.byteLength);
+  const digest = await crypto.subtle.digest("SHA-1", combined);
+  const view = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < view.length; i++) {
+    hex += view[i]!.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+/** 既存の fileBytes() と整合させてテキスト（UTF-8）/ 画像（data URL 復号）の Git blob SHA を計算する */
+export function computeFileBlobSha(path: string, content: string): Promise<string> {
+  return computeGitBlobSha(fileBytes(path, content));
+}
+
+export async function computeAllBlobShas(files: Files): Promise<Record<string, string>> {
+  const entries = Object.entries(files);
+  const result: Record<string, string> = {};
+  await Promise.all(
+    entries.map(async ([path, content]) => {
+      result[path] = await computeFileBlobSha(path, content);
+    }),
+  );
+  return result;
+}
+
+/** Eliss が読み込む対象パスか判定する（.review/** と対応拡張子・画像） */
+export function isElissSupportedPath(path: string): boolean {
+  if (path.startsWith(".review/")) return true;
+  if (imageTypeOf(path) !== undefined) return true;
+  const lower = path.toLowerCase();
+  return TEXT_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/** バイナリバイト列を Files の値（画像は data URL、それ以外は UTF-8 テキスト）へ変換する */
+export function bytesToFileContent(path: string, bytes: Uint8Array): string {
+  const imageType = imageTypeOf(path);
+  if (imageType !== undefined) {
+    return toDataUrl(imageType, bytes);
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+/** baseShas と currentShas を比べて追加・変更・削除を分類する */
+export function diffShas(
+  currentShas: Readonly<Record<string, string>>,
+  baseShas: Readonly<Record<string, string>>,
+): ShaDiff {
+  const added: string[] = [];
+  const modified: string[] = [];
+  const deleted: string[] = [];
+
+  for (const [path, sha] of Object.entries(currentShas)) {
+    if (!Object.hasOwn(baseShas, path)) {
+      added.push(path);
+    } else if (baseShas[path] !== sha) {
+      modified.push(path);
+    }
+  }
+  for (const path of Object.keys(baseShas)) {
+    if (!Object.hasOwn(currentShas, path)) {
+      deleted.push(path);
+    }
+  }
+
+  added.sort();
+  modified.sort();
+  deleted.sort();
+  const changedPaths = [...added, ...modified, ...deleted].sort();
+  return { added, modified, deleted, changedPaths };
+}
+
+/** GitHub tree のうち Eliss が扱うパス・サイズ上限内の blob SHA マップを返す */
+export function supportedTreeShas(tree: RemoteTreeData): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const entry of tree.files) {
+    if (!isElissSupportedPath(entry.path)) continue;
+    if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) continue;
+    map[entry.path] = entry.sha.toLowerCase();
+  }
+  return map;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+async function parseErrorResponse(response: Response): Promise<GitHubApiError> {
+  const retryAfter = response.headers.get("Retry-After") ?? undefined;
+  const rateLimitReset = response.headers.get("X-RateLimit-Reset") ?? undefined;
+  let errorCode: string | undefined;
+  let headCommit: string | undefined;
+
+  try {
+    const body = (await response.json()) as Record<string, unknown>;
+    if (typeof body.error === "string") errorCode = body.error;
+    if (typeof body.headCommit === "string") headCommit = body.headCommit;
+  } catch {
+    // JSON でない応答でもステータスコードから分類する
+  }
+
+  let kind: GitHubApiErrorKind = "server";
+  if (response.status === 401) {
+    kind = errorCode === "github_unauthorized" ? "github_unauthorized" : "unauthenticated";
+  } else if (response.status === 429 || (response.status === 403 && errorCode === "rate_limited")) {
+    kind = "rate_limited";
+  } else if (response.status === 403) {
+    kind = "forbidden";
+  } else if (response.status === 409) {
+    kind = "conflict";
+  } else if (response.status === 404) {
+    kind = "not_found";
+  } else if (response.status >= 400 && response.status < 500) {
+    kind = "invalid";
+  }
+
+  return new GitHubApiError({
+    kind,
+    status: response.status,
+    errorCode,
+    retryAfter,
+    rateLimitReset,
+    headCommit,
+  });
+}
+
+export interface GitHubRemoteOptions {
+  readonly fetch?: typeof fetch;
+  readonly baseUrl?: string;
+}
+
+export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
+  const fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const baseUrl = (options.baseUrl ?? "").replace(/\/$/, "");
+
+  const request = async (path: string, init: RequestInit = {}): Promise<Response> => {
+    try {
+      return await fetchImpl(`${baseUrl}${path}`, {
+        credentials: "same-origin",
+        ...init,
+      });
+    } catch (error) {
+      throw new GitHubApiError({
+        kind: "network",
+        status: 0,
+        message: error instanceof Error ? error.message : "network_error",
+      });
+    }
+  };
+
+  const getSession = async (): Promise<SessionInfo | null> => {
+    const res = await request("/api/session");
+    if (res.status === 401) return null;
+    if (!res.ok) throw await parseErrorResponse(res);
+    return (await res.json()) as SessionInfo;
+  };
+
+  const logout = async (): Promise<void> => {
+    const res = await request("/api/auth/logout", { method: "POST" });
+    if (!res.ok && res.status !== 401) {
+      throw await parseErrorResponse(res);
+    }
+  };
+
+  const listRepos = async (): Promise<ReposResponse> => {
+    const res = await request("/api/repos");
+    if (!res.ok) throw await parseErrorResponse(res);
+    return (await res.json()) as ReposResponse;
+  };
+
+  const getTree = async (
+    owner: string,
+    repo: string,
+    ref?: string,
+    etag?: string,
+  ): Promise<RemoteTreeResult> => {
+    const params = new URLSearchParams();
+    if (ref) params.set("ref", ref);
+    const qs = params.toString();
+    const headers: Record<string, string> = {};
+    if (etag) headers["If-None-Match"] = etag;
+    const res = await request(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree${qs ? `?${qs}` : ""}`,
+      { headers },
+    );
+    if (res.status === 304) {
+      return { notModified: true, etag: res.headers.get("ETag") ?? etag };
+    }
+    if (!res.ok) throw await parseErrorResponse(res);
+    const data = (await res.json()) as RemoteTreeData;
+    return {
+      notModified: false,
+      etag: res.headers.get("ETag") ?? undefined,
+      data,
+    };
+  };
+
+  const getBlob = async (owner: string, repo: string, sha: string): Promise<Uint8Array> => {
+    const res = await request(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blobs/${encodeURIComponent(sha.toLowerCase())}`,
+    );
+    if (!res.ok) throw await parseErrorResponse(res);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+
+  const createBlob = async (owner: string, repo: string, bytes: Uint8Array): Promise<string> => {
+    if (bytes.byteLength > MAX_REMOTE_FILE_BYTES) {
+      throw new GitHubApiError({
+        kind: "invalid",
+        status: 413,
+        errorCode: "blob_too_large",
+      });
+    }
+    const res = await request(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blobs`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: bytesToBase64(bytes),
+          encoding: "base64",
+        }),
+      },
+    );
+    if (!res.ok) throw await parseErrorResponse(res);
+    const data = (await res.json()) as { sha: string };
+    return data.sha.toLowerCase();
+  };
+
+  const createCommit = async (
+    owner: string,
+    repo: string,
+    payload: CreateCommitRequest,
+  ): Promise<CreateCommitResponse> => {
+    const res = await request(
+      `/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!res.ok) throw await parseErrorResponse(res);
+    const data = (await res.json()) as CreateCommitResponse;
+    const normalized: Record<string, string> = {};
+    for (const [path, sha] of Object.entries(data.fileShas ?? {})) {
+      normalized[path] = sha.toLowerCase();
+    }
+    return {
+      commitSha: data.commitSha.toLowerCase(),
+      treeSha: data.treeSha.toLowerCase(),
+      fileShas: normalized,
+    };
+  };
+
+  /**
+   * tree のうち Eliss 対応拡張子・.review/**・5MB 以下のファイルだけを取得して Files を返す。
+   * existingShas と SHA が一致するファイルは existingFiles を再利用し、再取得を省く。
+   */
+  const fetchFilesForTree = async (
+    owner: string,
+    repo: string,
+    tree: RemoteTreeData,
+    paths?: readonly string[],
+    cache?: { files: Files; shas: Record<string, string> },
+  ): Promise<{ files: Files; shas: Record<string, string>; skippedPaths: string[] }> => {
+    const targetSet = paths ? new Set(paths) : undefined;
+    const files: Files = {};
+    const shas: Record<string, string> = {};
+    const skippedPaths: string[] = [];
+
+    const toFetch: RemoteTreeEntry[] = [];
+    for (const entry of tree.files) {
+      if (targetSet && !targetSet.has(entry.path)) continue;
+      if (!isElissSupportedPath(entry.path)) continue;
+      if (entry.size !== undefined && entry.size > MAX_REMOTE_FILE_BYTES) {
+        skippedPaths.push(entry.path);
+        continue;
+      }
+      const normalizedSha = entry.sha.toLowerCase();
+      if (
+        cache &&
+        cache.shas[entry.path] === normalizedSha &&
+        Object.hasOwn(cache.files, entry.path)
+      ) {
+        files[entry.path] = cache.files[entry.path]!;
+        shas[entry.path] = normalizedSha;
+        continue;
+      }
+      toFetch.push({ ...entry, sha: normalizedSha });
+    }
+
+    await Promise.all(
+      toFetch.map(async (entry) => {
+        const bytes = await getBlob(owner, repo, entry.sha);
+        if (bytes.byteLength > MAX_REMOTE_FILE_BYTES) {
+          skippedPaths.push(entry.path);
+          return;
+        }
+        files[entry.path] = bytesToFileContent(entry.path, bytes);
+        shas[entry.path] = entry.sha;
+      }),
+    );
+
+    return { files, shas, skippedPaths };
+  };
+
+  /**
+   * 差分を CommitChange[] に変換する。
+   * 画像は POST /blobs で blob 化してから blobSha で送り、テキストは content で直接送る。
+   */
+  const buildCommitChanges = async (
+    owner: string,
+    repo: string,
+    files: Files,
+    diff: ShaDiff,
+  ): Promise<CommitChange[]> => {
+    const changes: CommitChange[] = [];
+    const upserts = [...diff.added, ...diff.modified].sort();
+    for (const path of upserts) {
+      const content = files[path];
+      if (content === undefined) continue;
+      if (imageTypeOf(path) !== undefined) {
+        const blobSha = await createBlob(owner, repo, fileBytes(path, content));
+        changes.push({ path, blobSha });
+      } else {
+        changes.push({ path, content });
+      }
+    }
+    for (const path of diff.deleted) {
+      changes.push({ path, delete: true });
+    }
+    return changes;
+  };
+
+  /**
+   * POST /commits を実行し、応答 fileShas に書いたパスが欠落している場合は
+   * GET .../tree を再取得して baseShas を最新化する。
+   */
+  const commitAndSyncShas = async (params: {
+    owner: string;
+    repo: string;
+    branch: string;
+    baseCommit: string;
+    baseShas: Readonly<Record<string, string>>;
+    message: string;
+    changes: readonly CommitChange[];
+  }): Promise<{ commitSha: string; baseShas: Record<string, string> }> => {
+    const res = await createCommit(params.owner, params.repo, {
+      branch: params.branch,
+      baseCommit: params.baseCommit,
+      message: params.message,
+      changes: params.changes,
+    });
+
+    const nextBaseShas: Record<string, string> = { ...params.baseShas };
+    const writtenPaths: string[] = [];
+    for (const change of params.changes) {
+      if ("delete" in change && change.delete) {
+        delete nextBaseShas[change.path];
+      } else {
+        writtenPaths.push(change.path);
+        const sha = res.fileShas[change.path];
+        if (sha) {
+          nextBaseShas[change.path] = sha;
+        }
+      }
+    }
+
+    const missingPaths = writtenPaths.filter((path) => !Object.hasOwn(res.fileShas, path));
+    if (missingPaths.length > 0) {
+      const treeResult = await getTree(params.owner, params.repo, params.branch);
+      if (!treeResult.notModified) {
+        const latestShas = supportedTreeShas(treeResult.data);
+        for (const path of missingPaths) {
+          const sha = latestShas[path];
+          if (sha) {
+            nextBaseShas[path] = sha;
+          }
+        }
+      }
+    }
+
+    return { commitSha: res.commitSha, baseShas: nextBaseShas };
+  };
+
+  return {
+    getSession,
+    logout,
+    listRepos,
+    getTree,
+    getBlob,
+    createBlob,
+    createCommit,
+    fetchFilesForTree,
+    buildCommitChanges,
+    commitAndSyncShas,
+  };
+}
+
+export type GitHubRemote = ReturnType<typeof createGitHubRemote>;

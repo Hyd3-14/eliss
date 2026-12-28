@@ -26,6 +26,9 @@ import type { ProjectRepository } from "./project-repository";
 import { ReviewPanel } from "./review-panel";
 import { SettingsDialog } from "./settings-dialog";
 import { SaveTemplateDialog } from "./template-dialogs";
+import { CheckpointSaveDialog, GitConflictDialog } from "./git-sync-dialogs";
+import type { GitHubRemote } from "./github-remote";
+import { useGitSync } from "./hooks/use-git-sync";
 import { nextTheme } from "./theme";
 import type { Diagnostic } from "./typst";
 import "./styles.css";
@@ -33,6 +36,8 @@ import "./styles.css";
 export interface AppProps {
   /** プロジェクトの保存先。省略時はログイン不要デモの IndexedDB 実装 */
   repository?: ProjectRepository;
+  /** GitHub App 中継 API クライアント。省略時は /api/* を呼ぶ既定実装 */
+  gitRemote?: GitHubRemote;
 }
 
 export function App(props: AppProps) {
@@ -66,16 +71,38 @@ export function App(props: AppProps) {
     ((editorColumn?.offsetWidth ?? 0) + (previewPane?.offsetWidth ?? 0)) / 100;
 
   const initial = loadInitialProject();
+  const repository = props.repository ?? createLocalDemoRepository(initial);
   const compiler = useCompiler({ files: initial.files, entry: initial.entry });
   const { compiling, progress, pdf, diagnostics, compileStage, compileState, statusText } =
     compiler;
   const store = useProjectStore({
     initial,
-    repository: props.repository ?? createLocalDemoRepository(initial),
+    repository,
     compiler,
     settings,
     locale: appLocale,
     setTab,
+  });
+  const gitSync = useGitSync({
+    remote: props.gitRemote,
+    repository,
+    projects: store.projects,
+    activeProject: store.activeProject,
+    files: store.files,
+    active: store.active,
+    entry: store.entry,
+    flushSave: store.flushSave,
+    refreshProjects: store.refreshProjects,
+    createProjectFromDataAndOpen: store.createProjectFromDataAndOpen,
+    saveRemoteSnapshot: store.saveRemoteSnapshot,
+    updateProjectRemoteOnly: store.updateProjectRemoteOnly,
+    openProjectById: store.handleOpenProject,
+    pullOnOpenExisting: false,
+  });
+  store.onRecordOpened((record) => {
+    if (record.remote) {
+      void gitSync.pullUpdatesIfNeeded(record);
+    }
   });
   const {
     view,
@@ -192,6 +219,7 @@ export function App(props: AppProps) {
   };
   const [preflightOpen, setPreflightOpen] = createSignal(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = createSignal(false);
+  const [checkpointOpen, setCheckpointOpen] = createSignal(false);
   const maxPages = () => settings().maxPages;
   const changeMaxPages = (value: number | undefined) => {
     updateSettings({ maxPages: value });
@@ -256,6 +284,19 @@ export function App(props: AppProps) {
     ...(layout().reviewOpen ? [{ label: t("palette.cmd.closeReview"), run: closeReview }] : []),
     { label: t("palette.cmd.savePdf"), run: () => downloadLink?.click() },
     { label: t("palette.cmd.preflight"), run: () => setPreflightOpen(true) },
+    ...(store.activeProject()?.remote
+      ? [
+          {
+            label:
+              gitSync.localDiff().changedPaths.length > 0
+                ? t("gitSync.checkpointWithCount", {
+                    count: gitSync.localDiff().changedPaths.length,
+                  })
+                : t("gitSync.checkpoint"),
+            run: () => setCheckpointOpen(true),
+          },
+        ]
+      : []),
     { label: t("palette.cmd.manualCompile"), keys: "Ctrl+S", run: runManualCompile },
     { label: t("palette.cmd.projects"), run: openProjectsView },
     { label: t("palette.cmd.openSettings"), keys: "Ctrl+,", run: openSettings },
@@ -296,6 +337,17 @@ export function App(props: AppProps) {
             userTemplates={userTemplates()}
             activeProjectId={activeProjectId()}
             locale={appLocale()}
+            githubSession={gitSync.session()}
+            githubSessionLoading={gitSync.sessionLoading()}
+            githubRepos={gitSync.repos()}
+            githubHasAllReposSelection={gitSync.hasAllRepositoriesSelection()}
+            githubReposLoading={gitSync.reposLoading()}
+            githubReposError={gitSync.reposError()}
+            githubOpeningRepoFullName={gitSync.openingRepoFullName()}
+            onGitHubConnect={() => void gitSync.connectGitHub("/?view=projects")}
+            onGitHubDisconnect={() => void gitSync.disconnectGitHub()}
+            onGitHubRefreshRepos={() => void gitSync.refreshRepos()}
+            onGitHubOpenRepo={(repo) => void gitSync.openRemoteRepo(repo)}
             onOpen={(id) => void store.handleOpenProject(id)}
             onCreate={(tpl, title) => void store.handleCreateProject(tpl, title)}
             onRename={(id, title) => void store.handleRenameProject(id, title)}
@@ -340,6 +392,9 @@ export function App(props: AppProps) {
             onPreflight={() => setPreflightOpen(true)}
             onSaveAsTemplate={() => setSaveTemplateOpen(true)}
             onToggleTheme={toggleTheme}
+            hasRemote={store.activeProject()?.remote !== undefined}
+            remoteDirtyCount={gitSync.localDiff().changedPaths.length}
+            onOpenCheckpoint={() => setCheckpointOpen(true)}
           />
           <main
             class={`panes mode-${layout().mode}${layout().swapped ? " swapped" : ""}`}
@@ -546,6 +601,32 @@ export function App(props: AppProps) {
             defaultName={projects().find((item) => item.id === activeProjectId())?.title ?? ""}
             onSave={(name) => store.handleSaveCurrentAsTemplate(name)}
             onClose={() => setSaveTemplateOpen(false)}
+          />
+          <CheckpointSaveDialog
+            open={checkpointOpen() && store.activeProject()?.remote !== undefined}
+            repoFullName={
+              store.activeProject()?.remote
+                ? `${store.activeProject()!.remote!.owner}/${store.activeProject()!.remote!.repo}`
+                : ""
+            }
+            branch={store.activeProject()?.remote?.branch ?? ""}
+            diff={gitSync.localDiff()}
+            syncState={gitSync.syncState()}
+            error={gitSync.syncError()}
+            onSave={(message) => gitSync.checkpointSave(message)}
+            onReconnect={() =>
+              void gitSync.connectGitHub(window.location.pathname + window.location.search)
+            }
+            onClose={() => {
+              setCheckpointOpen(false);
+              gitSync.clearSyncFeedback();
+            }}
+          />
+          <GitConflictDialog
+            conflict={gitSync.conflict()}
+            busy={gitSync.syncState() === "syncing"}
+            onTakeRemote={() => gitSync.resolveConflictTakeRemote()}
+            onCancel={() => gitSync.cancelConflict()}
           />
         </div>
       </Show>

@@ -23,6 +23,7 @@ import {
   readActiveProjectId,
   writeActiveProjectId,
   type ProjectRecord,
+  type ProjectRemote,
   type ProjectTemplate,
   type TemplateId,
 } from "../projects";
@@ -122,21 +123,45 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
 
   const appliedListeners: Array<() => void> = [];
+  const recordOpenedListeners: Array<(record: ProjectRecord) => void> = [];
   /** 別のプロジェクトを開いたときに呼ぶ処理を登録する（選択中スレッドの解除など） */
   const onProjectApplied = (listener: () => void) => {
     appliedListeners.push(listener);
   };
+  const onRecordOpened = (listener: (record: ProjectRecord) => void) => {
+    recordOpenedListeners.push(listener);
+  };
 
-  const persistProject = (project: Project, projectId = activeProjectId()) => {
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+
+  const persistProject = (
+    project: Project,
+    projectId = activeProjectId(),
+  ): Promise<ProjectRecord | undefined> => {
     if (Object.hasOwn(project.files, MAIN_FILE)) {
       saveProject(localStorage, project);
     }
     if (projectId) {
-      void repository.save(projectId, project);
+      return repository.save(projectId, project);
+    }
+    return Promise.resolve(undefined);
+  };
+
+  const flushSave = async (): Promise<void> => {
+    if (debounceTimer !== undefined) {
+      clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    const project: Project = { files: files(), active: active(), entry: entry() };
+    try {
+      await persistProject(project);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
     }
   };
 
-  const applyProjectRecord = (record: ProjectRecord) => {
+  const applyProjectRecord = (record: ProjectRecord, notifyOpened = true) => {
     const nextEntry = record.project.entry ?? record.project.active;
     setActiveProjectId(record.id);
     writeActiveProjectId(localStorage, record.id);
@@ -145,7 +170,64 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setActive(record.project.active);
     setEntry(nextEntry);
     triggerCompile({ files: record.project.files, entry: nextEntry });
+    if (notifyOpened) {
+      for (const listener of recordOpenedListeners) listener(record);
+    }
   };
+
+  const refreshProjects = async () => {
+    setProjects(await repository.list());
+  };
+
+  const createProjectFromDataAndOpen = async (
+    project: Project,
+    createOptions: { title: string; remote?: ProjectRemote },
+  ): Promise<ProjectRecord | undefined> => {
+    if (!repository.createFromData) return undefined;
+    const created = await repository.createFromData(project, createOptions);
+    applyProjectRecord(created, false);
+    syncUrl("editor", created.id);
+    setView("editor");
+    await refreshProjects();
+    return created;
+  };
+
+  const saveRemoteSnapshot = async (
+    id: string,
+    nextProject: Project,
+    remote: ProjectRemote,
+    applyToEditor = true,
+  ): Promise<ProjectRecord | undefined> => {
+    if (debounceTimer !== undefined && id === activeProjectId()) {
+      clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    const updated = repository.saveWithRemote
+      ? await repository.saveWithRemote(id, nextProject, remote)
+      : await repository.save(id, nextProject);
+    if (!updated) return undefined;
+    if (applyToEditor && id === activeProjectId()) {
+      const nextEntry = updated.project.entry ?? updated.project.active;
+      setFiles({ ...updated.project.files });
+      setActive(updated.project.active);
+      setEntry(nextEntry);
+      triggerCompile({ files: updated.project.files, entry: nextEntry });
+      setSaveState("saved");
+    }
+    await refreshProjects();
+    return updated;
+  };
+
+  const updateProjectRemoteOnly = async (
+    id: string,
+    remote: ProjectRemote,
+  ): Promise<ProjectRecord | undefined> => {
+    const updated = repository.updateRemote ? await repository.updateRemote(id, remote) : undefined;
+    await refreshProjects();
+    return updated;
+  };
+
+  const activeProject = createMemo(() => projects().find((item) => item.id === activeProjectId()));
 
   const syncUrl = (nextView: "editor" | "projects", projectId?: string) => {
     const url = new URL(window.location.href);
@@ -361,8 +443,9 @@ export function useProjectStore(options: ProjectStoreOptions) {
     (project) => {
       setSaveState("saving");
       const timer = setTimeout(() => {
+        debounceTimer = undefined;
         try {
-          persistProject(project);
+          void persistProject(project);
           setSaveState("saved");
         } catch {
           // 容量超過などで保存できなくても、プレビューの更新は止めない
@@ -375,7 +458,11 @@ export function useProjectStore(options: ProjectStoreOptions) {
         if (settings().compileMode === "manual" && project.entry === requested.entry) return;
         triggerCompile({ files: project.files, entry: project.entry });
       }, DEBOUNCE_MS);
-      return () => clearTimeout(timer);
+      debounceTimer = timer;
+      return () => {
+        clearTimeout(timer);
+        if (debounceTimer === timer) debounceTimer = undefined;
+      };
     },
   );
 
@@ -493,6 +580,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     projects,
     userTemplates,
     activeProjectId,
+    activeProject,
     files,
     setFiles,
     active,
@@ -508,6 +596,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
     activeIsImage,
     editorText,
     onProjectApplied,
+    onRecordOpened,
+    flushSave,
+    refreshProjects,
+    createProjectFromDataAndOpen,
+    saveRemoteSnapshot,
+    updateProjectRemoteOnly,
     openProjectsView,
     handleOpenProject,
     handleCreateProject,

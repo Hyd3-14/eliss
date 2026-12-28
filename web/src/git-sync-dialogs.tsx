@@ -1,0 +1,324 @@
+import { For, Show, createEffect, createSignal } from "solid-js";
+import type { ShaDiff } from "./github-remote";
+import type { GitSyncConflict, GitSyncErrorInfo, GitSyncState } from "./hooks/use-git-sync";
+import { t } from "./i18n";
+import { Icon } from "./icons";
+
+export function formatGitSyncError(error: GitSyncErrorInfo): string {
+  if (error.kind === "rate_limited") {
+    if (error.retryAfter) {
+      return t("gitSync.error.rate_limited_retry", { value: error.retryAfter });
+    }
+    if (error.rateLimitReset) {
+      const epoch = Number(error.rateLimitReset);
+      const formatted =
+        Number.isFinite(epoch) && epoch > 0
+          ? new Date(epoch * 1000).toLocaleTimeString()
+          : error.rateLimitReset;
+      return t("gitSync.error.rate_limited_reset", { value: formatted });
+    }
+    return t("gitSync.error.rate_limited");
+  }
+  switch (error.kind) {
+    case "unauthenticated":
+      return t("gitSync.error.unauthenticated");
+    case "github_unauthorized":
+      return t("gitSync.error.github_unauthorized");
+    case "forbidden":
+      return t("gitSync.error.forbidden");
+    case "conflict":
+      return t("gitSync.error.conflict");
+    case "not_found":
+      return t("gitSync.error.not_found");
+    case "network":
+      return t("gitSync.error.network");
+    case "server":
+      return t("gitSync.error.server");
+    case "invalid":
+      return t("gitSync.error.invalid");
+  }
+}
+
+export interface CheckpointSaveDialogProps {
+  open: boolean;
+  repoFullName: string;
+  branch: string;
+  diff: ShaDiff;
+  syncState: GitSyncState;
+  error?: GitSyncErrorInfo;
+  onSave: (message: string) => Promise<boolean>;
+  onReconnect: () => void;
+  onClose: () => void;
+}
+
+export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
+  const [message, setMessage] = createSignal("");
+  const [validationError, setValidationError] = createSignal<string>();
+  const [justSaved, setJustSaved] = createSignal(false);
+
+  let dialogRef: HTMLDialogElement | undefined = undefined;
+  let inputRef: HTMLInputElement | undefined = undefined;
+
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!dialogRef) return;
+      if (open) {
+        setValidationError(undefined);
+        setJustSaved(false);
+        if (!dialogRef.open) {
+          dialogRef.showModal();
+          queueMicrotask(() => inputRef?.focus());
+        }
+      } else if (dialogRef.open) {
+        dialogRef.close();
+      }
+    },
+  );
+
+  const isAuthError = () =>
+    props.error?.kind === "unauthenticated" || props.error?.kind === "github_unauthorized";
+
+  const isBusy = () => props.syncState === "saving" || props.syncState === "syncing";
+
+  const handleSubmit = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const trimmed = message().trim();
+    if (!trimmed) {
+      setValidationError(t("gitSync.error.emptyMessage"));
+      return;
+    }
+    setValidationError(undefined);
+    setJustSaved(false);
+    const ok = await props.onSave(trimmed);
+    if (ok) {
+      setMessage("");
+      setJustSaved(true);
+    }
+  };
+
+  return (
+    <dialog
+      class="projects-dialog git-checkpoint-dialog"
+      ref={dialogRef}
+      aria-labelledby="git-checkpoint-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef) props.onClose();
+      }}
+    >
+      <form class="projects-dialog-form" onSubmit={(event) => void handleSubmit(event)}>
+        <div class="projects-dialog-head">
+          <h2 id="git-checkpoint-title" class="projects-dialog-heading">
+            {t("gitSync.checkpointTitle")}
+          </h2>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label={t("common.close")}
+            onClick={props.onClose}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+
+        <div class="git-dialog-meta">
+          <Icon name="git-branch" />
+          <span class="git-mono">
+            {props.repoFullName} ({props.branch})
+          </span>
+        </div>
+
+        <div class="projects-dialog-field">
+          <label class="projects-field-label" for="git-checkpoint-message">
+            {t("gitSync.messageLabel")}
+          </label>
+          <input
+            id="git-checkpoint-message"
+            type="text"
+            class="projects-title-input"
+            ref={inputRef}
+            placeholder={t("gitSync.messagePlaceholder")}
+            value={message()}
+            disabled={isBusy()}
+            onInput={(event) => {
+              setMessage(event.currentTarget.value);
+              if (validationError()) setValidationError(undefined);
+              if (justSaved()) setJustSaved(false);
+            }}
+          />
+          <Show when={validationError()}>
+            <p class="projects-field-error" role="alert">
+              {validationError()}
+            </p>
+          </Show>
+        </div>
+
+        <div class="git-diff-summary">
+          <Show
+            when={props.diff.changedPaths.length > 0}
+            fallback={<p class="git-muted">{t("gitSync.noChanges")}</p>}
+          >
+            <p class="git-diff-count">
+              {t("gitSync.changesCount", { count: props.diff.changedPaths.length })}
+            </p>
+            <ul class="git-path-list">
+              <For each={props.diff.added}>
+                {(path) => (
+                  <li class="git-path-item">
+                    <span class="git-change-kind">{t("gitSync.change.added")}</span>
+                    <span class="git-mono">{path}</span>
+                  </li>
+                )}
+              </For>
+              <For each={props.diff.modified}>
+                {(path) => (
+                  <li class="git-path-item">
+                    <span class="git-change-kind">{t("gitSync.change.modified")}</span>
+                    <span class="git-mono">{path}</span>
+                  </li>
+                )}
+              </For>
+              <For each={props.diff.deleted}>
+                {(path) => (
+                  <li class="git-path-item">
+                    <span class="git-change-kind">{t("gitSync.change.deleted")}</span>
+                    <span class="git-mono">{path}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </div>
+
+        <Show when={isBusy()}>
+          <p class="git-status-note" role="status">
+            <Icon name="loader-circle" />
+            <span>{props.syncState === "saving" ? t("gitSync.saving") : t("gitSync.syncing")}</span>
+          </p>
+        </Show>
+
+        <Show when={justSaved() && !isBusy() && !props.error}>
+          <p class="git-status-note is-saved" role="status">
+            <Icon name="circle-check" />
+            <span>{t("gitSync.saved")}</span>
+          </p>
+        </Show>
+
+        <Show when={props.error}>
+          {(err) => (
+            <div class="git-error-box" role="alert">
+              <p class="projects-field-error">{formatGitSyncError(err())}</p>
+              <Show when={isAuthError()}>
+                <button type="button" class="button theme-toggle" onClick={props.onReconnect}>
+                  {t("gitSync.reconnect")}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+
+        <div class="projects-dialog-actions">
+          <button type="button" class="button theme-toggle" onClick={props.onClose}>
+            {t("common.cancel")}
+          </button>
+          <button
+            type="submit"
+            class="button projects-dialog-submit"
+            disabled={isBusy() || props.diff.changedPaths.length === 0}
+          >
+            {t("gitSync.saveSubmit")}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export interface GitConflictDialogProps {
+  conflict: GitSyncConflict | undefined;
+  busy: boolean;
+  onTakeRemote: () => Promise<boolean>;
+  onCancel: () => void;
+}
+
+export function GitConflictDialog(props: GitConflictDialogProps) {
+  let dialogRef: HTMLDialogElement | undefined = undefined;
+
+  createEffect(
+    () => props.conflict !== undefined,
+    (open) => {
+      if (!dialogRef) return;
+      if (open && !dialogRef.open) {
+        dialogRef.showModal();
+      } else if (!open && dialogRef.open) {
+        dialogRef.close();
+      }
+    },
+  );
+
+  return (
+    <dialog
+      class="projects-dialog git-conflict-dialog"
+      ref={dialogRef}
+      aria-labelledby="git-conflict-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onCancel();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef) props.onCancel();
+      }}
+    >
+      <Show when={props.conflict}>
+        {(conflict) => (
+          <div class="projects-dialog-form">
+            <div class="projects-dialog-head">
+              <h2 id="git-conflict-title" class="projects-dialog-heading">
+                {t("gitSync.conflictTitle")}
+              </h2>
+              <button
+                type="button"
+                class="icon-button"
+                aria-label={t("common.close")}
+                onClick={props.onCancel}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+
+            <p class="git-conflict-desc">{t("gitSync.conflictDescription")}</p>
+
+            <ul class="git-path-list git-conflict-paths">
+              <For each={conflict().overlappingPaths}>
+                {(path) => <li class="git-path-item git-mono">{path}</li>}
+              </For>
+            </ul>
+
+            <div class="projects-dialog-actions">
+              <button
+                type="button"
+                class="button theme-toggle"
+                disabled={props.busy}
+                onClick={props.onCancel}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                class="button projects-dialog-submit"
+                disabled={props.busy}
+                onClick={() => void props.onTakeRemote()}
+              >
+                {t("gitSync.conflictTakeRemote")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Show>
+    </dialog>
+  );
+}

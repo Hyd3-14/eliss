@@ -69,6 +69,9 @@ export interface AppHeaderProps {
   onPreflight: () => void;
   onSaveAsTemplate: () => void;
   onToggleTheme: () => void;
+  hasRemote?: boolean;
+  remoteDirtyCount?: number;
+  onOpenCheckpoint?: () => void;
 }
 
 export function AppHeader(props: AppHeaderProps) {
@@ -174,6 +177,26 @@ export function AppHeader(props: AppHeaderProps) {
             <Icon name="play" />
           </button>
         </Show>
+        <Show when={props.hasRemote && props.onOpenCheckpoint}>
+          <button
+            type="button"
+            class="button theme-toggle header-checkpoint-btn"
+            aria-label={
+              (props.remoteDirtyCount ?? 0) > 0
+                ? t("gitSync.checkpointWithCount", { count: props.remoteDirtyCount ?? 0 })
+                : t("gitSync.checkpoint")
+            }
+            title={t("gitSync.checkpoint")}
+            onClick={() => props.onOpenCheckpoint?.()}
+          >
+            <Icon name="git-branch" />
+            <span>
+              {(props.remoteDirtyCount ?? 0) > 0
+                ? t("gitSync.checkpointWithCount", { count: props.remoteDirtyCount ?? 0 })
+                : t("gitSync.checkpoint")}
+            </span>
+          </button>
+        </Show>
         <OpenCommentsButton count={props.openCount} onClick={props.onShowReview} />
       </div>
 
@@ -273,6 +296,24 @@ export function AppHeader(props: AppHeaderProps) {
                   <Icon name="list-checks" />
                   <span class="overflow-label">{t("header.preflight")}</span>
                 </button>
+                <Show when={props.hasRemote && props.onOpenCheckpoint}>
+                  <button
+                    type="button"
+                    class="overflow-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeOverflow(false);
+                      props.onOpenCheckpoint?.();
+                    }}
+                  >
+                    <Icon name="git-branch" />
+                    <span class="overflow-label">
+                      {(props.remoteDirtyCount ?? 0) > 0
+                        ? t("gitSync.checkpointWithCount", { count: props.remoteDirtyCount ?? 0 })
+                        : t("gitSync.checkpoint")}
+                    </span>
+                  </button>
+                </Show>
                 <button
                   type="button"
                   class="overflow-item"

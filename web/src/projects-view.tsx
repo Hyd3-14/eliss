@@ -1,4 +1,7 @@
 import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import { formatGitSyncError } from "./git-sync-dialogs";
+import type { RemoteRepoSummary, SessionInfo } from "./github-remote";
+import type { GitSyncErrorInfo } from "./hooks/use-git-sync";
 import { FormatIcon, Icon } from "./icons";
 import { t, type Locale } from "./i18n";
 import {
@@ -19,6 +22,17 @@ interface ProjectsViewProps {
   userTemplates?: readonly ProjectTemplate[];
   activeProjectId?: string;
   locale: Locale;
+  githubSession?: SessionInfo | null;
+  githubSessionLoading?: boolean;
+  githubRepos?: readonly RemoteRepoSummary[];
+  githubHasAllReposSelection?: boolean;
+  githubReposLoading?: boolean;
+  githubReposError?: GitSyncErrorInfo;
+  githubOpeningRepoFullName?: string;
+  onGitHubConnect?: () => void;
+  onGitHubDisconnect?: () => void;
+  onGitHubRefreshRepos?: () => void;
+  onGitHubOpenRepo?: (repo: RemoteRepoSummary) => void;
   onOpen: (id: string) => void;
   onCreate: (templateId: TemplateId, title: string) => void;
   onRename: (id: string, title: string) => void;
@@ -147,7 +161,13 @@ export function ProjectsView(props: ProjectsViewProps) {
   };
 
   const confirmAndDelete = (project: ProjectRecord) => {
-    if (!confirm(t("projects.confirmDelete", { title: project.title }))) return;
+    const message = project.remote
+      ? t("gitSync.confirmDeleteLocal", {
+          title: project.title,
+          fullName: `${project.remote.owner}/${project.remote.repo}`,
+        })
+      : t("projects.confirmDelete", { title: project.title });
+    if (!confirm(message)) return;
     props.onDelete(project.id);
   };
 
@@ -366,6 +386,24 @@ export function ProjectsView(props: ProjectsViewProps) {
                         onClick={() => props.onOpen(project.id)}
                       >
                         <span class="projects-row-name">{project.title}</span>
+                        <Show when={project.remote}>
+                          {(rem) => (
+                            <span
+                              class="projects-row-remote"
+                              aria-label={t("gitSync.linkedAria", {
+                                fullName: `${rem().owner}/${rem().repo}`,
+                              })}
+                              title={t("gitSync.linkedAria", {
+                                fullName: `${rem().owner}/${rem().repo}`,
+                              })}
+                            >
+                              <Icon name="git-branch" />
+                              <span class="git-mono">
+                                {rem().owner}/{rem().repo}
+                              </span>
+                            </span>
+                          )}
+                        </Show>
                         <span class="projects-row-engine">
                           <FormatIcon name={project.engine === "tex" ? "latex" : "typst"} />
                           <span>{engineLabel(project.engine)}</span>
@@ -454,6 +492,117 @@ export function ProjectsView(props: ProjectsViewProps) {
               )}
             </For>
           </ul>
+        </Show>
+
+        <Show when={props.onGitHubConnect}>
+          <section class="projects-github-section" aria-label={t("gitSync.heading")}>
+            <div class="projects-github-head">
+              <div class="projects-github-title-wrap">
+                <Icon name="git-branch" />
+                <h2 class="projects-github-heading">{t("gitSync.heading")}</h2>
+                <Show when={props.githubSession}>
+                  {(sess) => (
+                    <span class="projects-github-user">
+                      {t("gitSync.connectedAs", { login: sess().login })}
+                    </span>
+                  )}
+                </Show>
+              </div>
+              <div class="projects-github-actions">
+                <Show
+                  when={props.githubSession}
+                  fallback={
+                    <button
+                      type="button"
+                      class="button theme-toggle projects-github-connect"
+                      disabled={props.githubSessionLoading}
+                      onClick={() => props.onGitHubConnect?.()}
+                    >
+                      {t("gitSync.connect")}
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="icon-button"
+                    aria-label={t("gitSync.refreshRepos")}
+                    title={t("gitSync.refreshRepos")}
+                    disabled={props.githubReposLoading}
+                    onClick={() => props.onGitHubRefreshRepos?.()}
+                  >
+                    <Icon name="refresh-cw" />
+                  </button>
+                  <button
+                    type="button"
+                    class="button theme-toggle projects-github-disconnect"
+                    onClick={() => props.onGitHubDisconnect?.()}
+                  >
+                    {t("gitSync.disconnect")}
+                  </button>
+                </Show>
+              </div>
+            </div>
+
+            <Show when={props.githubHasAllReposSelection}>
+              <p class="projects-github-warning" role="alert">
+                <Icon name="alert-triangle" />
+                <span>{t("gitSync.allReposWarning")}</span>
+              </p>
+            </Show>
+
+            <Show when={props.githubReposError}>
+              {(err) => (
+                <div class="projects-github-error" role="alert">
+                  <p class="projects-field-error">{formatGitSyncError(err())}</p>
+                  <Show
+                    when={err().kind === "unauthenticated" || err().kind === "github_unauthorized"}
+                  >
+                    <button
+                      type="button"
+                      class="button theme-toggle"
+                      onClick={() => props.onGitHubConnect?.()}
+                    >
+                      {t("gitSync.reconnect")}
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
+
+            <Show when={props.githubSession}>
+              <Show
+                when={!props.githubReposLoading}
+                fallback={<p class="projects-github-empty">{t("gitSync.reposLoading")}</p>}
+              >
+                <Show
+                  when={(props.githubRepos?.length ?? 0) > 0}
+                  fallback={<p class="projects-github-empty">{t("gitSync.reposEmpty")}</p>}
+                >
+                  <ul class="projects-repo-list">
+                    <For each={props.githubRepos ?? []}>
+                      {(repo) => (
+                        <li class="projects-repo-row">
+                          <button
+                            type="button"
+                            class="projects-repo-open"
+                            disabled={props.githubOpeningRepoFullName !== undefined}
+                            onClick={() => props.onGitHubOpenRepo?.(repo)}
+                          >
+                            <span class="projects-repo-name git-mono">{repo.fullName}</span>
+                            <span class="projects-repo-action">
+                              {props.githubOpeningRepoFullName === repo.fullName
+                                ? t("gitSync.openingRepo")
+                                : t("gitSync.openRepo")}
+                            </span>
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </Show>
+            </Show>
+          </section>
         </Show>
       </main>
 
