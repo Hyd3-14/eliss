@@ -20,7 +20,7 @@
   - `unloadedPaths`: tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8）。ローカルから同名ファイルを追加して保存しようとした場合は上書きを防ぎエラーで止めます。
   - `crlfPaths`: 元のファイルが純 CRLF のテキストパス。エディタ内部は LF に統一しつつ、SHA 計算と commit 送信時に CRLF へ戻して偽差分を防ぎます。
   - `mixedEolShas`: 改行混在（LF と CRLF が混在する）ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は元の `baseShas` を維持し、編集・commit したパスは以後の比較から外します。
-- 空リポジトリ（コミット 0 件）への初回作成では、`GET /api/repos/:owner/:repo/tree` が `empty: true`・`headCommit: null`・`files: []` を返します。`POST /api/repos/:owner/:repo/commits` は `baseCommit: null` の場合のみ Contents API で最初の 1 ファイルを作成してから残りを Git Data API（`force: false`）でコミットします。既に誰かが先に初回 commit を積んでいた場合は上書きせず `409` を返します。非空リポジトリへの昇格時は既存パスと衝突したらエラーで止め、衝突しない場合のみ追加分をコミットします。
+- 空リポジトリ（コミット 0 件）への初回作成では、`GET /api/repos/:owner/:repo/tree` が `empty: true`・`headCommit: null`・`files: []` を返します（上流 `409` は応答メッセージが空リポを示すときのみ `empty: true` とし、それ以外の `409` はそのままエラーで返します）。`POST /api/repos/:owner/:repo/commits` は `baseCommit: null` の場合のみ Contents API で最初の 1 ファイルを作成してから残りを Git Data API（`force: false`）でコミットします。既に誰かが先に初回 commit を積んでいた場合は上書きせず `409` を返します。ref 確認と最初の PUT の間に先行 commit が入った場合も、PUT 応答の `commit.parents` が空でないことを検知して後続の tree / commit / ref 更新を行わず `409` を返します（このとき最初の 1 ファイルだけは先行 commit の上に残ります）。非空リポジトリへの昇格時は、`tree.truncated` なら安全に拒否し、既存パスと内容が衝突したらエラーで止めます（blob SHA が完全一致するファイルは再試行のため衝突から外し、未読み込みの既存ファイルは `baseShas` に含めず `unloadedPaths` として保持します）。
 - コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
 - TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
 

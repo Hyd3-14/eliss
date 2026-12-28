@@ -1282,21 +1282,23 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       releaseList = resolve;
     });
     const origList = repository.list.bind(repository);
-    let gatedOnce = false;
+    let listCallCount = 0;
+    let gatedSecond = false;
     const listSpy = vi.spyOn(repository, "list").mockImplementation(async () => {
-      if (!gatedOnce) {
-        gatedOnce = true;
+      listCallCount++;
+      // 1 回目は SHA 計算前、2 回目が修正対象の apply 直前 readLatestSource()
+      if (listCallCount === 2) {
+        gatedSecond = true;
         await listGate;
       }
       return origList();
     });
 
     try {
-      // 計算開始時は非アクティブ（tempProjectId が開かれている）
       const pullPromise = h.gitSync.pullUpdatesIfNeeded(created!);
-      await vi.waitFor(() => expect(gatedOnce).toBe(true));
+      await vi.waitFor(() => expect(gatedSecond).toBe(true));
 
-      // list() 待機中に元の原稿へ戻って最新状態になった状態を再現
+      // 2 回目の list() 待機中に元の原稿へ戻って最新状態になった状態を再現
       await h.store.handleOpenProject(repoProjectId);
       h.store.setFiles((prev) => ({ ...prev, "main.typ": "a LIVE\n" }));
       flush();
@@ -1460,6 +1462,391 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       expect(updated?.remote?.repo).toBe("empty");
       expect(updated?.remote?.baseCommit).toBe("c".repeat(40));
     } finally {
+      h.dispose();
+    }
+  });
+
+  it("P0-A: 非空リポへ昇格した次のチェックポイント保存で未読み込みの既存ファイルを delete しない", async () => {
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const capturedChanges: CommitChange[][] = [];
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+      if (url.pathname === "/api/repos/octocat/readme-repo/tree") {
+        return jsonRes({
+          branch: "main",
+          headCommit: "1".repeat(40),
+          treeSha: "2".repeat(40),
+          truncated: false,
+          files: [
+            { path: "README.md", sha: "a".repeat(40), size: 10, mode: "100644" },
+            { path: "LICENSE", sha: "b".repeat(40), size: 10, mode: "100644" },
+          ],
+        });
+      }
+      if (url.pathname === "/api/repos/octocat/readme-repo/commits") {
+        const body = JSON.parse(String(init?.body)) as { changes: CommitChange[] };
+        capturedChanges.push(body.changes);
+        return jsonRes({
+          commitSha: "3".repeat(40),
+          treeSha: "4".repeat(40),
+          fileShas: {},
+        });
+      }
+      return jsonRes({ error: "not_found" }, 404);
+    };
+
+    const h = createHarness(repository, { fetchImpl: fakeFetch });
+    await waitTicks();
+    try {
+      await h.store.handleCreateProject("typst-paper", "README付き昇格");
+      await waitTicks();
+      const ok = await h.gitSync.promoteToGitHub(
+        {
+          id: 10,
+          owner: "octocat",
+          name: "readme-repo",
+          fullName: "octocat/readme-repo",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+        "Promote draft",
+      );
+      expect(ok).toBe(true);
+      const saved = await h.store.activeProject();
+      expect(saved?.remote?.baseShas).not.toHaveProperty("README.md");
+      expect(saved?.remote?.baseShas).not.toHaveProperty("LICENSE");
+      expect(saved?.remote?.unloadedPaths).toEqual(["LICENSE", "README.md"]);
+
+      // 次の編集・保存で README.md / LICENSE に delete: true が飛ばない
+      h.store.setFiles((prev) => ({ ...prev, "main.typ": "= Edited\n" }));
+      flush();
+      expect(await h.gitSync.checkpointSave("edit after promote")).toBe(true);
+      const secondChanges = capturedChanges[1] ?? [];
+      expect(secondChanges.some((ch) => "delete" in ch && ch.delete)).toBe(false);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("P0-B: 紐づけ済み原稿で tree が empty: true を返してもローカルファイルを消さずエラー停止する", async () => {
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+      if (url.pathname === "/api/repos/octocat/paper/tree") {
+        return jsonRes({
+          branch: "main",
+          headCommit: null,
+          treeSha: null,
+          truncated: false,
+          empty: true,
+          files: [],
+        });
+      }
+      return jsonRes({ error: "not_found" }, 404);
+    };
+
+    const h = createHarness(repository, { fetchImpl: fakeFetch });
+    await waitTicks();
+    try {
+      const created = await repository.createFromData?.(
+        { files: { "main.typ": "= Keep me\n" }, active: "main.typ", entry: "main.typ" },
+        {
+          title: "linked-paper",
+          remote: {
+            owner: "octocat",
+            repo: "paper",
+            branch: "main",
+            baseCommit: "1".repeat(40),
+            baseShas: { "main.typ": "2".repeat(40) },
+          },
+        },
+      );
+      await h.store.refreshProjects();
+      const res = await h.gitSync.pullUpdatesIfNeeded(created!);
+      expect(res.outcome).toBe("error");
+      const reloaded = await repository.open(created!.id);
+      expect(reloaded?.project.files["main.typ"]).toBe("= Keep me\n");
+      expect(reloaded?.remote?.baseCommit).toBe("1".repeat(40));
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it("P1-C / P1-D / P1-F / P2-L: 画像空リポ昇格・同一SHA再試行・別原稿切替保護・truncated拒否", async () => {
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    let blobPostCalled = false;
+    let emptyCommitChanges: unknown[] = [];
+    let retryCommitChanges: unknown[] = [];
+    let switchedCommitChanges: Array<{ path: string; content?: string }> = [];
+    let releaseSwitchTree!: () => void;
+    const switchTreeGate = new Promise<void>((resolve) => {
+      releaseSwitchTree = resolve;
+    });
+    let switchTreeStarted = false;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+      if (url.pathname.endsWith("/blobs") && init?.method === "POST") {
+        blobPostCalled = true;
+        return jsonRes({ error: "conflict" }, 409);
+      }
+      if (url.pathname === "/api/repos/octocat/img-empty/tree") {
+        return jsonRes({
+          branch: "main",
+          headCommit: null,
+          treeSha: null,
+          truncated: false,
+          empty: true,
+          files: [],
+        });
+      }
+      if (url.pathname === "/api/repos/octocat/img-empty/commits") {
+        const body = JSON.parse(String(init?.body)) as { changes: unknown[] };
+        emptyCommitChanges = body.changes;
+        return jsonRes({ commitSha: "a".repeat(40), treeSha: "b".repeat(40), fileShas: {} });
+      }
+      if (url.pathname === "/api/repos/octocat/truncated/tree") {
+        return jsonRes({
+          branch: "main",
+          headCommit: "1".repeat(40),
+          treeSha: "2".repeat(40),
+          truncated: true,
+          files: [],
+        });
+      }
+      if (url.pathname === "/api/repos/octocat/retry/tree") {
+        const sameSha = await computeFileBlobSha("a.typ", "same\n");
+        return jsonRes({
+          branch: "main",
+          headCommit: "1".repeat(40),
+          treeSha: "2".repeat(40),
+          truncated: false,
+          files: [{ path: "a.typ", sha: sameSha, size: 5, mode: "100644" }],
+        });
+      }
+      if (url.pathname === "/api/repos/octocat/retry/commits") {
+        const body = JSON.parse(String(init?.body)) as { changes: unknown[] };
+        retryCommitChanges = body.changes;
+        return jsonRes({ commitSha: "c".repeat(40), treeSha: "d".repeat(40), fileShas: {} });
+      }
+      if (url.pathname === "/api/repos/octocat/switch/tree") {
+        switchTreeStarted = true;
+        await switchTreeGate;
+        return jsonRes({
+          branch: "main",
+          headCommit: null,
+          treeSha: null,
+          truncated: false,
+          empty: true,
+          files: [],
+        });
+      }
+      if (url.pathname === "/api/repos/octocat/switch/commits") {
+        const body = JSON.parse(String(init?.body)) as {
+          changes: Array<{ path: string; content?: string }>;
+        };
+        switchedCommitChanges = body.changes;
+        return jsonRes({ commitSha: "e".repeat(40), treeSha: "f".repeat(40), fileShas: {} });
+      }
+      return jsonRes({ error: "not_found" }, 404);
+    };
+
+    const h = createHarness(repository, { fetchImpl: fakeFetch });
+    await waitTicks();
+    try {
+      // P1-C: 画像を含む下書きの空リポ昇格
+      const imgProj = await repository.createFromData?.(
+        {
+          files: {
+            "main.typ": "= Img\n",
+            "fig.png": "data:image/png;base64,iVBORw0KGgo=",
+          },
+          active: "main.typ",
+          entry: "main.typ",
+        },
+        { title: "img-draft" },
+      );
+      await h.store.refreshProjects();
+      await h.store.handleOpenProject(imgProj!.id);
+      const okImg = await h.gitSync.promoteToGitHub(
+        {
+          id: 1,
+          owner: "octocat",
+          name: "img-empty",
+          fullName: "octocat/img-empty",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+        "Initial image",
+      );
+      expect(okImg).toBe(true);
+      expect(blobPostCalled).toBe(false);
+      expect(
+        emptyCommitChanges.some(
+          (ch) =>
+            typeof ch === "object" &&
+            ch !== null &&
+            "encoding" in ch &&
+            (ch as { encoding: string }).encoding === "base64",
+        ),
+      ).toBe(true);
+
+      // P2-L: truncated tree は安全に拒否
+      const truncProj = await repository.createFromData?.(
+        { files: { "main.typ": "= T\n" }, active: "main.typ", entry: "main.typ" },
+        { title: "trunc-draft" },
+      );
+      await h.store.refreshProjects();
+      await h.store.handleOpenProject(truncProj!.id);
+      const okTrunc = await h.gitSync.promoteToGitHub(
+        {
+          id: 2,
+          owner: "octocat",
+          name: "truncated",
+          fullName: "octocat/truncated",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+        "Initial",
+      );
+      expect(okTrunc).toBe(false);
+      expect(h.gitSync.syncError()?.message).toBe("truncated_tree");
+
+      // P1-D: 同一 SHA の同名ファイルは衝突扱いせず再試行できる
+      const retryProj = await repository.createFromData?.(
+        {
+          files: { "a.typ": "same\n", "b.typ": "new\n" },
+          active: "a.typ",
+          entry: "a.typ",
+        },
+        { title: "retry-draft" },
+      );
+      await h.store.refreshProjects();
+      await h.store.handleOpenProject(retryProj!.id);
+      const okRetry = await h.gitSync.promoteToGitHub(
+        {
+          id: 3,
+          owner: "octocat",
+          name: "retry",
+          fullName: "octocat/retry",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+        "Retry promote",
+      );
+      expect(okRetry).toBe(true);
+      expect(retryCommitChanges.map((c) => (c as { path: string }).path)).toEqual(["b.typ"]);
+
+      // P1-F: 昇格中に別原稿へ切り替えても元の原稿が commit される
+      const draftA = await repository.createFromData?.(
+        { files: { "main.typ": "DRAFT_A\n" }, active: "main.typ", entry: "main.typ" },
+        { title: "draft-a" },
+      );
+      const secretB = await repository.createFromData?.(
+        { files: { "main.typ": "SECRET_B\n" }, active: "main.typ", entry: "main.typ" },
+        { title: "secret-b" },
+      );
+      await h.store.refreshProjects();
+      await h.store.handleOpenProject(draftA!.id);
+      const switchPromise = h.gitSync.promoteToGitHub(
+        {
+          id: 4,
+          owner: "octocat",
+          name: "switch",
+          fullName: "octocat/switch",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+        "Switch promote",
+      );
+      await vi.waitFor(() => expect(switchTreeStarted).toBe(true));
+      await h.store.handleOpenProject(secretB!.id);
+      releaseSwitchTree();
+      expect(await switchPromise).toBe(true);
+      expect(switchedCommitChanges[0]?.content).toBe("DRAFT_A\n");
+    } finally {
+      releaseSwitchTree();
+      h.dispose();
+    }
+  });
+
+  it("P2-G: saveWithRemote 待機中に元の原稿へ戻って入力した文字を保持する", async () => {
+    const gh = makeFakeGitHub();
+    const shaA = await gh.putFile("main.typ", "a\n");
+    const shaB = await gh.putFile("b.typ", "b\n");
+    const baseCommit = gh.getHead();
+
+    gh.advanceHead();
+    await gh.putFile("b.typ", "b remote\n");
+
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const h = createHarness(repository, gh);
+    await waitTicks();
+
+    const created = await repository.createFromData?.(
+      { files: { "main.typ": "a\n", "b.typ": "b\n" }, active: "main.typ", entry: "main.typ" },
+      {
+        title: "race-g",
+        remote: {
+          owner: "octocat",
+          repo: "paper",
+          branch: "main",
+          baseCommit,
+          baseShas: { "main.typ": shaA, "b.typ": shaB },
+        },
+      },
+    );
+    const repoProjectId = created!.id;
+    await h.store.refreshProjects();
+
+    let releaseSave!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const origSave = repository.saveWithRemote!.bind(repository);
+    let gatedOnce = false;
+    const saveSpy = vi
+      .spyOn(repository, "saveWithRemote")
+      .mockImplementation(async (id, project, remote) => {
+        if (!gatedOnce) {
+          gatedOnce = true;
+          await saveGate;
+        }
+        return origSave(id, project, remote);
+      });
+
+    try {
+      const pullPromise = h.gitSync.pullUpdatesIfNeeded(created!);
+      await vi.waitFor(() => expect(gatedOnce).toBe(true));
+
+      await h.store.handleOpenProject(repoProjectId);
+      h.store.setFiles((prev) => ({ ...prev, "main.typ": "a TYPED\n" }));
+      flush();
+
+      releaseSave();
+      const res = await pullPromise;
+      expect(res.outcome).toBe("updated");
+      expect(h.store.files()["main.typ"]).toBe("a TYPED\n");
+      expect(h.store.files()["b.typ"]).toBe("b remote\n");
+    } finally {
+      releaseSave();
+      saveSpy.mockRestore();
       h.dispose();
     }
   });

@@ -79,18 +79,18 @@ export interface AppHeaderProps {
 
 export function AppHeader(props: AppHeaderProps) {
   const [overflowOpen, setOverflowOpen] = createSignal(false);
-  const [mcpCopied, setMcpCopied] = createSignal(false);
+  const [mcpCopyState, setMcpCopyState] = createSignal<"idle" | "copied" | "failed">("idle");
   let mcpTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   const copyMcpConfig = async () => {
     const snippet = buildMcpConfigSnippet(props.repoName);
     try {
       await navigator.clipboard.writeText(snippet);
+      setMcpCopyState("copied");
     } catch {
-      // clipboard API が利用できない環境では失敗を握りつぶしてクラッシュさせない
+      setMcpCopyState("failed");
     }
-    setMcpCopied(true);
     if (mcpTimer !== undefined) clearTimeout(mcpTimer);
-    mcpTimer = setTimeout(() => setMcpCopied(false), 2000);
+    mcpTimer = setTimeout(() => setMcpCopyState("idle"), 2000);
   };
   let overflowContainer: HTMLDivElement | undefined = undefined;
   let overflowButton: HTMLButtonElement | undefined = undefined;
@@ -353,9 +353,21 @@ export function AppHeader(props: AppHeaderProps) {
                     void copyMcpConfig();
                   }}
                 >
-                  <Icon name={mcpCopied() ? "circle-check" : "copy"} />
+                  <Icon
+                    name={
+                      mcpCopyState() === "copied"
+                        ? "circle-check"
+                        : mcpCopyState() === "failed"
+                          ? "alert-triangle"
+                          : "copy"
+                    }
+                  />
                   <span class="overflow-label">
-                    {mcpCopied() ? t("mcp.copied") : t("mcp.copyConfig")}
+                    {mcpCopyState() === "copied"
+                      ? t("mcp.copied")
+                      : mcpCopyState() === "failed"
+                        ? t("mcp.copyFailed")
+                        : t("mcp.copyConfig")}
                   </span>
                 </button>
                 <button

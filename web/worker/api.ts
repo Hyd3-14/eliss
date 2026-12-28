@@ -92,6 +92,7 @@ interface ApiVariables {
 
 type CommitChange =
   | { readonly kind: "text"; readonly path: string; readonly content: string }
+  | { readonly kind: "base64"; readonly path: string; readonly contentBase64: string }
   | { readonly kind: "blob"; readonly path: string; readonly blobSha: string }
   | { readonly kind: "delete"; readonly path: string };
 
@@ -108,6 +109,33 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
   return btoa(binary);
+}
+
+function base64ToBytes(encoded: string): Uint8Array | null {
+  try {
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+async function isEmptyRepositoryResponse(res: Response): Promise<boolean> {
+  if (res.status !== 409) return false;
+  try {
+    const body = (await res.clone().json()) as unknown;
+    return (
+      isRecord(body) &&
+      typeof body.message === "string" &&
+      /git repository is empty/i.test(body.message)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function githubApiHeaders(accessToken: string, accept = "application/vnd.github+json"): Headers {
@@ -213,15 +241,33 @@ function parseCommitBody(
       if (typeof item.content !== "string") {
         return { ok: false, status: 400, error: "invalid_change" };
       }
-      const byteLen = utf8ByteLength(item.content);
-      if (byteLen > MAX_BLOB_BYTES) {
-        return { ok: false, status: 413, error: "file_too_large" };
+      const encoding = Object.hasOwn(item, "encoding") ? item.encoding : undefined;
+      if (encoding === "base64") {
+        const decoded = base64ToBytes(item.content);
+        if (decoded === null) {
+          return { ok: false, status: 400, error: "invalid_base64" };
+        }
+        if (decoded.byteLength > MAX_BLOB_BYTES) {
+          return { ok: false, status: 413, error: "file_too_large" };
+        }
+        totalBytes += decoded.byteLength;
+        if (totalBytes > MAX_COMMIT_TOTAL_BYTES) {
+          return { ok: false, status: 413, error: "commit_too_large" };
+        }
+        parsedChanges.push({ kind: "base64", path: item.path, contentBase64: item.content });
+      } else if (encoding !== undefined) {
+        return { ok: false, status: 400, error: "invalid_change" };
+      } else {
+        const byteLen = utf8ByteLength(item.content);
+        if (byteLen > MAX_BLOB_BYTES) {
+          return { ok: false, status: 413, error: "file_too_large" };
+        }
+        totalBytes += byteLen;
+        if (totalBytes > MAX_COMMIT_TOTAL_BYTES) {
+          return { ok: false, status: 413, error: "commit_too_large" };
+        }
+        parsedChanges.push({ kind: "text", path: item.path, content: item.content });
       }
-      totalBytes += byteLen;
-      if (totalBytes > MAX_COMMIT_TOTAL_BYTES) {
-        return { ok: false, status: 413, error: "commit_too_large" };
-      }
-      parsedChanges.push({ kind: "text", path: item.path, content: item.content });
     }
   }
 
@@ -772,7 +818,33 @@ export function createApiApp(
       return c.json({ error: "github_request_failed" }, 502);
     }
     if (!refRes.ok) {
-      if (refRes.status === 409 || (!queryRef && refRes.status === 404)) {
+      let isEmptyRepo = await isEmptyRepositoryResponse(refRes);
+      if (!isEmptyRepo && refRes.status === 404) {
+        if (!queryRef) {
+          // default_branch は確認済みで ref が 404 = 空リポ
+          isEmptyRepo = true;
+        } else {
+          // 明示 ref 指定時の 404: リポの default_branch が一致し size === 0 のときだけ空リポとみなす
+          try {
+            const checkRepoRes = await githubFetch(baseUrl, {
+              headers: githubApiHeaders(session.accessToken),
+            });
+            if (checkRepoRes.ok) {
+              const checkRepoData: unknown = await checkRepoRes.json();
+              if (
+                isRecord(checkRepoData) &&
+                checkRepoData.default_branch === branch &&
+                checkRepoData.size === 0
+              ) {
+                isEmptyRepo = true;
+              }
+            }
+          } catch {
+            // 判定失敗時は通常の 404 を返す
+          }
+        }
+      }
+      if (isEmptyRepo) {
         const headers = new Headers({ "Content-Type": "application/json; charset=utf-8" });
         copyRateLimitHeaders(refRes.headers, headers);
         return new Response(
@@ -1064,7 +1136,11 @@ export function createApiApp(
           409,
         );
       }
-      if (refRes.status !== 409 && refRes.status !== 404) {
+      if (refRes.status === 409) {
+        if (!(await isEmptyRepositoryResponse(refRes))) {
+          return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
+        }
+      } else if (refRes.status !== 404) {
         return makeUpstreamErrorResponse(refRes, "github_ref_failed", [404, 409]);
       }
 
@@ -1073,9 +1149,11 @@ export function createApiApp(
         return c.json({ error: "invalid_changes" }, 400);
       }
       const first = createChanges.find((ch) => ch.kind === "text") ?? createChanges[0]!;
-      let firstBytes: Uint8Array;
+      let firstContentBase64: string;
       if (first.kind === "text") {
-        firstBytes = new TextEncoder().encode(first.content);
+        firstContentBase64 = bytesToBase64(new TextEncoder().encode(first.content));
+      } else if (first.kind === "base64") {
+        firstContentBase64 = first.contentBase64;
       } else if (first.kind === "blob") {
         let blobRes: Response;
         try {
@@ -1088,7 +1166,7 @@ export function createApiApp(
         if (!blobRes.ok) {
           return makeUpstreamErrorResponse(blobRes, "github_blob_failed", [404]);
         }
-        firstBytes = new Uint8Array(await blobRes.arrayBuffer());
+        firstContentBase64 = bytesToBase64(new Uint8Array(await blobRes.arrayBuffer()));
       } else {
         return c.json({ error: "invalid_changes" }, 400);
       }
@@ -1100,7 +1178,7 @@ export function createApiApp(
           headers: jsonHeaders,
           body: JSON.stringify({
             message,
-            content: bytesToBase64(firstBytes),
+            content: firstContentBase64,
             branch,
           }),
         });
@@ -1119,6 +1197,13 @@ export function createApiApp(
         putData = await putRes.json();
       } catch {
         return c.json({ error: "github_contents_create_failed" }, 502);
+      }
+      // P1-E (TOCTOU): ref 確認と PUT の間に他人が先に commit を積んでいた場合は
+      // 後続の tree/commit/ref 更新を行わず即 409 を返す
+      const putParents =
+        isRecord(putData) && isRecord(putData.commit) ? putData.commit.parents : undefined;
+      if (Array.isArray(putParents) && putParents.length > 0) {
+        return c.json({ error: "conflict" }, 409);
       }
       const firstCommitSha =
         isRecord(putData) &&
@@ -1214,16 +1299,61 @@ export function createApiApp(
       return c.json({ error: "github_commit_fetch_failed" }, 502);
     }
 
-    // 3. 新しい tree を作成
-    const treeEntries = remainingChanges.map((change) => {
+    // 3. 新しい tree を作成（空リポ非空化後の base64 変更はここで POST /git/blobs へ変換）
+    const treeEntries: Array<Record<string, unknown>> = [];
+    for (const change of remainingChanges) {
       if (change.kind === "delete") {
-        return { path: change.path, mode: "100644", type: "blob", sha: null };
+        treeEntries.push({ path: change.path, mode: "100644", type: "blob", sha: null });
+      } else if (change.kind === "blob") {
+        treeEntries.push({ path: change.path, mode: "100644", type: "blob", sha: change.blobSha });
+      } else if (change.kind === "base64") {
+        if (baseCommit !== null) {
+          return c.json({ error: "invalid_change" }, 400);
+        }
+        let createBlobRes: Response;
+        try {
+          createBlobRes = await githubFetch(`${baseUrl}/git/blobs`, {
+            method: "POST",
+            headers: jsonHeaders,
+            body: JSON.stringify({
+              content: change.contentBase64,
+              encoding: "base64",
+            }),
+          });
+        } catch {
+          return c.json({ error: "github_request_failed" }, 502);
+        }
+        if (!createBlobRes.ok) {
+          return makeUpstreamErrorResponse(createBlobRes, "github_blob_create_failed", [404, 422]);
+        }
+        let blobData: unknown;
+        try {
+          blobData = await createBlobRes.json();
+        } catch {
+          return c.json({ error: "github_blob_create_failed" }, 502);
+        }
+        if (
+          !isRecord(blobData) ||
+          typeof blobData.sha !== "string" ||
+          !isValidGitSha(blobData.sha)
+        ) {
+          return c.json({ error: "github_blob_create_failed" }, 502);
+        }
+        treeEntries.push({
+          path: change.path,
+          mode: "100644",
+          type: "blob",
+          sha: normalizeGitSha(blobData.sha),
+        });
+      } else {
+        treeEntries.push({
+          path: change.path,
+          mode: "100644",
+          type: "blob",
+          content: change.content,
+        });
       }
-      if (change.kind === "blob") {
-        return { path: change.path, mode: "100644", type: "blob", sha: change.blobSha };
-      }
-      return { path: change.path, mode: "100644", type: "blob", content: change.content };
-    });
+    }
 
     let createTreeRes: Response;
     try {

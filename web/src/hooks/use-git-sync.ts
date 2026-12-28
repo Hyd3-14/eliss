@@ -67,6 +67,7 @@ export interface UseGitSyncOptions {
     project: Project,
     remote: ProjectRemote,
     applyToEditor?: boolean,
+    baseFiles?: Files,
   ) => Promise<ProjectRecord | undefined>;
   updateProjectRemoteOnly: (
     id: string,
@@ -273,6 +274,14 @@ export function useGitSync(options: UseGitSyncOptions) {
       } else {
         tree = treeResult.data;
         etagCache.set(key, { etag: treeResult.etag, tree });
+      }
+
+      if (tree.empty || tree.headCommit === null) {
+        throw new GitHubApiError({
+          kind: "not_found",
+          status: 409,
+          errorCode: "repository_empty",
+        });
       }
 
       if (tree.headCommit === remote.baseCommit) {
@@ -520,6 +529,7 @@ export function useGitSync(options: UseGitSyncOptions) {
         { files: nextFiles, active: nextActive, entry: nextEntry },
         nextRemote,
         applyNowActive,
+        applyFiles,
       );
       setLastSyncedAt(Date.now());
       setSyncState("saved");
@@ -713,6 +723,11 @@ export function useGitSync(options: UseGitSyncOptions) {
   const resolveConflictTakeRemote = async (): Promise<boolean> => {
     const current = conflict();
     if (!current) return false;
+    if (current.remoteTree.empty || current.remoteTree.headCommit === null) {
+      setSyncError({ kind: "not_found", message: "repository_empty" });
+      setSyncState("error");
+      return false;
+    }
 
     setSyncState("syncing");
     setSyncError(undefined);
@@ -857,6 +872,10 @@ export function useGitSync(options: UseGitSyncOptions) {
     const trimmedMessage = message.trim();
     if (!trimmedMessage) return false;
 
+    // P1-F: 最初の await より前に昇格対象スナップショットを固定する
+    const snapshotProjectId = record.id;
+    const snapshotFiles: Files = { ...options.files() };
+
     setSyncState("saving");
     setSyncError(undefined);
 
@@ -865,8 +884,7 @@ export function useGitSync(options: UseGitSyncOptions) {
       if (treeResult.notModified) return false;
       const tree = treeResult.data;
 
-      const currentFiles = { ...options.files() };
-      const localShas = await computeAllBlobShas(currentFiles);
+      const localShas = await computeAllBlobShas(snapshotFiles);
 
       if (tree.empty || tree.headCommit === null) {
         const diff = diffShas(localShas, {});
@@ -875,7 +893,15 @@ export function useGitSync(options: UseGitSyncOptions) {
           setSyncState("error");
           return false;
         }
-        const changes = await client.buildCommitChanges(repo.owner, repo.name, currentFiles, diff);
+        // P1-C: 空リポでは POST /git/blobs が 409 になるため、画像は base64 で POST /commits へ渡す
+        const changes = await client.buildCommitChanges(
+          repo.owner,
+          repo.name,
+          snapshotFiles,
+          diff,
+          undefined,
+          { inlineBase64: true },
+        );
         const committed = await client.commitAndSyncShas({
           owner: repo.owner,
           repo: repo.name,
@@ -892,7 +918,7 @@ export function useGitSync(options: UseGitSyncOptions) {
           baseCommit: committed.commitSha,
           baseShas: committed.baseShas,
         };
-        await options.updateProjectRemoteOnly(record.id, nextRemote);
+        await options.updateProjectRemoteOnly(snapshotProjectId, nextRemote);
         etagCache.delete(cacheKey(nextRemote));
         setLocalDiff(EMPTY_DIFF);
         setLastSyncedAt(Date.now());
@@ -900,44 +926,67 @@ export function useGitSync(options: UseGitSyncOptions) {
         return true;
       }
 
-      // 非空リポジトリ: パスが重なる場合は上書きせず一覧を示して止める
-      const remotePaths = new Set(tree.files.map((entry) => entry.path));
-      const collisions = Object.keys(currentFiles)
-        .filter((path) => remotePaths.has(path))
-        .sort();
+      // P2-L: tree が truncated のリポへの昇格は、未掲載の同名ファイル上書きを防ぐため拒否する
+      if (tree.truncated) {
+        setSyncError({ kind: "invalid", message: "truncated_tree" });
+        setSyncState("error");
+        return false;
+      }
+
+      // 非空リポジトリ: パスが重なっても blob SHA が完全一致なら衝突扱いしない（P1-D 途中失敗からの再試行許可）
+      const remoteShaMap = new Map(
+        tree.files.map((entry) => [entry.path, entry.sha.toLowerCase()]),
+      );
+      const collisions: string[] = [];
+      const identicalShas: Record<string, string> = {};
+      for (const path of Object.keys(snapshotFiles).sort()) {
+        const remoteSha = remoteShaMap.get(path);
+        if (remoteSha === undefined) continue;
+        if (localShas[path] === remoteSha) {
+          identicalShas[path] = remoteSha;
+        } else {
+          collisions.push(path);
+        }
+      }
       if (collisions.length > 0) {
         setSyncError({ kind: "promote_collision", paths: collisions });
         setSyncState("error");
         return false;
       }
 
-      const diff = diffShas(localShas, {});
-      const changes = await client.buildCommitChanges(repo.owner, repo.name, currentFiles, diff);
-      const baseShas = Object.fromEntries(
-        tree.files.map((entry) => [entry.path, entry.sha.toLowerCase()]),
-      );
-      const committed = await client.commitAndSyncShas({
-        owner: repo.owner,
-        repo: repo.name,
-        branch: tree.branch,
-        baseCommit: tree.headCommit,
-        baseShas,
-        message: trimmedMessage,
-        changes,
-      });
+      const diff = diffShas(localShas, identicalShas);
       const unloadedPaths = tree.files
         .map((entry) => entry.path)
-        .filter((path) => !Object.hasOwn(currentFiles, path))
+        .filter((path) => !Object.hasOwn(snapshotFiles, path))
         .sort();
+
+      let nextCommitSha = tree.headCommit;
+      let nextBaseShas: Record<string, string> = { ...identicalShas };
+      if (diff.changedPaths.length > 0) {
+        const changes = await client.buildCommitChanges(repo.owner, repo.name, snapshotFiles, diff);
+        // P0-A: 未読み込みのリモートファイルは baseShas に入れず、次回保存で delete されないようにする
+        const committed = await client.commitAndSyncShas({
+          owner: repo.owner,
+          repo: repo.name,
+          branch: tree.branch,
+          baseCommit: tree.headCommit,
+          baseShas: identicalShas,
+          message: trimmedMessage,
+          changes,
+        });
+        nextCommitSha = committed.commitSha;
+        nextBaseShas = committed.baseShas;
+      }
+
       const nextRemote: ProjectRemote = {
         owner: repo.owner,
         repo: repo.name,
         branch: tree.branch,
-        baseCommit: committed.commitSha,
-        baseShas: committed.baseShas,
+        baseCommit: nextCommitSha,
+        baseShas: nextBaseShas,
         ...(unloadedPaths.length > 0 ? { unloadedPaths } : {}),
       };
-      await options.updateProjectRemoteOnly(record.id, nextRemote);
+      await options.updateProjectRemoteOnly(snapshotProjectId, nextRemote);
       etagCache.delete(cacheKey(nextRemote));
       setLocalDiff(EMPTY_DIFF);
       setLastSyncedAt(Date.now());

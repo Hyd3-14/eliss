@@ -55,6 +55,7 @@ export type RemoteTreeResult =
 
 export type CommitChange =
   | { readonly path: string; readonly content: string }
+  | { readonly path: string; readonly content: string; readonly encoding: "base64" }
   | { readonly path: string; readonly blobSha: string }
   | { readonly path: string; readonly delete: true };
 
@@ -587,16 +588,23 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     files: Files,
     diff: ShaDiff,
     crlfPaths?: readonly string[],
+    options?: { inlineBase64?: boolean },
   ): Promise<CommitChange[]> => {
     const crlfSet = crlfPaths && crlfPaths.length > 0 ? new Set(crlfPaths) : undefined;
+    const inlineBase64 = options?.inlineBase64 === true;
     const changes: CommitChange[] = [];
     const upserts = [...diff.added, ...diff.modified].sort();
     for (const path of upserts) {
       const content = files[path];
       if (content === undefined) continue;
       if (imageTypeOf(path) !== undefined) {
-        const blobSha = await createBlob(owner, repo, fileBytes(path, content));
-        changes.push({ path, blobSha });
+        const bytes = fileBytes(path, content);
+        if (inlineBase64) {
+          changes.push({ path, content: bytesToBase64(bytes), encoding: "base64" });
+        } else {
+          const blobSha = await createBlob(owner, repo, bytes);
+          changes.push({ path, blobSha });
+        }
       } else {
         changes.push({ path, content: restoreCrlfIfNeeded(path, content, crlfSet) });
       }
@@ -635,6 +643,13 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
         nextBaseShas[change.path] = res.fileShas[change.path]!;
       } else if ("blobSha" in change) {
         nextBaseShas[change.path] = change.blobSha.toLowerCase();
+      } else if ("encoding" in change && change.encoding === "base64") {
+        const binary = atob(change.content);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        nextBaseShas[change.path] = await computeGitBlobSha(bytes);
       } else {
         nextBaseShas[change.path] = await computeFileBlobSha(change.path, change.content);
       }

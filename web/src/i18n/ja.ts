@@ -404,6 +404,7 @@ export const ja = {
   "gitSync.defaultInitialMessage": "Initial commit",
   "mcp.copyConfig": "MCP 設定をコピー",
   "mcp.copied": "MCP 設定をコピーしました",
+  "mcp.copyFailed": "コピーに失敗しました",
 } as const;
 
 export type MessageKey = keyof typeof ja;

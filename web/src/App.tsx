@@ -673,7 +673,11 @@ export function App(props: AppProps) {
             githubRepos={gitSync.repos()}
             githubReposLoading={gitSync.reposLoading()}
             onSave={(message) => gitSync.checkpointSave(message)}
-            onPromote={(repo, message) => gitSync.promoteToGitHub(repo, message)}
+            onPromote={async (repo, message) => {
+              const ok = await gitSync.promoteToGitHub(repo, message);
+              if (ok) setPromoteOpen(false);
+              return ok;
+            }}
             onReconnect={() =>
               void gitSync.connectGitHub(window.location.pathname + window.location.search)
             }

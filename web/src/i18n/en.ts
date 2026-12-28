@@ -401,4 +401,5 @@ export const en: Messages = {
   "gitSync.defaultInitialMessage": "Initial commit",
   "mcp.copyConfig": "Copy MCP config",
   "mcp.copied": "Copied MCP config",
+  "mcp.copyFailed": "Copy failed",
 };

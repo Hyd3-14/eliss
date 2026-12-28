@@ -66,6 +66,7 @@ export function ProjectsView(props: ProjectsViewProps) {
   // プロジェクト行メニューとテンプレート保存ダイアログ
   const [openProjectMenuId, setOpenProjectMenuId] = createSignal<string>();
   const [copiedProjectId, setCopiedProjectId] = createSignal<string | undefined>(undefined);
+  const [copyFailedProjectId, setCopyFailedProjectId] = createSignal<string | undefined>(undefined);
   let copyTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   const handleCopyMcp = async (project: ProjectRecord) => {
     const repoName = project.remote
@@ -73,12 +74,17 @@ export function ProjectsView(props: ProjectsViewProps) {
       : project.title;
     try {
       await navigator.clipboard.writeText(buildMcpConfigSnippet(repoName));
+      setCopyFailedProjectId(undefined);
+      setCopiedProjectId(project.id);
     } catch {
-      // clipboard API 非対応環境ではクラッシュさせない
+      setCopiedProjectId(undefined);
+      setCopyFailedProjectId(project.id);
     }
-    setCopiedProjectId(project.id);
     if (copyTimer !== undefined) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => setCopiedProjectId(undefined), 2000);
+    copyTimer = setTimeout(() => {
+      setCopiedProjectId(undefined);
+      setCopyFailedProjectId(undefined);
+    }, 2000);
   };
   const [saveTarget, setSaveTarget] = createSignal<ProjectRecord>();
 
@@ -510,12 +516,20 @@ export function ProjectsView(props: ProjectsViewProps) {
                             }}
                           >
                             <Icon
-                              name={copiedProjectId() === project.id ? "circle-check" : "copy"}
+                              name={
+                                copiedProjectId() === project.id
+                                  ? "circle-check"
+                                  : copyFailedProjectId() === project.id
+                                    ? "alert-triangle"
+                                    : "copy"
+                              }
                             />
                             <span class="overflow-label">
                               {copiedProjectId() === project.id
                                 ? t("mcp.copied")
-                                : t("mcp.copyConfig")}
+                                : copyFailedProjectId() === project.id
+                                  ? t("mcp.copyFailed")
+                                  : t("mcp.copyConfig")}
                             </span>
                           </button>
                         </div>
