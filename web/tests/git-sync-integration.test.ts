@@ -198,7 +198,6 @@ function createHarness(
       active: store.active,
       entry: store.entry,
       flushSave: store.flushSave,
-      getFilesVersion: store.getFilesVersion,
       refreshProjects: store.refreshProjects,
       createProjectFromDataAndOpen: store.createProjectFromDataAndOpen,
       saveRemoteSnapshot: store.saveRemoteSnapshot,
@@ -800,7 +799,7 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     h.dispose();
   });
 
-  it("R-1 連続入力 & P2-3 ファイル切り替え: SHA 計算遅延中に 5 回連続入力し別ファイルへ切り替えても失われない", async () => {
+  it("R-1 連続入力 & P2-3 ファイル切り替え: deferred 遅延中の追記 5 回とファイル切り替えが適用後も失われない", async () => {
     const fakeGh = makeFakeGitHub();
     await fakeGh.putFile("main.typ", "start\n");
     await fakeGh.putFile("other.typ", "o1\n");
@@ -826,34 +825,45 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     await fakeGh.putFile("other.typ", "o2\n");
     fakeGh.advanceHead();
 
+    // SHA 計算を手動 deferred で確実に止め、追記とファイル切り替えがすべて計算中に終わるようにする
+    let releaseDigest!: () => void;
+    const digestGate = new Promise<void>((resolve) => {
+      releaseDigest = resolve;
+    });
     const origDigest = crypto.subtle.digest.bind(crypto.subtle);
+    let gated = true;
     const digestSpy = vi
       .spyOn(crypto.subtle, "digest")
       .mockImplementation(async (algorithm, data) => {
-        await new Promise((resolve) => setTimeout(resolve, 40));
+        if (gated) await digestGate;
         return origDigest(algorithm, data);
       });
 
     try {
       const pullPromise = h.gitSync.pullUpdatesIfNeeded(h.store.activeProject()!);
-      // SHA 計算中に 5 回連続入力＋別ファイルへ切り替え
+      await waitTicks(2);
+
+      // 毎回 prev に対して追記する（途中で消えたら次の入力でも復元されない）
       for (let i = 1; i <= 5; i++) {
         h.store.setFiles((prev) => ({
           ...prev,
-          "main.typ": `start ${Array.from({ length: i }, (_, k) => `T${k + 1}`).join(" ")}\n`,
+          "main.typ": `${prev["main.typ"] ?? ""} +T${i}`,
         }));
         flush();
-        await new Promise((resolve) => setTimeout(resolve, 25));
       }
       h.store.setActive("notes.typ");
       flush();
 
+      gated = false;
+      releaseDigest();
       const res = await pullPromise;
       expect(res.outcome).toBe("updated");
-      expect(h.store.files()["main.typ"]).toBe("start T1 T2 T3 T4 T5\n");
+      expect(h.store.files()["main.typ"]).toBe("start\n +T1 +T2 +T3 +T4 +T5");
       expect(h.store.files()["other.typ"]).toBe("o2\n");
       expect(h.store.active()).toBe("notes.typ");
     } finally {
+      gated = false;
+      releaseDigest();
       digestSpy.mockRestore();
       h.dispose();
     }
@@ -1055,5 +1065,185 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     expect(await h.gitSync.resolveConflictTakeRemote()).toBe(true);
     expect(h.store.activeProject()?.remote?.crlfPaths).toEqual(["ch-new.typ"]);
     h.dispose();
+  });
+
+  it("V-1: IndexedDB 初期化失敗時は storeInitializing が false に戻り編集可能かつ localStorage へ保存される", async () => {
+    const fakeGh = makeFakeGitHub();
+    const brokenRepo = new IndexedDbProjectRepository({
+      store: {
+        getAll: async () => {
+          throw new Error("IDB open error");
+        },
+        get: async () => undefined,
+        put: async () => {},
+        delete: async () => {},
+      },
+    });
+    const h = createHarness(brokenRepo, fakeGh, { "main.typ": "orig\n" });
+    expect(h.store.storeInitializing()).toBe(true);
+    await waitTicks();
+
+    expect(h.store.storeInitializing()).toBe(false);
+    expect(h.store.saveState()).toBe("failed");
+
+    const { render } = await import("@solidjs/web");
+    const { Editor } = await import("../src/editor");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const disposeEditor = render(
+      () =>
+        Editor({
+          path: "main.typ",
+          initialValue: h.store.files()["main.typ"] ?? "",
+          diagnostics: [],
+          readOnly: h.store.storeInitializing(),
+          onChange: (val) => h.store.setFiles({ "main.typ": val }),
+          onReady: () => {},
+        }),
+      host,
+    );
+    try {
+      flush();
+      expect(host.querySelector(".cm-content")?.getAttribute("contenteditable")).toBe("true");
+      h.store.setFiles({ "main.typ": "orig FALLBACK-EDIT\n" });
+      flush();
+      expect(await h.store.flushSave()).toBe(false);
+      expect(localStorage.getItem("eliss-web:project")).toContain("FALLBACK-EDIT");
+    } finally {
+      disposeEditor();
+      host.remove();
+      h.dispose();
+    }
+  });
+
+  it("V-2: 改行混在ファイルを編集・保存後に元文面へ戻すと差分1と検知され、2回目保存・共著者衝突が正常に動く", async () => {
+    const fakeGh = makeFakeGitHub();
+    const mixed = "a\nb\r\nc\n";
+    await fakeGh.putFile("x.typ", mixed);
+    const repository = new IndexedDbProjectRepository({
+      store: createStorageFallbackStore(localStorage),
+    });
+
+    const h = createHarness(repository, fakeGh);
+    await waitTicks();
+    await h.gitSync.openRemoteRepo({
+      id: 1,
+      owner: "octocat",
+      name: "paper",
+      fullName: "octocat/paper",
+      defaultBranch: "main",
+      private: false,
+      installationId: 10,
+      repositorySelection: "selected",
+    });
+    await waitTicks();
+
+    // 1 回目の編集・保存（commit 後に mixedEolShas から外れる）
+    const normalized = "a\nb\nc\n";
+    h.store.setFiles({ "x.typ": `${normalized}EDIT\n` });
+    flush();
+    expect(await h.gitSync.checkpointSave("first edit")).toBe(true);
+    expect(h.store.activeProject()?.remote?.mixedEolShas).toBeUndefined();
+
+    // 元文面へ戻すと差分 1 と検知される
+    h.store.setFiles({ "x.typ": normalized });
+    await waitTicks();
+    expect(h.gitSync.localDiff().changedPaths).toEqual(["x.typ"]);
+
+    // 共著者が更新した場合も偽「未編集」で上書きされず衝突検知される
+    await fakeGh.putFile("x.typ", `${normalized}COAUTHOR\n`);
+    fakeGh.advanceHead();
+    const pullRes = await h.gitSync.pullUpdatesIfNeeded(h.store.activeProject()!);
+    expect(pullRes.outcome).toBe("conflict");
+    expect(h.gitSync.conflict()?.overlappingPaths).toEqual(["x.typ"]);
+    h.gitSync.cancelConflict();
+
+    // 2 回目の保存で元文面（LF）が commit される
+    await fakeGh.putFile("x.typ", `${normalized}EDIT\n`);
+    const prevCommit = fakeGh.getHead();
+    const active = h.store.activeProject()!;
+    await repository.updateRemote(active.id, {
+      ...active.remote!,
+      baseCommit: prevCommit,
+    });
+    await h.store.refreshProjects();
+    expect(await h.gitSync.checkpointSave("revert to original")).toBe(true);
+    expect(fakeGh.commits.at(-1)?.changes.map((c) => c.path)).toEqual(["x.typ"]);
+    h.dispose();
+  });
+
+  it("V-3: 別原稿中に計算開始→元原稿へ戻って入力・保存→再び別原稿へ移動しても保存済み入力が消えない", async () => {
+    const fakeGh = makeFakeGitHub();
+    await fakeGh.putFile("main.typ", "a\n");
+    await fakeGh.putFile("other.typ", "o1\n");
+    const repository = new IndexedDbProjectRepository({
+      store: createStorageFallbackStore(localStorage),
+    });
+
+    const h = createHarness(repository, fakeGh);
+    await waitTicks();
+    await h.gitSync.openRemoteRepo({
+      id: 1,
+      owner: "octocat",
+      name: "paper",
+      fullName: "octocat/paper",
+      defaultBranch: "main",
+      private: false,
+      installationId: 10,
+      repositorySelection: "selected",
+    });
+    await waitTicks();
+    const repoProjectId = h.store.activeProjectId()!;
+    const repoProject = h.store.activeProject()!;
+
+    // 別プロジェクトへ移動
+    await h.store.handleCreateProject("typst-paper", "一時ローカル");
+    await waitTicks();
+    const tempProjectId = h.store.activeProjectId()!;
+
+    await fakeGh.putFile("other.typ", "o2\n");
+    fakeGh.advanceHead();
+
+    let releaseDigest!: () => void;
+    const digestGate = new Promise<void>((resolve) => {
+      releaseDigest = resolve;
+    });
+    const origDigest = crypto.subtle.digest.bind(crypto.subtle);
+    let gated = true;
+    const digestSpy = vi
+      .spyOn(crypto.subtle, "digest")
+      .mockImplementation(async (algorithm, data) => {
+        if (gated) await digestGate;
+        return origDigest(algorithm, data);
+      });
+
+    try {
+      // 計算開始時は非アクティブ
+      const pullPromise = h.gitSync.pullUpdatesIfNeeded(repoProject);
+      await waitTicks(2);
+
+      // 対象プロジェクトへ戻って入力・IDB 保存
+      await h.store.handleOpenProject(repoProjectId);
+      h.store.setFiles((prev) => ({ ...prev, "main.typ": "a BACK\n" }));
+      flush();
+      expect(await h.store.flushSave()).toBe(true);
+
+      // 再び別プロジェクトへ移動
+      await h.store.handleOpenProject(tempProjectId);
+
+      gated = false;
+      releaseDigest();
+      const res = await pullPromise;
+      expect(res.outcome).toBe("updated");
+
+      const reloaded = await repository.open(repoProjectId);
+      expect(reloaded?.project.files["main.typ"]).toBe("a BACK\n");
+      expect(reloaded?.project.files["other.typ"]).toBe("o2\n");
+    } finally {
+      gated = false;
+      releaseDigest();
+      digestSpy.mockRestore();
+      h.dispose();
+    }
   });
 });

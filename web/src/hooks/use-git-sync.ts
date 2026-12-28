@@ -57,7 +57,6 @@ export interface UseGitSyncOptions {
   active: Accessor<string>;
   entry: Accessor<string>;
   flushSave: () => Promise<boolean>;
-  getFilesVersion?: () => number;
   refreshProjects: () => Promise<void>;
   createProjectFromDataAndOpen: (
     project: Project,
@@ -352,7 +351,8 @@ export function useGitSync(options: UseGitSyncOptions) {
       };
       const localShas = await computeAllBlobShas(initialSource.files, remote.crlfPaths, shaOptions);
 
-      // 適用直前に同期で現在のアクティブ状態と最新 files() を再取得する（計算中に別プロジェクトから戻った場合も保護）
+      // 適用直前に同期で現在のアクティブ状態と最新 files() を再取得する
+      // V-3: 計算中に「別→元へ戻って入力・保存→再び別」になっても常に IndexedDB から最新を読み直す
       const isNowActive = options.activeProject()?.id === record.id;
       const finalSource = isNowActive
         ? {
@@ -361,9 +361,7 @@ export function useGitSync(options: UseGitSyncOptions) {
             active: options.active(),
             entry: options.entry(),
           }
-        : initialSource.isActive
-          ? await readLatestSource()
-          : initialSource;
+        : await readLatestSource();
 
       // リモート変更パスだけが SHA 計算中に新しく編集された場合は、そのパスだけ SHA を計算し直す
       const remoteChangedModifiedInCalc = effectiveRemoteChanged.filter(
@@ -385,11 +383,19 @@ export function useGitSync(options: UseGitSyncOptions) {
         }
       }
 
-      // 再計算後に再度同期で最新状態を取得する（別ファイルの連続入力は絶対に巻き戻さない）
+      // 再計算後に再度最新状態を取得する（別ファイルの連続入力は絶対に巻き戻さず、非アクティブ時は IDB 最新を読む）
       const applyNowActive = options.activeProject()?.id === record.id;
-      const applyFiles = applyNowActive ? options.files() : finalSource.files;
-      const applyActive = applyNowActive ? options.active() : finalSource.active;
-      const applyEntry = applyNowActive ? options.entry() : finalSource.entry;
+      const applySource = applyNowActive
+        ? {
+            isActive: true,
+            files: options.files(),
+            active: options.active(),
+            entry: options.entry(),
+          }
+        : await readLatestSource();
+      const applyFiles = applySource.files;
+      const applyActive = applySource.active;
+      const applyEntry = applySource.entry;
 
       const currentLocalDiff = diffShas(localShas, remote.baseShas);
       const localChangedSet = new Set(currentLocalDiff.changedPaths);
@@ -639,10 +645,18 @@ export function useGitSync(options: UseGitSyncOptions) {
           changes,
         });
 
+        // V-2: commit 後の GitHub 側は LF（または純 CRLF / 削除済み）になるため、
+        // commit に含めたパスを mixedEolShas から削除して通常の SHA 比較へ戻す
+        const nextMixedEolShas: Record<string, string> = { ...currentRemote.mixedEolShas };
+        for (const ch of changes) {
+          delete nextMixedEolShas[ch.path];
+        }
+        const { mixedEolShas: _oldMixed, ...remoteWithoutMixed } = currentRemote;
         const nextRemote: ProjectRemote = {
-          ...currentRemote,
+          ...remoteWithoutMixed,
           baseCommit: committed.commitSha,
           baseShas: committed.baseShas,
+          ...(Object.keys(nextMixedEolShas).length > 0 ? { mixedEolShas: nextMixedEolShas } : {}),
         };
         await options.updateProjectRemoteOnly(record.id, nextRemote);
         etagCache.delete(cacheKey(nextRemote));

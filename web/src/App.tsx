@@ -92,7 +92,6 @@ export function App(props: AppProps) {
     active: store.active,
     entry: store.entry,
     flushSave: store.flushSave,
-    getFilesVersion: store.getFilesVersion,
     refreshProjects: store.refreshProjects,
     createProjectFromDataAndOpen: store.createProjectFromDataAndOpen,
     saveRemoteSnapshot: store.saveRemoteSnapshot,
@@ -486,7 +485,7 @@ export function App(props: AppProps) {
                 reviewRanges={review.reviewRanges()}
                 theme={theme()}
                 tabWidth={settings().tabWidth}
-                readOnly={!store.storeReady()}
+                readOnly={store.storeInitializing()}
                 onChange={store.updateActiveFile}
                 onReady={editorJump.setView}
                 onReviewRangeClick={selectThreadById}

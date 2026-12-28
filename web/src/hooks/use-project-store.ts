@@ -131,13 +131,14 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
 
   // 原稿の状態はこの3つだけ。コンパイラ層は files と entry を、エディタは active のファイルを見る
-  const [files, setFilesRaw] = createSignal<Files>(initial.files);
+  const [files, setFiles] = createSignal<Files>(initial.files);
   const [active, setActive] = createSignal(initial.active);
   const [entry, setEntry] = createSignal<Entry>(initial.entry);
   const engine = () => engineOf(entry())!;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   // IndexedDB の初期レコードを画面へ反映し終えるまで、自動保存・flushSave・ユーザー入力を抑止する
   const [storeReadySignal, setStoreReadySignal] = createSignal(false);
+  const [storeInitializing, setStoreInitializing] = createSignal(true);
   let storeReady = false;
   const setStoreReady = (ready: boolean) => {
     storeReady = ready;
@@ -145,13 +146,6 @@ export function useProjectStore(options: ProjectStoreOptions) {
   };
   // 初期読込に失敗したときは localStorage フォールバックへ保存を続けつつ「保存失敗」を示す
   let initFailed = false;
-  // 非同期の SHA 計算・取り込み中に files が書き換わったことを検知するための世代カウンタ
-  let filesVersion = 0;
-  const setFiles: typeof setFilesRaw = ((next: Files | ((prev: Files) => Files)) => {
-    filesVersion++;
-    return setFilesRaw(next as Parameters<typeof setFilesRaw>[0]);
-  }) as typeof setFilesRaw;
-  const getFilesVersion = () => filesVersion;
 
   const appliedListeners: Array<() => void> = [];
   const recordOpenedListeners: Array<(record: ProjectRecord) => void> = [];
@@ -463,10 +457,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
             // 読み込み中に別原稿へ編集が走った場合は既存レコードの ID を結び付けず保護する
           }
           setStoreReady(true);
+          setStoreInitializing(false);
         },
         () => {
           initFailed = true;
           setStoreReady(false);
+          setStoreInitializing(false);
           setSaveState("failed");
         },
       );
@@ -709,6 +705,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     engine,
     saveState,
     storeReady: storeReadySignal,
+    storeInitializing,
     paths,
     targets,
     sourcePaths,
@@ -717,7 +714,6 @@ export function useProjectStore(options: ProjectStoreOptions) {
     editorText,
     onProjectApplied,
     onRecordOpened,
-    getFilesVersion,
     flushSave,
     refreshProjects,
     createProjectFromDataAndOpen,
