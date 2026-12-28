@@ -45,4 +45,4 @@ GitHub で世界から使われることを前提に、公開面の言語方針�
 - **リポジトリ内の開発運用**: 既存の `AGENTS.md` のとおり、Issue・PR・commit 本文・開発用 `docs/` は日本語で運用します。
 - **ユーザー向け文言の制約**: ユーザーに見せる UI 文言・ヘルプ・案内文では「正本」という語を使いません（代わりに「元の記録」「Git 上の記録」「管理元」など平易な言葉を選びます）。
 
-> 現状（2026-12-25 時点）: `README.md` と `web/index.html` の OGP は日本語のみです。英語ファースト化と `README.ja.md` 併設は今後対応する方針です（UI 側の i18n は [ux-and-onboarding.md](ux-and-onboarding.md) を参照）。
+> 現状（2026-12-29 時点）: `README.md` は英語ファーストへ刷新済みで、`README.ja.md` と相互リンクしています。`web/index.html` の `<title>` / `description` / OGP メタ情報も英語基準へ更新済みです（英語テキスト版の `og.png` 画像のみ未作成で、既存の `web/public/og.png` を使用しています。UI 側の i18n は [ux-and-onboarding.md](ux-and-onboarding.md) を参照）。

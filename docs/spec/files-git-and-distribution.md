@@ -47,9 +47,9 @@
 
 ### OSS / ライセンス境界
 
-- **確認済みの現状（2026-12-28 時点）**: リポジトリ直下の `LICENSE` は **MIT License**（`Copyright (c) 2026 Hyd3-14`）です。
-- **確定方針（2026-12-28、[#159](https://github.com/Hyd3-14/eliss/issues/159) の 2026-12-27 `@Hyd3-14` コメントで承認）**: ハイブリッドライセンスを採用します。`.review/` 仕様・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）は **AGPL-3.0** とします。
-- `LICENSE` 実ファイルの変更とディレクトリ別の適用境界の反映は [#159](https://github.com/Hyd3-14/eliss/issues/159) で実施し、Stage 2 の本番公開前に完了します。
+- **確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）**: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は **AGPL-3.0-or-later** とします。
+- **適用状況（2026-12-29 時点）**: ルート `LICENSE`（GNU AGPL v3.0）、`packages/review-core/LICENSE`（MIT）、`NOTICE`（境界一覧）、各 `package.json` の `"license"` フィールド（ルート・`web/` は `AGPL-3.0-or-later`、`packages/review-core/` は `MIT`）、`THIRD_PARTY_LICENSES.md` を整合済みです。
+- **Copier 更新時の注意**: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み。追跡: [Hyd3-14/repo-template#111](https://github.com/Hyd3-14/repo-template/issues/111)）。本リポジトリ側では `tests/test_license.py`（`mise run validate` で実行）により、`LICENSE` の MIT への意図しない上書きや `package.json` のライセンス不整合を自動検知します。
 
 ## 既存 Open Issue の対応表
 
@@ -86,4 +86,4 @@ SSoT で明文化した方針のうち、既存 Open Issue にまだ含まれて
 | 最小 3 操作 Git UI（「チェックポイント保存」「比較」「共有・提出」） | `files-git-and-distribution.md` | #9・#64 と接続し、非対応の高度な Git 操作を出さずに 3 操作だけで往復できる |
 | `preflight` と共通 Linter / 論文 Skill の品質ゲート統合 | `review-and-quality-gate.md` | ページ上限・ブロッカー 0・警告 0 と共通 Linter の結果を CLI / CI / Web から同じ基準で確認できる |
 | 学生最速オンボーディング導線（GitHub 連携→作成→コンパイル→共有） | `ux-and-onboarding.md` | 初回利用の学生が途中で迷わず先生への共有リンク発行まで 1 本の導線で完結できる |
-| 公開デモと認証済みプロジェクトのライセンス・境界整理 | `files-git-and-distribution.md` | 確定済み（[#159](https://github.com/Hyd3-14/eliss/issues/159) で `.review/`・CLI・MCP = MIT、Web 本体 = AGPL-3.0 の実ファイルを反映） |
+| 公開デモと認証済みプロジェクトのライセンス・境界整理 | `files-git-and-distribution.md` | 確定・適用済み（[#159](https://github.com/Hyd3-14/eliss/issues/159) で `.review/`・CLI・MCP = MIT、Web 本体 = AGPL-3.0-or-later を実ファイルへ反映） |

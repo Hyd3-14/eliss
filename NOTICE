@@ -1,0 +1,33 @@
+Eliss License Notice
+====================
+
+Copyright (c) 2026 Hyd3-14
+
+Eliss uses a hybrid license so that the open review specification and CLI/MCP
+tooling can be freely adopted by other tools while the hosted/self-hosted Web
+application remains copyleft.
+
+MIT License
+-----------
+
+The following paths are licensed under the MIT License
+(full text in `packages/review-core/LICENSE`):
+
+- `packages/review-core/` — shared `.review/` library, CLI, and stdio MCP server
+- `schema/` — JSON Schema definitions (including `schema/review.schema.json`)
+- `docs/review-format.md` — `.review/` sidecar format specification
+- `examples/` — sample manuscripts and review fixtures
+
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+-------------------------------------------------------------------
+
+The Web application (`web/`), including the editor UI and Cloudflare Workers
+server layer, and all other repository files not listed under the MIT section
+above are licensed under the GNU Affero General Public License, version 3 or
+later (`AGPL-3.0-or-later`; full text in `LICENSE`).
+
+Third-Party Components
+----------------------
+
+Third-party fonts and icon marks bundled with or referenced by Eliss keep
+their respective licenses. See `THIRD_PARTY_LICENSES.md` for details.
