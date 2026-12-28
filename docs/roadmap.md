@@ -148,11 +148,13 @@ Git 連携・認証・配布:
 - [#64](https://github.com/Hyd3-14/eliss/issues/64): Git の履歴と差分の閲覧（#9 に依存）
 - [#12](https://github.com/Hyd3-14/eliss/issues/12): テンプレからの配布・回収（Stage 3）
 - [#11](https://github.com/Hyd3-14/eliss/issues/11): レビュー待ち横断ダッシュボード（Stage 4）
-- カスタムテンプレート MVP（端末ローカルでの保存・複製・削除と JSON 書き出し／読み込み。`#9` とは独立して進められる Stage 1/2 間の機能拡張）
+- [#175](https://github.com/Hyd3-14/eliss/issues/175): カスタムテンプレート MVP（端末ローカルでの保存・複製・削除と JSON 書き出し／読み込み。`#9` とは独立して進められる Stage 1/2 間の機能拡張）
 
 差別化の機能:
 
 - [#108](https://github.com/Hyd3-14/eliss/issues/108): 画面の磨き上げ
+- [#176](https://github.com/Hyd3-14/eliss/issues/176): 初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1）
+- [#177](https://github.com/Hyd3-14/eliss/issues/177): レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2）
 
 そのほか:
 

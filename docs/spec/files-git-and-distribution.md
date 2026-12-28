@@ -1,6 +1,6 @@
 # ファイル・Git・配布（Files, Git & Distribution）
 
-保存境界、素材ファイル、最小 3 操作の Git UI、公開デモとライセンス境界、および既存 Open Issue 10 件と新設 BDD Issue 候補の対応表を定義します。
+保存境界、素材ファイル、最小 3 操作の Git UI、公開デモとライセンス境界、および既存 Open Issue と新設 BDD Issue 候補の対応表を定義します。
 
 ## 保存境界
 
@@ -48,12 +48,12 @@
 ### OSS / ライセンス境界
 
 - **確認済みの現状（2026-12-28 時点）**: リポジトリ直下の `LICENSE` は **MIT License**（`Copyright (c) 2026 Hyd3-14`）です。
-- **確定方針（2026-12-28）**: ハイブリッドライセンスを採用します。`.review/` 仕様・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）は **AGPL-3.0** とします。
+- **確定方針（2026-12-28、[#159](https://github.com/Hyd3-14/eliss/issues/159) の 2026-12-27 `@Hyd3-14` コメントで承認）**: ハイブリッドライセンスを採用します。`.review/` 仕様・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）は **AGPL-3.0** とします。
 - `LICENSE` 実ファイルの変更とディレクトリ別の適用境界の反映は [#159](https://github.com/Hyd3-14/eliss/issues/159) で実施し、Stage 2 の本番公開前に完了します。
 
-## 既存 Open Issue 10 件の対応表
+## 既存 Open Issue の対応表
 
-2026-12-25 時点の Open Issue 10 件と、各領域 SSoT の対応関係です。
+2026-12-28 時点の関連 Issue と、各領域 SSoT の対応関係です。
 
 | Issue | タイトル（要約） | 関連 SSoT | 位置づけ・接続 |
 | --- | --- | --- | --- |
@@ -67,6 +67,9 @@
 | [#64](https://github.com/Hyd3-14/eliss/issues/64) | Git の履歴と差分をブラウザで読めるようにする | `files-git-and-distribution.md` / `review-and-quality-gate.md` | 最小 3 操作のうち「前回 / タグとの比較」を担う（#9 に依存） |
 | [#71](https://github.com/Hyd3-14/eliss/issues/71) | ブラウザで LaTeX 原稿（.tex）をコンパイルして PDF プレビューを表示する | `vision-and-non-goals.md` / `docs/roadmap.md` | 子 Issue はマージ済み、親は open。コンパイルのみ対応（レビューは対象外） |
 | [#81](https://github.com/Hyd3-14/eliss/issues/81) | R2 の無料枠を超えそうになると通知が届き、ミラー配信を止められる | `files-git-and-distribution.md` / `docs/operations/tlnet-mirror.md` | 手動設定が残る運用タスク（ADR 0006） |
+| [#175](https://github.com/Hyd3-14/eliss/issues/175) | カスタムテンプレートの保存・管理と JSON 書き出し／読み込み | `files-git-and-distribution.md` / `ux-and-onboarding.md` | ログイン不要で使える端末ローカルのテンプレート機能（#9 非依存） |
+| [#176](https://github.com/Hyd3-14/eliss/issues/176) | 初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1） | `ux-and-onboarding.md` | 第一印象と PDF 可読性の改善 |
+| [#177](https://github.com/Hyd3-14/eliss/issues/177) | レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2） | `ux-and-onboarding.md` | 執筆・添削時の操作性と状態表示の改善 |
 
 ## 新設すべき BDD Issue 候補
 
@@ -82,5 +85,5 @@ SSoT で明文化した方針のうち、既存 Open Issue にまだ含まれて
 | 公開面の英語ファースト化（`README.md` / `README.ja.md` / OGP） | `vision-and-non-goals.md` | 英語の入口と日本語版が相互リンクされ、デモ URL へ即到達できる |
 | 最小 3 操作 Git UI（「チェックポイント保存」「比較」「共有・提出」） | `files-git-and-distribution.md` | #9・#64 と接続し、非対応の高度な Git 操作を出さずに 3 操作だけで往復できる |
 | `preflight` と共通 Linter / 論文 Skill の品質ゲート統合 | `review-and-quality-gate.md` | ページ上限・ブロッカー 0・警告 0 と共通 Linter の結果を CLI / CI / Web から同じ基準で確認できる |
-| 学生最速オンボーディング導線（登録→作成→コンパイル→共有） | `ux-and-onboarding.md` | 初回利用の学生が途中で迷わず先生への共有リンク発行まで 1 本の導線で完結できる |
-| 公開デモと認証済みプロジェクトのライセンス・境界整理 | `files-git-and-distribution.md` | MIT と AGPL-3.0 等の比較判断を記録し、デモ導線と認証境界の前提を確定する |
+| 学生最速オンボーディング導線（GitHub 連携→作成→コンパイル→共有） | `ux-and-onboarding.md` | 初回利用の学生が途中で迷わず先生への共有リンク発行まで 1 本の導線で完結できる |
+| 公開デモと認証済みプロジェクトのライセンス・境界整理 | `files-git-and-distribution.md` | 確定済み（[#159](https://github.com/Hyd3-14/eliss/issues/159) で `.review/`・CLI・MCP = MIT、Web 本体 = AGPL-3.0 の実ファイルを反映） |
