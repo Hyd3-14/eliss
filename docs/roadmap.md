@@ -79,14 +79,14 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 repo の読み書きを Web から行う段階。サーバー側の最初の仕事がここで生まれる。
 
-- API 層は Hono で作り、最初のエンドポイントと一緒に導入する
-- GitHub OAuth で repo を読み書きする（トークン交換はサーバー側に置く）
-- 認証は Cloudflare Access を借り、アカウント基盤は自作しない
+- API 層は Hono で作り、`/api/*` の薄い中継エンドポイントとして導入する（状態を持たない DB レス構成）
+- 本番は Cloudflare Access なしの公開デモとし、クラウド保存・共有は最小権限（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）の GitHub App へ委譲する
+- GitHub App のユーザーアクセストークン（PKCE 付き全画面リダイレクト・AES-GCM 暗号化 Cookie セッション）で、利用者本人の名義で repo を読み書きする（[ADR 0008](adr/0008-github-app-user-token-and-encrypted-cookie.md)・[files-git-and-distribution.md](spec/files-git-and-distribution.md)）
 
 完了判定:
 
-- [ ] ログインした本人が、自分の repo の原稿を Web で開いて保存できる
-- [ ] 保存が Git のコミットとして残る
+- [ ] GitHub App で接続した本人が、自分の repo の原稿を Web で開いてチェックポイント保存できる
+- [ ] 保存が本人名義の Git コミットとして残る
 
 ### Stage 3: 配布・回収
 
@@ -138,20 +138,23 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 次の一手
 
-open の Issue は次のとおり（2026-12-25 時点）。実施順と依存は各 Issue を参照する。
+open の Issue は次のとおり（2026-12-28 時点）。実施順と依存は各 Issue を参照する。
 
 Git 連携・認証・配布:
 
-- [#9](https://github.com/Hyd3-14/eliss/issues/9): Git 連携（Stage 2 の本体）
-- [#10](https://github.com/Hyd3-14/eliss/issues/10): Cloudflare Access による認証
+- [#9](https://github.com/Hyd3-14/eliss/issues/9): Git 連携（Stage 2 の本体、GitHub App ユーザー認可と Hono API）
+- ~~[#10](https://github.com/Hyd3-14/eliss/issues/10): Cloudflare Access による認証~~（見送り・Close 済み。本番は Access なしの公開デモとし、GitHub App に一本化）
 - [#61](https://github.com/Hyd3-14/eliss/issues/61): プロジェクト一覧と入り口画面
 - [#64](https://github.com/Hyd3-14/eliss/issues/64): Git の履歴と差分の閲覧（#9 に依存）
 - [#12](https://github.com/Hyd3-14/eliss/issues/12): テンプレからの配布・回収（Stage 3）
 - [#11](https://github.com/Hyd3-14/eliss/issues/11): レビュー待ち横断ダッシュボード（Stage 4）
+- [#175](https://github.com/Hyd3-14/eliss/issues/175): カスタムテンプレート MVP（端末ローカルでの保存・複製・削除と JSON 書き出し／読み込み。`#9` とは独立して進められる Stage 1/2 間の機能拡張）
 
 差別化の機能:
 
 - [#108](https://github.com/Hyd3-14/eliss/issues/108): 画面の磨き上げ
+- [#176](https://github.com/Hyd3-14/eliss/issues/176): 初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1）
+- [#177](https://github.com/Hyd3-14/eliss/issues/177): レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2）
 
 そのほか:
 

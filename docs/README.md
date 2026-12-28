@@ -32,7 +32,7 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | [`docs/design-system.md`](design-system.md) | デザイントークン、部品カタログ、境界設計、モーション確認枠、ブランドアイコン |
 | [`docs/bdd-issue.md`](bdd-issue.md) | Feature Issue の BDD シナリオ作成手順と実装・検証への渡し方 |
 | [`docs/2026-12-07-design.md`](2026-12-07-design.md) | 初期設計メモ（2026-12-07 時点の記録。現行の前提は `docs/roadmap.md` と `docs/spec/`） |
-| `docs/adr/` | 個別の技術決定記録（ADR 0001〜0007） |
+| `docs/adr/` | 個別の技術決定記録（ADR 0001〜0008） |
 | [`GLOSSARY.md`](../GLOSSARY.md) | プロジェクト用語集（ホスト、TeX Live スナップショット、プリアンブルイメージ、ミラー、診断） |
 | [`docs/operations/repo-baseline.md`](operations/repo-baseline.md) | `Hyd3-14/repo-template` 由来の共通運用 baseline と `review:*` ラベル基準 |
 | [`docs/operations/tlnet-mirror.md`](operations/tlnet-mirror.md) | TeX Live スナップショットミラーの運用手順 |
