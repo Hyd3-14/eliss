@@ -10,11 +10,12 @@
 | --- | --- | --- |
 | Git リポジトリ（本文 + `.review/`） | 原稿（`.typ` / `.tex`）、素材ファイル、`.review/threads/*.json`、`.review/authors.json` | 唯一の正式な記録（Stage 2 以降） |
 | ブラウザ `localStorage` | ログイン不要エディタの原稿、レイアウト設定（`eliss-web:layout`）、テーマ（`eliss-web:theme`）、ページ上限（`eliss-web:max-pages`） | 端末ローカルの一時状態・設定 |
-| ブラウザ IndexedDB | ログイン不要デモの複数プロジェクト（`ProjectRepository` の既定実装 `IndexedDbProjectRepository` が読み書きする） | 端末ローカルの一時状態。Stage 2 で Git 連携の `GitHubRepository` へ差し替える |
+| ブラウザ IndexedDB | ログイン不要デモおよび GitHub 紐づけ済みプロジェクトのローカル作業コピー（`ProjectRepository` の既定実装 `IndexedDbProjectRepository` が 400ms 自動保存で読み書きする）。GitHub 連携時は `ProjectRecord.remote`（`owner` / `repo` / `branch` / `baseCommit` / `baseShas`）を保持する | 端末ローカルの作業コピー。Stage 2 でも差し替えず、明示チェックポイント保存で GitHub へ同期する（[ADR 0008](../adr/0008-github-app-user-token-and-encrypted-cookie.md)） |
 | ブラウザ OPFS | LaTeX（retex）キャッシュなど再取得・再生成できる大きなデータ（ADR 0002） | 再生成可能なキャッシュ |
-| サーバー側（Cloudflare Workers + Hono） | GitHub OAuth トークン交換や Git API 中継（Stage 2 で導入） | 状態を保持しない中継層 |
+| サーバー側（Cloudflare Workers + Hono） | GitHub App のユーザー認可（PKCE 付き全画面リダイレクト・AES-GCM 暗号化 Cookie セッション）と GitHub REST API の薄い中継（`/api/*` のみ、Stage 2 で導入） | 状態を保持しない中継層（DB レス） |
 
-- プロジェクトの一覧・作成・開く・保存・名前変更・削除は `ProjectRepository`（`web/src/project-repository.ts`）の境界を通します。画面側の状態フックは保存先の実装（IndexedDB か GitHub か）を知りません。
+- プロジェクトのローカル一覧・作成・開く・自動保存・名前変更・削除は `ProjectRepository`（`web/src/project-repository.ts`）の境界を通します。GitHub との同期・チェックポイント保存は別モジュール（`GitHubRemote` 相当）へ分離し、自動保存（400ms）は常に IndexedDB のみに書き込みます。
+- チェックポイント保存時に `baseCommit` が先頭と一致しない場合はサーバー側でマージせず `409` を返します。クライアントは開いたときと同じ取り込み処理で GitHub 側の変更を取り込み、変更パスが重ならなければ自動再試行、重なれば「GitHub の版を取り込み、自分の変更は新しいローカルプロジェクトへ退避する」か「キャンセル」の 2 択を提示します。`.review/threads/*.json` と `.review/authors.json` も原稿と同じ 1 つの commit に含めます。
 - コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
 - TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
 
@@ -41,14 +42,14 @@
 
 ### 公開デモ（ログイン不要）
 
-- 現行の公開 URL（https://eliss-web.hyd3-14.workers.dev/）は、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せるデモとして維持します。
-- Git 連携・認証（[#9](https://github.com/Hyd3-14/eliss/issues/9), [#10](https://github.com/Hyd3-14/eliss/issues/10)）の導入後も、初回訪問者がスターを付ける前に価値を体験できるよう、ログイン不要デモと認証済みプロジェクト画面を分けます。
+- 現行の公開 URL（https://eliss-web.hyd3-14.workers.dev/）は、Cloudflare Access を置かず、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せる公開デモとして維持します。
+- GitHub 連携（[#9](https://github.com/Hyd3-14/eliss/issues/9)）の導入後も、初回訪問者がスターを付ける前に価値を体験できるよう、ログイン不要のローカル作業コピーと GitHub App による接続を明確に分けます。
 
 ### OSS / ライセンス境界
 
-- **確認済みの現状（2026-12-25 時点）**: リポジトリ直下の `LICENSE` は **MIT License**（`Copyright (c) 2026 Hyd3-14`）です。
-- **検討方針**: 外部からの採用・貢献のしやすさ（MIT）と、ホスティング版や派生物の公開義務（AGPL-3.0）の境界は、Git 連携・サーバー層（Hono API）を外部公開する前に整理します。仕様（`.review/` スキーマとフォーマット）は他ツールが自由に実装できるオープンな形式に保ちます。
-- ライセンス変更そのものは不可逆な影響が大きいため、この文書では決定済みとせず、オーナー判断で別途 Issue 化して決めます。
+- **確認済みの現状（2026-12-28 時点）**: リポジトリ直下の `LICENSE` は **MIT License**（`Copyright (c) 2026 Hyd3-14`）です。
+- **確定方針（2026-12-28）**: ハイブリッドライセンスを採用します。`.review/` 仕様・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）は **AGPL-3.0** とします。
+- `LICENSE` 実ファイルの変更とディレクトリ別の適用境界の反映は [#159](https://github.com/Hyd3-14/eliss/issues/159) で実施し、Stage 2 の本番公開前に完了します。
 
 ## 既存 Open Issue 10 件の対応表
 
@@ -56,8 +57,8 @@
 
 | Issue | タイトル（要約） | 関連 SSoT | 位置づけ・接続 |
 | --- | --- | --- | --- |
-| [#9](https://github.com/Hyd3-14/eliss/issues/9) | Git 連携（Hono 導入と GitHub OAuth、repo の読み書き） | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Stage 2 本体。最小 3 操作 Git UI と学生オンボーディングの土台 |
-| [#10](https://github.com/Hyd3-14/eliss/issues/10) | Cloudflare Access で eliss-web に認証をかける | `files-git-and-distribution.md` / `ux-and-onboarding.md` | アカウント基盤を自作しない認証境界。デモとの分離に注意 |
+| [#9](https://github.com/Hyd3-14/eliss/issues/9) | Git 連携（Hono 導入と GitHub App ユーザー認可、repo の読み書き） | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Stage 2 本体。最小 3 操作 Git UI と学生オンボーディングの土台 |
+| ~~[#10](https://github.com/Hyd3-14/eliss/issues/10)~~ | ~~Cloudflare Access で eliss-web に認証をかける~~ | `files-git-and-distribution.md` / `ux-and-onboarding.md` | 見送り・Close 済み。本番は Access なし公開デモとし、GitHub App に一本化 |
 | [#11](https://github.com/Hyd3-14/eliss/issues/11) | レビュー待ち横断ダッシュボードを作る | `review-and-quality-gate.md` / `docs/roadmap.md` | Stage 4。`.review/` の再計算のみで集計（文字数・コミット数は出さない） |
 | [#12](https://github.com/Hyd3-14/eliss/issues/12) | テンプレからの配布・回収の流れを作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Stage 3。学生オンボーディングの「テンプレ自動作成」と「共有・提出」 |
 | [#13](https://github.com/Hyd3-14/eliss/issues/13) | Typst から LaTeX への書き出し（提出用の片道変換） | `vision-and-non-goals.md` / `docs/roadmap.md` | LaTeX 提出の逃がし道。レビュー・入力支援は Non-Goal のまま |

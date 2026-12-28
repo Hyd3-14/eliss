@@ -70,7 +70,14 @@ UI を新規作成・改修・レビューするときは、[`gwevans/skills/des
 - 760px 以下のモバイル画面は既存仕様どおり 1 カラム＋下部タブ（ファイル／編集／プレビュー／コメント）とボトムシートを維持します。
 - 現状はデスクトップ幅でコメント欄を開くとき（および添削モードへ切り替えるとき）に開いていたファイルツリーを自動収納し、コメント欄を閉じたときに自動収納分だけ元の開いた状態へ復元する挙動を実装済みです（手動で閉じていた場合は閉じたままを維持）。
 
-### 3. ファイルツリーの操作性
+### 3. 初回レイアウトの既定
+
+初回訪問時（`localStorage` に既存のレイアウト設定がない状態）の第一印象と可読性を確保するため、既定の画面配置を次のとおり定めます。
+
+- **2 ペイン既定（PDF 判読幅の死守）**: 初回起動時はファイルツリー・エディタ・PDF・コメントの 4 カラム同時展開で PDF が極小化しないよう、エディタ＋PDF の 2 ペイン（`write` 相当、またはファイルツリー閉・コメント閉）を既定とします。すでに `localStorage` に配置設定を持つ利用者の状態は上書きしません。
+- **`.review/` の既定非表示**: ファイルツリーでは内部管理領域である `.review/`（`.review/threads/*.json` 等）を既定で非表示とし、初見の利用者に内部 JSON が露出しないようにします。必要な利用者は設定から表示を切り替えられるようにします。
+
+### 4. ファイルツリーの操作性
 
 - **行全体クリックで開閉**: フォルダの開閉は左端の矢印アイコンだけでなく、フォルダ行全体のクリック（およびキーボード操作）で開閉できるようにします。
 - **右クリックコンテキストメニュー**: ファイル／フォルダ行の右クリック（キーボードからのコンテキストメニュー操作を含む）で次の操作を提供します。
@@ -83,7 +90,7 @@ UI を新規作成・改修・レビューするときは、[`gwevans/skills/des
   - メイン（コンパイル対象）指定（コンパイル可能なファイルのみ）
 - 現状はフォルダ行全体のクリック開閉（およびキーボード操作）と右クリックコンテキストメニュー（および行内改名・削除確認・パスコピー・メイン指定）を実装済みです。ホバー／フォーカス時の行操作アイコン（`file-action`）も併用しています。
 
-### 4. Typst / LaTeX フォーマット識別アイコン
+### 5. Typst / LaTeX フォーマット識別アイコン
 
 プロジェクト一覧（`/?view=projects`）やファイルツリー上で `.typ` と `.tex` 系ファイルを一目で識別できるよう、モノクロ inline SVG のフォーマット識別アイコンを表示します（[#154](https://github.com/Hyd3-14/eliss/issues/154)）。
 
@@ -131,16 +138,16 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 - 共有 URL を開くだけで組版済み PDF を閲覧でき、PDF 上の文字・図表を選んでコメントや Suggestion を付けられます。
 - コメントと Suggestion は Git の変更として保存され、学生の執筆画面と CLI / MCP にそのまま反映されます。
 
-> 現状はローカル複数プロジェクトの一覧画面（`/?view=projects`）・テンプレート作成・エディタヘッダー（`.header-brand`）からの戻り導線を IndexedDB 保存（既存 `localStorage` からの非破壊移行＋フォールバック付き）で実装済みです（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。Git リポジトリの一覧接続と共有 URL 経由のコメント・Suggestion 保存は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10) の実装とあわせて接続します。
+> 現状はローカル複数プロジェクトの一覧画面（`/?view=projects`）・テンプレート作成・エディタヘッダー（`.header-brand`）からの戻り導線を IndexedDB 保存（既存 `localStorage` からの非破壊移行＋フォールバック付き）で実装済みです（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。Git リポジトリの一覧接続と共有 URL 経由のコメント・Suggestion 保存は [#9](https://github.com/Hyd3-14/eliss/issues/9) の実装とあわせて接続します。
 
-### 学生（アカウント登録から共有リンク発行まで）
+### 学生（GitHub 連携から共有リンク発行まで）
 
 初回体験を途中で途切れさせず、次の 5 ステップを 1 本の導線で完結させます。
 
-1. ログイン / GitHub 連携（認証は Cloudflare Access / GitHub OAuth を利用。[#10](https://github.com/Hyd3-14/eliss/issues/10), [#9](https://github.com/Hyd3-14/eliss/issues/9)）
+1. GitHub 連携（GitHub App のユーザー認可のみを利用。[#9](https://github.com/Hyd3-14/eliss/issues/9)）
 2. テンプレートから自分の論文リポジトリを自動作成（[#12](https://github.com/Hyd3-14/eliss/issues/12)）
 3. プロジェクト一覧・入口画面からリポジトリを選択（[#61](https://github.com/Hyd3-14/eliss/issues/61)）
 4. 初回コンパイルの自動実行と PDF プレビュー表示
 5. 先生への共有リンク発行（提出・添削依頼）
 
-> 現状はログイン不要のローカル複数プロジェクト構成（IndexedDB 保存、`localStorage` から非破壊移行）と、プロジェクト一覧・入口画面（`/?view=projects`）＋テンプレート作成（Typst / LaTeX / CSS / SCIS）＋戻り導線（`.header-brand`）が動作しています（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。`/` の直開きは後方互換性のため直近に開いたプロジェクトをそのままエディタで開きます。Git リポジトリの一覧・認証・自動作成（ステップ 1・2・5）は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#10](https://github.com/Hyd3-14/eliss/issues/10)・[#12](https://github.com/Hyd3-14/eliss/issues/12) の実装とあわせて接続します。
+> 現状はログイン不要のローカル複数プロジェクト構成（IndexedDB 保存、`localStorage` から非破壊移行）と、プロジェクト一覧・入口画面（`/?view=projects`）＋テンプレート作成（Typst / LaTeX / CSS / SCIS）＋戻り導線（`.header-brand`）が動作しています（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。`/` の直開きは後方互換性のため直近に開いたプロジェクトをそのままエディタで開きます。Git リポジトリの一覧・認可・自動作成（ステップ 1・2・5）は [#9](https://github.com/Hyd3-14/eliss/issues/9)・[#12](https://github.com/Hyd3-14/eliss/issues/12) の実装とあわせて接続します。

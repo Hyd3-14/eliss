@@ -27,7 +27,7 @@ Eliss は、**組版 PDF を見ながら書き・選択コメントし・AI の 
 1. **Agent 実行機能の内蔵**: チャット UI や Agent の実行基盤は重く、ADE の領域です。Eliss は Agent を内蔵せず、`.review/` 形式・CLI（`packages/review-core/src/cli.ts`）・stdio MCP サーバー（`packages/review-core/src/mcp.ts`）による疎結合連携に徹します。
 2. **フル機能 Git クライアント**: `rebase`、`cherry-pick`、複雑なブランチグラフ操作、コンフリクトの細粒度エディタは持ちません。UI で扱う Git 操作は最小 3 操作に絞ります（詳細は [files-git-and-distribution.md](files-git-and-distribution.md)）。
 3. **リアルタイム同時編集（CRDT / OT）の自作**: 個人開発の範囲を超えるため、同期編集の自作は行いません。
-4. **アカウント基盤の自作**: 認証は Cloudflare Access や GitHub OAuth などの既存基盤を借ります。
+4. **アカウント基盤の自作**: 自前のアカウント登録・パスキー・独自 DB によるチーム管理は持たず、クラウド保存・共有は最小権限の GitHub App に委譲します。
 5. **Word 対応**: `.docx` の編集・組版・レビューは対象外とします。
 6. **LaTeX 向けのレビュー対応と入力支援**: 主対象は Typst です。`.tex` は retex WASM によるブラウザ内コンパイルまでを扱い、レビュー対応と入力支援は対象外とします（現状と経緯は [`docs/roadmap.md`](../roadmap.md)）。
 
