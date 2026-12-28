@@ -2,7 +2,11 @@
 // 設計判断は docs/adr/0004、投入手順は docs/operations/tlnet-mirror.md を参照する。
 // 固定値は constants.ts に置く（このモジュールの名前付きエクスポートは
 // Worker のエントリとして検証されるため、定数を再エクスポートしない）。
+import { type ApiEnv, createApiApp } from "./api.ts";
 import { TLNET_DISABLED_KEY, TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "./constants.ts";
+
+const API_PATH_PREFIX = "/api/";
+const apiApp = createApiApp();
 
 // 固定日付の不変な内容なので、長期キャッシュを許可する。
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -24,7 +28,7 @@ export interface TlnetBucket {
   head(key: string): Promise<TlnetBucketObject | null>;
 }
 
-export interface WorkerEnv {
+export interface WorkerEnv extends ApiEnv {
   TLNET_BUCKET: TlnetBucket;
   ASSETS: {
     fetch(request: Request): Promise<Response>;
@@ -187,8 +191,11 @@ async function handleTlnetRequest(request: Request, env: WorkerEnv): Promise<Res
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === "/api" || pathname.startsWith(API_PATH_PREFIX)) {
+      return apiApp.fetch(request, env);
+    }
     if (!pathname.startsWith(TLNET_PATH_PREFIX)) {
-      // ミラー以外のパスは既存の静的資産配信へそのまま渡す。
+      // ミラー・API 以外のパスは既存の静的資産配信へそのまま渡す。
       return env.ASSETS.fetch(request);
     }
     const response = await handleTlnetRequest(request, env);

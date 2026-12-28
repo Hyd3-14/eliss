@@ -31,6 +31,7 @@
     "@solidjs/web": "2.0.6",
     "codemirror": "6.0.2",
     "gen-interface-jp": "^0.8.1",
+    "hono": "^5.0.6",
     "pdfjs-dist": "^6.5.438",
     "solid-js": "2.0.6",
     "textglide": "^0.1.0"
