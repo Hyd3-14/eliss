@@ -7,7 +7,13 @@ const TINY_PNG_BYTES = Buffer.from(
 );
 const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG_BYTES.toString("base64")}`;
 
+async function ensureTreeOpen(page: Page) {
+  const openButton = page.getByRole("button", { name: "ファイル一覧を開く" });
+  if (await openButton.isVisible()) await openButton.click();
+}
+
 async function addFileWithContent(page: Page, path: string, content: string) {
+  await ensureTreeOpen(page);
   const input = page.getByLabel("新しいファイルのパス");
   await input.fill(path);
   await input.press("Enter");
@@ -20,6 +26,7 @@ async function addFileWithContent(page: Page, path: string, content: string) {
 }
 
 async function importImageFile(page: Page, name: string, bytes: Buffer) {
+  await ensureTreeOpen(page);
   await page.getByLabel("新しいファイルのパス").fill("figures/placeholder.typ");
   await page.getByRole("button", { name: "追加" }).click();
   await page.getByRole("button", { name: "figures にファイルを追加" }).click();
