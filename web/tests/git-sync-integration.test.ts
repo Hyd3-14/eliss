@@ -1283,22 +1283,23 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     });
     const origList = repository.list.bind(repository);
     let listCallCount = 0;
-    let gatedSecond = false;
+    let gatedThird = false;
     const listSpy = vi.spyOn(repository, "list").mockImplementation(async () => {
       listCallCount++;
-      // 1 回目は SHA 計算前、2 回目が修正対象の apply 直前 readLatestSource()
-      if (listCallCount === 2) {
-        gatedSecond = true;
+      // 3 回目が修正対象（apply 直前の再判定直前の readLatestSource()）
+      if (listCallCount === 3) {
+        gatedThird = true;
         await listGate;
       }
       return origList();
     });
+    const saveSpy = vi.spyOn(repository, "saveWithRemote");
 
     try {
       const pullPromise = h.gitSync.pullUpdatesIfNeeded(created!);
-      await vi.waitFor(() => expect(gatedSecond).toBe(true));
+      await vi.waitFor(() => expect(gatedThird).toBe(true));
 
-      // 2 回目の list() 待機中に元の原稿へ戻って最新状態になった状態を再現
+      // 3 回目の list() 待機中に元の原稿へ戻って最新状態になった状態を再現
       await h.store.handleOpenProject(repoProjectId);
       h.store.setFiles((prev) => ({ ...prev, "main.typ": "a LIVE\n" }));
       flush();
@@ -1306,10 +1307,12 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       releaseList();
       const res = await pullPromise;
       expect(res.outcome).toBe("updated");
+      expect(saveSpy.mock.calls[0]?.[1].files["main.typ"]).toBe("a LIVE\n");
       expect(h.store.files()["main.typ"]).toBe("a LIVE\n");
       expect(h.store.files()["b.typ"]).toBe("b co\n");
     } finally {
       releaseList();
+      saveSpy.mockRestore();
       listSpy.mockRestore();
       h.dispose();
     }
@@ -1849,5 +1852,114 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       saveSpy.mockRestore();
       h.dispose();
     }
+  });
+
+  it("P2-G 副作用: saveWithRemote 待機中に GitHub 側でも変わったファイルへ入力すると、入力を残しつつ remote を旧値維持する", async () => {
+    const gh = makeFakeGitHub();
+    const shaA = await gh.putFile("main.typ", "a\n");
+    const baseCommit = gh.getHead();
+
+    gh.advanceHead();
+    await gh.putFile("main.typ", "a\nCOAUTHOR\n");
+
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const h = createHarness(repository, gh);
+    await waitTicks();
+
+    const created = await repository.createFromData?.(
+      { files: { "main.typ": "a\n" }, active: "main.typ", entry: "main.typ" },
+      {
+        title: "race-g-conflict",
+        remote: {
+          owner: "octocat",
+          repo: "paper",
+          branch: "main",
+          baseCommit,
+          baseShas: { "main.typ": shaA },
+        },
+      },
+    );
+    const repoProjectId = created!.id;
+    await h.store.refreshProjects();
+
+    let releaseSave!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const origSave = repository.saveWithRemote!.bind(repository);
+    let gatedOnce = false;
+    const saveSpy = vi
+      .spyOn(repository, "saveWithRemote")
+      .mockImplementation(async (id, project, remote) => {
+        if (!gatedOnce) {
+          gatedOnce = true;
+          await saveGate;
+        }
+        return origSave(id, project, remote);
+      });
+
+    try {
+      const pullPromise = h.gitSync.pullUpdatesIfNeeded(created!);
+      await vi.waitFor(() => expect(gatedOnce).toBe(true));
+
+      await h.store.handleOpenProject(repoProjectId);
+      h.store.setFiles({ "main.typ": "a TYPED\n" });
+      flush();
+
+      releaseSave();
+      const res = await pullPromise;
+      expect(res.outcome).toBe("updated");
+      expect(h.store.files()["main.typ"]).toBe("a TYPED\n");
+      const reloaded = await repository.open(repoProjectId);
+      expect(reloaded?.remote?.baseCommit).toBe(baseCommit);
+      expect(reloaded?.remote?.baseShas["main.typ"]).toBe(shaA);
+    } finally {
+      releaseSave();
+      saveSpy.mockRestore();
+      h.dispose();
+    }
+  });
+
+  it("P0-B: resolveConflictTakeRemote は空リポの remoteTree を拒否してローカル原稿を守る", async () => {
+    const gh = makeFakeGitHub();
+    const shaA = await gh.putFile("main.typ", "a\n");
+    const baseCommit = gh.getHead();
+
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const h = createHarness(repository, gh);
+    await waitTicks();
+
+    const created = await repository.createFromData?.(
+      { files: { "main.typ": "local\n" }, active: "main.typ", entry: "main.typ" },
+      {
+        title: "resolve-empty",
+        remote: {
+          owner: "octocat",
+          repo: "paper",
+          branch: "main",
+          baseCommit,
+          baseShas: { "main.typ": shaA },
+        },
+      },
+    );
+    await h.store.refreshProjects();
+    await h.store.handleOpenProject(created!.id);
+
+    // 衝突発生を模擬して remoteTree を empty にして resolveConflictTakeRemote を呼ぶ
+    gh.advanceHead();
+    await gh.putFile("main.typ", "remote\n");
+    expect((await h.gitSync.pullUpdatesIfNeeded(created!)).outcome).toBe("conflict");
+    const currentConflict = h.gitSync.conflict();
+    expect(currentConflict).toBeDefined();
+    Object.assign(currentConflict!.remoteTree, { empty: true, headCommit: null, files: [] });
+
+    expect(await h.gitSync.resolveConflictTakeRemote()).toBe(false);
+    expect(h.store.files()["main.typ"]).toBe("local\n");
+    const reloaded = await repository.open(created!.id);
+    expect(reloaded?.project.files["main.typ"]).toBe("local\n");
+    expect(reloaded?.remote?.baseCommit).toBe(baseCommit);
+    h.dispose();
   });
 });

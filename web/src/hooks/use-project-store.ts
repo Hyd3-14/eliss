@@ -244,6 +244,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     remote: ProjectRemote,
     applyToEditor = true,
     baseFiles?: Files,
+    conflictGuard?: { previousRemote: ProjectRemote; remoteChangedPaths: readonly string[] },
   ): Promise<ProjectRecord | undefined> => {
     if (debounceTimer !== undefined && id === activeProjectId()) {
       clearTimeout(debounceTimer);
@@ -266,15 +267,16 @@ export function useProjectStore(options: ProjectStoreOptions) {
       ? await repository.saveWithRemote(id, nextProject, remote)
       : await repository.save(id, nextProject);
     // V-4 (RACE4) & P2-G: 非アクティブ時に保存を開始したが await 中に対象プロジェクトへ戻っていた場合、
-    // 待機中にローカル編集されたパスは保持したままリモート更新を反映する
+    // 待機中にローカル編集されたパスは保持したままリモート更新を反映する。
+    // リモート更新があったパスにも待機中編集が入った場合は、remote を旧値へ戻して次回の衝突検知へ流す。
     if (!appliedBeforeSave && id === activeProjectId()) {
       const currentFiles = files();
       const mergedFiles: Files = { ...nextProject.files };
-      let preservedLocal = false;
+      const editedPaths: string[] = [];
       if (baseFiles) {
         for (const path of new Set([...Object.keys(currentFiles), ...Object.keys(baseFiles)])) {
           if (currentFiles[path] !== baseFiles[path]) {
-            preservedLocal = true;
+            editedPaths.push(path);
             if (Object.hasOwn(currentFiles, path)) {
               mergedFiles[path] = currentFiles[path]!;
             } else {
@@ -283,13 +285,21 @@ export function useProjectStore(options: ProjectStoreOptions) {
           }
         }
       }
+      const remoteChangedSet = new Set(conflictGuard?.remoteChangedPaths ?? []);
+      const hasRemoteConflict = editedPaths.some((path) => remoteChangedSet.has(path));
       applySync(mergedFiles);
-      if (preservedLocal) {
+      if (editedPaths.length > 0) {
         const nextEntry = nextProject.entry ?? nextProject.active;
-        void persistProject(
-          { files: mergedFiles, active: nextProject.active, entry: nextEntry },
-          id,
-        );
+        const nextProjectMerged: Project = {
+          files: mergedFiles,
+          active: nextProject.active,
+          entry: nextEntry,
+        };
+        if (hasRemoteConflict && conflictGuard && repository.saveWithRemote) {
+          await repository.saveWithRemote(id, nextProjectMerged, conflictGuard.previousRemote);
+        } else {
+          void persistProject(nextProjectMerged, id);
+        }
       }
     }
     await refreshProjects();

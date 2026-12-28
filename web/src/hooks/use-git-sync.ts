@@ -68,6 +68,7 @@ export interface UseGitSyncOptions {
     remote: ProjectRemote,
     applyToEditor?: boolean,
     baseFiles?: Files,
+    conflictGuard?: { previousRemote: ProjectRemote; remoteChangedPaths: readonly string[] },
   ) => Promise<ProjectRecord | undefined>;
   updateProjectRemoteOnly: (
     id: string,
@@ -530,6 +531,7 @@ export function useGitSync(options: UseGitSyncOptions) {
         nextRemote,
         applyNowActive,
         applyFiles,
+        { previousRemote: remote, remoteChangedPaths: effectiveRemoteChanged },
       );
       setLastSyncedAt(Date.now());
       setSyncState("saved");
