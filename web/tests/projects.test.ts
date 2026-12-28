@@ -5,6 +5,7 @@ import {
   createStorageFallbackStore,
   deleteProject,
   ensureInitialProjects,
+  getTemplate,
   listProjects,
   openProject,
   renameProject,
@@ -37,12 +38,12 @@ function createFakeStorage(initial: Record<string, string> = {}): Storage {
 describe("projects store", () => {
   test("最近開いた順に並ぶ", async () => {
     const store = createStorageFallbackStore(createFakeStorage());
-    const first = await createProjectFromTemplate("typst-paper", {
+    const first = await createProjectFromTemplate(getTemplate("typst-paper"), {
       title: "Project A",
       store,
       now: 1000,
     });
-    const second = await createProjectFromTemplate("tex-paper", {
+    const second = await createProjectFromTemplate(getTemplate("tex-paper"), {
       title: "Project B",
       store,
       now: 2000,
@@ -59,12 +60,12 @@ describe("projects store", () => {
 
   test("テンプレから作る", async () => {
     const store = createStorageFallbackStore(createFakeStorage());
-    const typstProject = await createProjectFromTemplate("typst-paper", {
+    const typstProject = await createProjectFromTemplate(getTemplate("typst-paper"), {
       title: "Typst 卒業論文",
       store,
       now: 100,
     });
-    const texProject = await createProjectFromTemplate("tex-paper", {
+    const texProject = await createProjectFromTemplate(getTemplate("tex-paper"), {
       locale: "en",
       store,
       now: 200,
@@ -104,7 +105,7 @@ describe("projects store", () => {
 
   test("名前変更と削除ができる", async () => {
     const store = createStorageFallbackStore(createFakeStorage());
-    const created = await createProjectFromTemplate("typst-paper", {
+    const created = await createProjectFromTemplate(getTemplate("typst-paper"), {
       title: "Before",
       store,
       now: 100,

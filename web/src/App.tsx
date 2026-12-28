@@ -25,6 +25,7 @@ import { useWorkspaceLayout } from "./hooks/use-workspace-layout";
 import type { ProjectRepository } from "./project-repository";
 import { ReviewPanel } from "./review-panel";
 import { SettingsDialog } from "./settings-dialog";
+import { SaveTemplateDialog } from "./template-dialogs";
 import { nextTheme } from "./theme";
 import type { Diagnostic } from "./typst";
 import "./styles.css";
@@ -79,6 +80,7 @@ export function App(props: AppProps) {
   const {
     view,
     projects,
+    userTemplates,
     activeProjectId,
     files,
     active,
@@ -189,6 +191,7 @@ export function App(props: AppProps) {
     focusBeforeSettings?.focus();
   };
   const [preflightOpen, setPreflightOpen] = createSignal(false);
+  const [saveTemplateOpen, setSaveTemplateOpen] = createSignal(false);
   const maxPages = () => settings().maxPages;
   const changeMaxPages = (value: number | undefined) => {
     updateSettings({ maxPages: value });
@@ -290,12 +293,18 @@ export function App(props: AppProps) {
         fallback={
           <ProjectsView
             projects={projects()}
+            userTemplates={userTemplates()}
             activeProjectId={activeProjectId()}
             locale={appLocale()}
             onOpen={(id) => void store.handleOpenProject(id)}
             onCreate={(tpl, title) => void store.handleCreateProject(tpl, title)}
             onRename={(id, title) => void store.handleRenameProject(id, title)}
             onDelete={(id) => void store.handleDeleteProject(id)}
+            onSaveAsTemplate={(id, name) => store.handleSaveProjectAsTemplate(id, name)}
+            onRenameTemplate={(id, name) => store.handleRenameTemplate(id, name)}
+            onDuplicateTemplate={(tpl) => store.handleDuplicateTemplate(tpl)}
+            onDeleteTemplate={(id) => store.handleDeleteTemplate(id)}
+            onImportTemplate={(jsonText) => store.handleImportTemplate(jsonText)}
           />
         }
       >
@@ -329,6 +338,7 @@ export function App(props: AppProps) {
             onLayoutChange={updateLayout}
             onSearchAll={() => showTreeSidebar(true)}
             onPreflight={() => setPreflightOpen(true)}
+            onSaveAsTemplate={() => setSaveTemplateOpen(true)}
             onToggleTheme={toggleTheme}
           />
           <main
@@ -529,6 +539,12 @@ export function App(props: AppProps) {
               onClose={closePalette}
             />
           </Show>
+          <SaveTemplateDialog
+            open={saveTemplateOpen()}
+            defaultName={projects().find((item) => item.id === activeProjectId())?.title ?? ""}
+            onSave={(name) => store.handleSaveCurrentAsTemplate(name)}
+            onClose={() => setSaveTemplateOpen(false)}
+          />
         </div>
       </Show>
     </LocaleProvider>

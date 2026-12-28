@@ -22,19 +22,25 @@ import cssTypSource from "./templates/css.typ?raw";
 import scisTypSource from "./templates/scis.typ?raw";
 
 export const PROJECTS_DB_NAME = "eliss-web:projects";
-export const PROJECTS_DB_VERSION = 1;
+export const PROJECTS_DB_VERSION = 2;
 export const PROJECTS_STORE_NAME = "projects";
+export const TEMPLATES_STORE_NAME = "templates";
 export const PROJECTS_FALLBACK_KEY = "eliss-web:projects:fallback";
 export const ACTIVE_PROJECT_ID_KEY = "eliss-web:active-project-id";
 
-export type TemplateId = "typst-paper" | "tex-paper" | "css-paper" | "scis-paper";
+export type BuiltInTemplateId = "typst-paper" | "tex-paper" | "css-paper" | "scis-paper";
+export type TemplateId = string;
 
 export interface ProjectTemplate {
-  id: TemplateId;
+  id: string;
+  builtIn: boolean;
+  name: string | { ja: string; en: string };
   engine: Engine;
   mainFile: string;
-  defaultTitle: { ja: string; en: string };
+  defaultTitle?: { ja: string; en: string };
   files: Files;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface ProjectRecord {
@@ -50,6 +56,8 @@ export interface ProjectRecord {
 export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
   {
     id: "typst-paper",
+    builtIn: true,
+    name: { ja: "Typst 論文", en: "Typst paper" },
     engine: "typst",
     mainFile: MAIN_FILE,
     defaultTitle: { ja: "新しい Typst 論文", en: "New Typst paper" },
@@ -57,6 +65,8 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
   },
   {
     id: "tex-paper",
+    builtIn: true,
+    name: { ja: "LaTeX 論文", en: "LaTeX paper" },
     engine: "tex",
     mainFile: TEX_MAIN_FILE,
     defaultTitle: { ja: "新しい LaTeX 論文", en: "New LaTeX paper" },
@@ -64,6 +74,8 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
   },
   {
     id: "css-paper",
+    builtIn: true,
+    name: { ja: "CSS 論文", en: "CSS paper" },
     engine: "typst",
     mainFile: MAIN_FILE,
     defaultTitle: { ja: "新しい CSS 論文", en: "New CSS paper" },
@@ -71,6 +83,8 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
   },
   {
     id: "scis-paper",
+    builtIn: true,
+    name: { ja: "SCIS 論文", en: "SCIS paper" },
     engine: "typst",
     mainFile: MAIN_FILE,
     defaultTitle: { ja: "新しい SCIS 論文", en: "New SCIS paper" },
@@ -233,13 +247,16 @@ export function createStorageFallbackStore(storage: Storage): ProjectStore {
   };
 }
 
-function openProjectsDb(factory: IDBFactory): Promise<IDBDatabase> {
+export function openProjectsDb(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(PROJECTS_DB_NAME, PROJECTS_DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(PROJECTS_STORE_NAME)) {
         db.createObjectStore(PROJECTS_STORE_NAME, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(TEMPLATES_STORE_NAME)) {
+        db.createObjectStore(TEMPLATES_STORE_NAME, { keyPath: "id" });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -307,7 +324,7 @@ export async function listProjects(
 }
 
 export async function createProjectFromTemplate(
-  templateId: TemplateId,
+  template: ProjectTemplate,
   options: {
     title?: string;
     locale?: "ja" | "en";
@@ -316,21 +333,24 @@ export async function createProjectFromTemplate(
   } = {},
 ): Promise<ProjectRecord> {
   const store = options.store ?? getDefaultProjectStore();
-  const tpl = getTemplate(templateId);
+  const locale = options.locale ?? "ja";
   const now = options.now ?? Date.now();
   const trimmed = options.title?.trim();
-  const title = trimmed || tpl.defaultTitle[options.locale ?? "ja"];
+  const fallbackTitle =
+    template.defaultTitle?.[locale] ??
+    (typeof template.name === "string" ? template.name : template.name[locale]);
+  const title = trimmed || fallbackTitle;
   const record: ProjectRecord = {
     id: createProjectId(),
     title,
-    engine: tpl.engine,
+    engine: template.engine,
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
     project: {
-      files: { ...tpl.files },
-      active: tpl.mainFile,
-      entry: tpl.mainFile,
+      files: { ...template.files },
+      active: template.mainFile,
+      entry: template.mainFile,
     },
   };
   await store.put(record);
