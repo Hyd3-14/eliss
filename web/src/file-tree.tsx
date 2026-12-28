@@ -47,6 +47,7 @@ export function FileTree(props: {
   active: string;
   /** コンパイル対象のファイル */
   entry: string;
+  showInternalFiles?: boolean;
   onSetEntry: (path: string) => void;
   onSelect: (path: string) => void;
   /** content は素材の取り込みだけが渡す */
@@ -79,9 +80,20 @@ export function FileTree(props: {
   let nav: HTMLElement | undefined = undefined;
   let menuEl: HTMLDivElement | undefined = undefined;
 
+  // .review/ はレビュー形式が置き場所を決めているため、画面からは名前を変えない
+  const isReviewPath = (path: string) => path === ".review" || path.startsWith(".review/");
+
   // 本文の編集で paths の配列が作り直されても、行（と名前の入力欄）は作り直さない
-  const pathKey = createMemo(() => props.paths.join("\n"));
-  const tree = createMemo(() => buildTree(pathKey().split("\n"), virtualFolders()));
+  const pathKey = createMemo(() => {
+    const visible = props.showInternalFiles
+      ? props.paths
+      : props.paths.filter((path) => !isReviewPath(path));
+    return visible.join("\n");
+  });
+  const tree = createMemo(() => {
+    const list = pathKey() === "" ? [] : pathKey().split("\n");
+    return buildTree(list, virtualFolders());
+  });
 
   const collectFolderPaths = (nodes: TreeNode[], out = new Set<string>()): Set<string> => {
     for (const node of nodes) {
@@ -157,8 +169,6 @@ export function FileTree(props: {
     }
   };
 
-  // .review/ はレビュー形式が置き場所を決めているため、画面からは名前を変えない
-  const isReviewPath = (path: string) => path === ".review" || path.startsWith(".review/");
   const canRename = (path: string) =>
     path !== MAIN_FILE && path !== TEX_MAIN_FILE && !isReviewPath(path);
   const canRenameFolder = (path: string) => !isReviewPath(path);

@@ -552,6 +552,7 @@ button.status-button:hover {
 }
 
 .panes {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -2302,6 +2303,30 @@ button.preflight-item:hover {
   }
 }
 
+/* 狭幅デスクトップで分割表示のままコメント欄を開いたときは、PDF 幅を守るため重ね表示にする */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .panes.mode-split .sidebar-review:not(.collapsed) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(var(--review-width), calc(100vw - 32px));
+    z-index: 20;
+    border-left: 1px solid var(--border);
+  }
+
+  .panes.mode-split.swapped .sidebar-review:not(.collapsed) {
+    right: auto;
+    left: 0;
+    border-left: 0;
+    border-right: 1px solid var(--border);
+  }
+
+  .panes.mode-split .handle-review {
+    display: none;
+  }
+}
+
 /* 狭い画面は1カラムにし、下部タブで選んだ画面だけを出す。
    文字サイズは指で読める大きさに上げ、入力欄は iOS の自動拡大を避けて 16px にする（#57） */
 @media (max-width: 760px) {
@@ -2325,7 +2350,6 @@ button.preflight-item:hover {
     padding: max(4px, env(safe-area-inset-top)) 8px 4px;
   }
 
-  .app-title,
   .header-tree-toggle,
   .header-modes,
   .layout-switch,
@@ -2334,9 +2358,24 @@ button.preflight-item:hover {
     display: none;
   }
 
+  .header-projects-link {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .header-projects-link span {
+    display: none;
+  }
+
+  /* モバイルでは保存済み時のチェックマークを隠し、保存中・失敗時だけ表示する */
+  .save-saved {
+    display: none;
+  }
+
   /* 375px 幅でヘッダーの操作をすっきりと収める。
      保存の失敗だけは文言を残し、他の状態は読み上げ用に残して隠す */
-  .save-saved .save-label,
   .save-saving .save-label {
     position: absolute;
     width: 1px;

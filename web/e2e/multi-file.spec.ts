@@ -2,6 +2,14 @@ import { expect, test } from "./fixtures";
 
 const STATUS = '[role="status"]';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("eliss-web:layout") === null) {
+      localStorage.setItem("eliss-web:layout", JSON.stringify({ treeOpen: true }));
+    }
+  });
+});
+
 test("サブディレクトリのファイルを相対 import して、コンパイルが通る", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");

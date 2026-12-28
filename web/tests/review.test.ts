@@ -9,6 +9,7 @@ import {
   nowIso,
   parseThread,
   resolveThreads,
+  SAMPLE_EXACT,
   sampleThread,
   selectionOrSentenceRange,
   sentenceRange,
@@ -347,7 +348,7 @@ describe("buildReviewDecorations", () => {
 
 describe("sampleThread", () => {
   it("サンプル原稿の文にアンカーを付け、解決できる", () => {
-    const text = "= はじめに\n\nコンパイルエラーは位置つきで下のパネルに出ます\n";
+    const text = `= はじめに\n\n${SAMPLE_EXACT}\n`;
     const sample = sampleThread(text);
     expect(sample).not.toBeNull();
     expect(sample?.path).toBe(".review/threads/thr-000000000001.json");
@@ -355,9 +356,7 @@ describe("sampleThread", () => {
     const [resolved] = resolveThreads(loadThreads(files), files);
     expect(resolved.status).toBe("open");
     expect(resolved.range).not.toBeNull();
-    expect(text.slice(resolved.range!.start, resolved.range!.end)).toBe(
-      "コンパイルエラーは位置つきで下のパネルに出ます",
-    );
+    expect(text.slice(resolved.range!.start, resolved.range!.end)).toBe(SAMPLE_EXACT);
   });
 
   it("引用文の無い本文では作らない", () => {

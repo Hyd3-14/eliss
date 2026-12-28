@@ -244,6 +244,9 @@ export const en: Messages = {
   "settings.compileMode.manual": "Manual",
   "settings.author": "Author name",
   "settings.maxPages": "Max pages",
+  "settings.showInternalFiles": "Show internal files (.review/)",
+  "settings.showInternalFiles.off": "Hidden",
+  "settings.showInternalFiles.on": "Show",
 
   // Preflight check
   "preflight.title": "Preflight check",

@@ -310,3 +310,65 @@ test("Anti-Slop UI 基準を満たし3テーマ・モバイル幅でも崩れな
   expect(headerSlop.nested).toBe(false);
   expect(headerSlop.leftAccent).toBe(false);
 });
+
+test("初回アクセス時に1280pxと900pxでPDFプレビューの判読幅が確保される", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
+  await expect(page.locator(".pdf-page canvas").first()).toBeVisible();
+
+  // 初回は write モード（エディタ＋PDF の 2 ペイン、ツリー閉・コメント閉）
+  await expect(page.locator('[data-purpose="write"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sidebar-tree")).toHaveClass(/collapsed/);
+  await expect(page.locator(".sidebar-review")).toHaveClass(/collapsed/);
+  const desktopPdfWidth = (await page.locator(".preview-pane").boundingBox())!.width;
+  expect(desktopPdfWidth).toBeGreaterThanOrEqual(550);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+
+  // 900px でも PDF 判読幅が保たれ、横スクロールしない
+  await page.setViewportSize({ width: 900, height: 800 });
+  const narrowPdfWidth = (await page.locator(".preview-pane").boundingBox())!.width;
+  expect(narrowPdfWidth).toBeGreaterThanOrEqual(400);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+
+  // 900px でコメント欄を開いても重ね表示で PDF 幅を守る
+  await page.getByRole("button", { name: /^未対応 \d+件$/ }).click();
+  await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
+  const narrowWithReviewPdfWidth = (await page.locator(".preview-pane").boundingBox())!.width;
+  expect(narrowWithReviewPdfWidth).toBeGreaterThanOrEqual(400);
+
+  // 添削モードでは PDF フィット倍率が上限（110%）以下に収まる
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "添削", exact: true }).click();
+  await expect(page.locator(".pdf-zoom")).toBeVisible();
+  const zoomPercent = parseInt((await page.locator(".pdf-zoom").textContent()) ?? "0", 10);
+  expect(zoomPercent).toBeLessThanOrEqual(110);
+
+  // 既存の localStorage レイアウト設定を持つ利用者の配置を上書きしない
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "eliss-web:layout",
+      JSON.stringify({
+        purpose: "compare",
+        tweaks: {},
+        mode: "split",
+        swapped: true,
+        treeOpen: true,
+        reviewOpen: true,
+        treeWidth: 220,
+        reviewWidth: 320,
+        editorPercent: 50,
+      }),
+    );
+  });
+  await page.reload();
+  await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
+  await expect(page.locator('[data-purpose="compare"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sidebar-tree")).not.toHaveClass(/collapsed/);
+  await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
+  await expect(page.locator(".panes")).toHaveClass(/swapped/);
+});

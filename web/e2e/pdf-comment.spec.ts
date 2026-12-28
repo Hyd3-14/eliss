@@ -70,6 +70,10 @@ test.beforeEach(async ({ page }) => {
         "eliss-web:project",
         JSON.stringify({ files, active: "main.typ", entry: "main.typ" }),
       );
+      localStorage.setItem(
+        "eliss-web:layout",
+        JSON.stringify({ purpose: "compare", mode: "split", treeOpen: true, reviewOpen: true }),
+      );
     },
     { "main.typ": SOURCE, [threadPath(THREAD_ID)]: serializeThread(thread) },
   );

@@ -118,6 +118,7 @@ test("ツリー開閉・モード切替・保存状態の変化がレイアウ�
   await expect(page.locator('.app-header [role="status"]')).toHaveText("コンパイル成功");
 
   // フォルダ開閉アイコンの回転と配下フェード
+  await page.getByRole("button", { name: "ファイル一覧を開く" }).click();
   const folderToggle = page.locator(".file-tree .folder-toggle").first();
   await expect(folderToggle).toHaveAttribute("aria-expanded", "true");
   const openRotate = await folderToggle

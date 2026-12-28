@@ -100,3 +100,25 @@ test("横スクロールが出ない", async ({ page }) => {
     ).toBeLessThanOrEqual(0);
   }
 });
+
+test("モバイル幅でもヘッダーまたはメニューからプロジェクト一覧へ戻れる", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator('[role="status"]')).toHaveText("コンパイル成功");
+
+  // 保存済み時は左上のチェックアイコンだけが孤立しない
+  await expect(page.locator(".save-saved")).toBeHidden();
+
+  // 水平スクロールなし
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // ブランド戻るボタンが 44px 以上のタップ領域を持ち、プロジェクト一覧へ戻れる
+  const backLink = page.locator(".header-projects-link");
+  await expect(backLink).toBeVisible();
+  const box = (await backLink.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+
+  await backLink.click();
+  await expect(page.locator(".projects-view")).toBeVisible();
+});

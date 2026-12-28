@@ -247,6 +247,9 @@ export const ja = {
   "settings.compileMode.manual": "手動",
   "settings.author": "コメント著者名",
   "settings.maxPages": "上限ページ数",
+  "settings.showInternalFiles": "内部ファイル（.review/）を表示",
+  "settings.showInternalFiles.off": "非表示",
+  "settings.showInternalFiles.on": "表示",
 
   // 提出前チェック
   "preflight.title": "提出前チェック",

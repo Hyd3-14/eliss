@@ -61,6 +61,7 @@ async function writeMain(page: Page, file: string, source: string) {
 test("画像を入れて図を出す（#63）", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  await page.getByRole("button", { name: "ファイル一覧を開く" }).click();
   await page.getByLabel("新しいファイルのパス").fill("figures/note.typ");
   await page.getByRole("button", { name: "追加" }).click();
   await page.getByRole("button", { name: "figures にファイルを追加" }).click();
@@ -85,6 +86,7 @@ test("画像を入れて図を出す（#63）", async ({ page }) => {
 test("文献を引く（#63）", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
+  await page.getByRole("button", { name: "ファイル一覧を開く" }).click();
   await page.locator('input[type="file"]').setInputFiles(BIB);
   await expect(page.locator(".cm-content")).toContainText("@book{knuth");
 

@@ -2,6 +2,7 @@ import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { Files } from "../src/files";
+import { SAMPLE_EXACT } from "../src/review";
 import { THEME_STORAGE_KEY } from "../src/theme";
 import type { CompileOutcome } from "../src/typst";
 
@@ -100,9 +101,7 @@ describe("App のマウント", () => {
     try {
       await vi.waitFor(() => {
         expect(host.querySelector(".cm-review-highlight")).not.toBeNull();
-        expect(host.querySelector(".review-panel")?.textContent).toContain(
-          "コンパイルエラーは位置つきで下のパネルに出ます",
-        );
+        expect(host.querySelector(".review-panel")?.textContent).toContain(SAMPLE_EXACT);
       });
       expect(host.querySelector(".review-panel")?.textContent).toContain("未対応");
       // 種付けされたサンプルは .review/threads/ のプロジェクトファイルとして保存される

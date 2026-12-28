@@ -387,6 +387,7 @@ export function App(props: AppProps) {
                     paths={paths()}
                     active={active()}
                     entry={entry()}
+                    showInternalFiles={settings().showInternalFiles}
                     onSetEntry={selectEntry}
                     onSelect={store.openFile}
                     onAdd={store.addFile}
@@ -460,6 +461,7 @@ export function App(props: AppProps) {
                     onSource={jumpToSource}
                     commenting={review.pdfCommenting}
                     highlight={review.pdfHighlight()}
+                    maxFitScale={layout().purpose === "review" ? 1.1 : undefined}
                   />
                 )}
               </Show>

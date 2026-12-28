@@ -236,6 +236,8 @@ export function PdfViewer(props: {
   /** 渡すと、選択した範囲にコメントの入口を出す */
   commenting?: PdfCommenting;
   highlight?: PdfHighlight;
+  /** ページ幅・ページ全体フィット時の最大倍率（添削モード等で巨大化を防ぐ） */
+  maxFitScale?: number;
 }) {
   let scroller: HTMLDivElement | undefined = undefined;
   let host: HTMLDivElement | undefined = undefined;
@@ -291,7 +293,9 @@ export function PdfViewer(props: {
       Math.max(0.1, (size - PAGE_MARGIN * 2) / CSS_PX_PER_PT) /
       Math.max(...target.map((page) => page[key]));
     const byWidth = fit(width, "width");
-    return state.zoom === "width" ? byWidth : Math.min(byWidth, fit(height, "height"));
+    const cappedWidth =
+      props.maxFitScale !== undefined ? Math.min(byWidth, props.maxFitScale) : byWidth;
+    return state.zoom === "width" ? cappedWidth : Math.min(cappedWidth, fit(height, "height"));
   };
 
   /** canvas と文字の層がそろったページを選択の対象にする。canvas が替わったら登録し直す */
@@ -544,6 +548,11 @@ export function PdfViewer(props: {
       pending = data;
       void showLatest();
     },
+  );
+
+  createEffect(
+    () => props.maxFitScale,
+    () => layout(),
   );
 
   onSettled(() => {

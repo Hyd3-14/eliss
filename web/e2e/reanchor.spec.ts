@@ -36,6 +36,7 @@ test("孤児コメントを類似候補へ1クリックで付け直すとハイ�
   );
   await page.goto("/");
   await expect(page.locator('[role="status"]')).toHaveText("コンパイル成功");
+  await page.locator(".open-comments").click();
 
   await page.locator(".review-item-head").click();
   await page.getByRole("button", { name: "ここに再アンカー" }).click();

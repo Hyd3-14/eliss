@@ -22,6 +22,8 @@ test("境界を PDF の上までドラッグすると幅が追従し、再読み
 });
 
 test("表示モードと左右入れ替えが画面の並びに反映される", async ({ page }) => {
+  // ツリーとコメント欄が閉じた既定状態からテストを始めるため、比較モードへ切り替える
+  await page.getByRole("button", { name: "比較", exact: true }).click();
   await page.getByRole("button", { name: "その他の操作" }).click();
   await page.getByRole("menuitemradio", { name: "PDFのみ" }).click();
   await expect(page.locator(".editor-column")).toBeHidden();
@@ -37,6 +39,7 @@ test("表示モードと左右入れ替えが画面の並びに反映される",
 });
 
 test("控えめにした操作はホバーとキーボードフォーカスで現れる", async ({ page }) => {
+  await page.getByRole("button", { name: "比較", exact: true }).click();
   const swap = page.getByRole("button", { name: "サイドバーの左右を入れ替える" });
   await page.locator(".cm-content").click();
   await expect(swap).toHaveCSS("opacity", "0");
@@ -52,7 +55,8 @@ test("控えめにした操作はホバーとキーボードフォーカスで�
 });
 
 test("広いペインでも原稿は読みやすい行長で折り返す", async ({ page }) => {
-  await page.keyboard.press("Control+Shift+Digit1");
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitemradio", { name: "エディタのみ" }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
   await page.keyboard.insertText("あ".repeat(120));
@@ -82,9 +86,13 @@ test("目的別モードは1クリックとショートカットで切り替わ�
   );
   await expect(page.locator(".editor-column")).toBeHidden();
   await page.keyboard.press("Control+Shift+Digit1");
-  await expect(page.locator(".preview-pane")).toBeHidden();
-  await expect(page.locator(".review-panel")).toBeHidden();
+  await expect(page.locator(".editor-column")).toBeVisible();
+  await expect(page.locator(".preview-pane")).toBeVisible();
+  await expect(page.locator(".sidebar-tree")).toHaveClass(/collapsed/);
+  await expect(page.locator(".sidebar-review")).toHaveClass(/collapsed/);
   await page.keyboard.press("Control+Shift+Digit3");
   await expect(page.locator(".editor-column")).toBeVisible();
   await expect(page.locator(".preview-pane")).toBeVisible();
+  await expect(page.locator(".sidebar-tree")).not.toHaveClass(/collapsed/);
+  await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
 });

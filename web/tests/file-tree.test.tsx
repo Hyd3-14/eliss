@@ -246,4 +246,25 @@ describe("ファイルツリーの操作（#97）", () => {
       app.unmount();
     }
   });
+
+  it("既定では .review/ 配下が非表示で、設定を有効にすると表示される", async () => {
+    const app = mount();
+    const reviewFile = threadPath(thread.id);
+    try {
+      expect(folderButton(app.host, ".review")).toBeNull();
+      expect(app.host.querySelector(`[data-path="${reviewFile}"]`)).toBeNull();
+
+      app.host.querySelector<HTMLButtonElement>(".settings-open")!.click();
+      await vi.waitFor(() =>
+        expect(app.host.querySelector('[data-setting-internal-files="true"]')).not.toBeNull(),
+      );
+      app.host.querySelector<HTMLButtonElement>('[data-setting-internal-files="true"]')!.click();
+      await vi.waitFor(() => {
+        expect(folderButton(app.host, ".review")).not.toBeNull();
+        expect(app.host.querySelector(`[data-path="${reviewFile}"]`)).not.toBeNull();
+      });
+    } finally {
+      app.unmount();
+    }
+  });
 });

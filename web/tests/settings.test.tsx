@@ -61,6 +61,7 @@ describe("設定の正規化と永続化", () => {
       compileMode: "manual",
       author: "tantan",
       maxPages: 12,
+      showInternalFiles: true,
     });
     expect(localStorage.getItem(MAX_PAGES_STORAGE_KEY)).toBe("12");
     expect(loadSettings(localStorage)).toEqual({
@@ -72,6 +73,7 @@ describe("設定の正規化と永続化", () => {
       compileMode: "manual",
       author: "tantan",
       maxPages: 12,
+      showInternalFiles: true,
     });
   });
 

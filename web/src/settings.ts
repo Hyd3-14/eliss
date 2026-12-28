@@ -49,6 +49,7 @@ export interface Settings {
   compileMode: CompileMode;
   author: string;
   maxPages: number | undefined;
+  showInternalFiles: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -60,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   compileMode: "auto",
   author: DEFAULT_AUTHOR,
   maxPages: undefined,
+  showInternalFiles: false,
 };
 
 function isEditorFont(value: unknown): value is EditorFont {
@@ -112,6 +114,10 @@ export function normalizeSettings(raw: unknown, fallbackMaxPages?: number): Sett
     author: normalizeAuthor(obj.author),
     maxPages:
       "maxPages" in obj ? normalizeMaxPages(obj.maxPages) : normalizeMaxPages(fallbackMaxPages),
+    showInternalFiles:
+      typeof obj.showInternalFiles === "boolean"
+        ? obj.showInternalFiles
+        : DEFAULT_SETTINGS.showInternalFiles,
   };
 }
 

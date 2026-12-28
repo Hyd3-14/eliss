@@ -67,12 +67,12 @@ export type Tweak = Omit<Layout, "purpose" | "tweaks" | "swapped">;
 export const LAYOUT_STORAGE_KEY = "eliss-web:layout";
 
 export const DEFAULT_LAYOUT: Layout = {
-  purpose: "compare",
+  purpose: "write",
   tweaks: {},
   mode: "split",
   swapped: false,
-  treeOpen: true,
-  reviewOpen: true,
+  treeOpen: false,
+  reviewOpen: false,
   treeWidth: 180,
   reviewWidth: 300,
   editorPercent: 50,
@@ -105,7 +105,7 @@ export const PURPOSES: ReadonlyArray<{
     label: "執筆",
     key: "purpose.write",
     icon: "pencil",
-    preset: { mode: "editor", treeOpen: false, reviewOpen: false },
+    preset: { mode: "split", treeOpen: false, reviewOpen: false },
   },
   {
     purpose: "review",
@@ -148,7 +148,7 @@ function parseTweak(saved: Saved): Tweak {
     return Number.isFinite(value) ? clamp(value as number, LIMITS[key]) : DEFAULT_LAYOUT[key];
   };
   return {
-    mode: MODES.some((m) => m.mode === saved.mode) ? (saved.mode as ViewMode) : "split",
+    mode: MODES.some((m) => m.mode === saved.mode) ? (saved.mode as ViewMode) : DEFAULT_LAYOUT.mode,
     treeOpen: bool("treeOpen"),
     reviewOpen: bool("reviewOpen"),
     treeWidth: size("treeWidth"),
@@ -172,7 +172,7 @@ export function loadLayout(storage: Storage): Layout {
   }
   return {
     ...parseTweak(saved),
-    purpose: PURPOSES.find((p) => p.purpose === saved.purpose)?.purpose ?? "compare",
+    purpose: PURPOSES.find((p) => p.purpose === saved.purpose)?.purpose ?? DEFAULT_LAYOUT.purpose,
     tweaks,
     swapped: saved.swapped === true,
   };
