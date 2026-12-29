@@ -9,15 +9,15 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | ビジョン・非目標 | [spec/vision-and-non-goals.md](spec/vision-and-non-goals.md) | North Star、ADE / GitHub PR レビューとの差別化、Non-Goals、公開面の英語ファースト方針、疎結合境界 |
 | UX・オンボーディング | [spec/ux-and-onboarding.md](spec/ux-and-onboarding.md) | ヘッダー 4 塊化、コメント × PDF 幅死守、ファイルツリー操作、モーション方針、日英 i18n、学生・先生最速オンボーディング |
 | レビュー・品質ゲート | [spec/review-and-quality-gate.md](spec/review-and-quality-gate.md) | `.review/` 疎結合 AI ループ、Suggestion 採用、Rebuttal（修正対照表）、`preflight` と共通 Linter / Skill の品質ゲート |
-| ファイル・Git・配布 | [spec/files-git-and-distribution.md](spec/files-git-and-distribution.md) | 保存境界、素材ファイル、最小 3 操作 Git UI、公開デモとライセンス境界、Open Issue 10 件と新設 BDD Issue 候補の対応表 |
+| ファイル・Git・配布 | [spec/files-git-and-distribution.md](spec/files-git-and-distribution.md) | 保存境界、素材ファイル、最小 3 操作 Git UI、公開デモとライセンス境界、関連 Issue と新設 BDD Issue 候補の対応表 |
 
 ## SSoT 駆動・BDD 駆動の 3 ルール
 
 機能追加・UI 改善・仕様変更のすべてで、次の 3 ルールを守ります。背景となる運用方針は SSoT 駆動開発の知見（単一巨大文書を避け、領域別 SSoT と索引で保守する）に基づきます。
 
-1. **着手前の突き合わせ**: 実装や Issue 細分化の前に、対象領域の `docs/spec/*.md` と既存 Issue・現状コードを突き合わせます。食い違いがある場合は実装へ進まず、どちらを正とするかを先に決めます。
-2. **設計変更時は SSoT 先行更新**: 仕様や振る舞いを変えるときは、コードより先に該当する `docs/spec/*.md`（必要に応じて `DESIGN.md`、`docs/design-system.md`、`docs/review-format.md`）を更新します。SSoT にない決定は実装へ持ち込みません。
-3. **BDD シナリオと E2E テスト名の対応**: Feature Issue は [`docs/bdd-issue.md`](bdd-issue.md) の形式で振る舞い（Given / When / Then）を定義し、E2E テスト名にシナリオ名をそのまま使います。PR 本文にはどのシナリオをどのテストで検証したかを記録します。
+1. 着手前の突き合わせ: 実装や Issue 細分化の前に、対象領域の `docs/spec/*.md` と既存 Issue・現状コードを突き合わせます。食い違いがある場合は実装へ進まず、どちらを正とするかを先に決めます。
+2. 設計変更時は SSoT 先行更新: 仕様や振る舞いを変えるときは、コードより先に該当する `docs/spec/*.md`（必要に応じて `DESIGN.md`、`docs/design-system.md`、`docs/review-format.md`）を更新します。SSoT にない決定は実装へ持ち込みません。
+3. BDD シナリオと E2E テスト名の対応: Feature Issue は [`docs/bdd-issue.md`](bdd-issue.md) の形式で振る舞い（Given / When / Then）を定義し、E2E テスト名にシナリオ名をそのまま使います。PR 本文にはどのシナリオをどのテストで検証したかを記録します。
 
 ## 既存ドキュメントとの役割分担
 
@@ -26,9 +26,9 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | 文書 | 役割（管理元） |
 | --- | --- |
 | [`docs/README.md`](README.md)（この文書） | 領域別 SSoT の索引、SSoT 駆動・BDD 駆動の 3 ルール |
-| [`docs/roadmap.md`](roadmap.md) | 開発段階（Stage 0〜4）、版管理、完了判定、現在地と次の一手 |
+| [`docs/roadmap.md`](roadmap.md) | 開発段階（Stage 0〜4）、バージョン管理、完了判定、現在地と次の一手 |
 | [`docs/review-format.md`](review-format.md) | `.review/` サイドカーのデータモデル、再アンカー手順、CLI / MCP の取り決め |
-| [`DESIGN.md`](../DESIGN.md) | デザインの入口、画面横断の判断、採用した基準と外した選択肢 |
+| [`DESIGN.md`](../DESIGN.md) | デザイン方針の概要、画面横断の判断、採用した基準と外した選択肢 |
 | [`docs/design-system.md`](design-system.md) | デザイントークン、部品カタログ、境界設計、モーション確認枠、ブランドアイコン |
 | [`docs/bdd-issue.md`](bdd-issue.md) | Feature Issue の BDD シナリオ作成手順と実装・検証への渡し方 |
 | [`docs/2026-12-07-design.md`](2026-12-07-design.md) | 初期設計メモ（2026-12-07 時点の記録。現行の前提は `docs/roadmap.md` と `docs/spec/`） |
