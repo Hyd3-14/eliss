@@ -386,6 +386,8 @@ export const en: Messages = {
   "gitSync.error.forbidden": "You do not have permission for this repository.",
   "gitSync.error.conflict": "GitHub has newer commits.",
   "gitSync.error.not_found": "Repository or file not found.",
+  "gitSync.error.repository_empty":
+    'This repository is empty. Open a local draft and choose "Save to GitHub" from the menu to create the initial commit.',
   "gitSync.error.network": "Network request failed. Please try again.",
   "gitSync.error.server": "Server error occurred.",
   "gitSync.error.invalid": "Invalid request.",
