@@ -452,6 +452,11 @@ export function createApiApp(
 
     const code = c.req.query("code");
     const queryState = c.req.query("state");
+    const installationId = c.req.query("installation_id");
+    const setupAction = c.req.query("setup_action");
+    if (!queryState && (installationId || setupAction)) {
+      return c.redirect("/api/auth/login?returnTo=%2F%3Fview%3Dprojects", 302);
+    }
     if (!code || !queryState) {
       return c.json({ error: "invalid_callback" }, 400);
     }

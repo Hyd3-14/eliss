@@ -3,9 +3,9 @@ Eliss License Notice
 
 Copyright (c) 2026 Hyd3-14
 
-Eliss uses a hybrid license so that the open review specification and CLI/MCP
-tooling can be freely adopted by other tools while the hosted/self-hosted Web
-application remains copyleft.
+Eliss uses a hybrid license so that the open `.review/` specification and
+CLI/MCP tooling can be adopted freely by other tools, while the Web application
+remains under a copyleft license.
 
 MIT License
 -----------
@@ -29,5 +29,5 @@ later (`AGPL-3.0-or-later`; full text in `LICENSE`).
 Third-Party Components
 ----------------------
 
-Third-party fonts and icon marks bundled with or referenced by Eliss keep
-their respective licenses. See `THIRD_PARTY_LICENSES.md` for details.
+Third-party fonts and icon marks bundled with or referenced by Eliss remain
+under their respective licenses. See `THIRD_PARTY_LICENSES.md` for details.

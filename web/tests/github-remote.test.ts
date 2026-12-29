@@ -15,6 +15,7 @@ import {
   supportedTreeShas,
   type RemoteTreeData,
 } from "../src/github-remote";
+import { formatGitSyncError } from "../src/git-sync-dialogs";
 import { useGitSync } from "../src/hooks/use-git-sync";
 import { IndexedDbProjectRepository } from "../src/project-repository";
 import {
@@ -415,6 +416,54 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
       const backup = all.find((item) => item.id !== h.record.id);
       expect(backup?.remote).toBeUndefined();
       expect(backup?.project.files["main.typ"]).toBe(localMain);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("openRemoteRepo が空リポジトリで repository_empty エラーコードを設定し専用案内を返す", async () => {
+    const baseFiles = { "main.typ": "v1\n" };
+    const baseShas = await computeAllBlobShas(baseFiles);
+    const h = await setupSyncHarness(baseFiles, {
+      owner: "octocat",
+      repo: "other-paper",
+      branch: "main",
+      baseCommit: "1".repeat(40),
+      baseShas,
+    });
+    const remote: Partial<ReturnType<typeof createGitHubRemote>> = {
+      getTree: vi.fn(async () => ({
+        notModified: false as const,
+        data: {
+          branch: "main",
+          headCommit: null,
+          treeSha: null,
+          truncated: false,
+          empty: true,
+          files: [],
+        },
+      })),
+    };
+
+    const { sync, dispose } = h.makeSync(remote as ReturnType<typeof createGitHubRemote>);
+    try {
+      await sync.openRemoteRepo({
+        id: 1,
+        owner: "octocat",
+        name: "empty-paper",
+        fullName: "octocat/empty-paper",
+        defaultBranch: "main",
+        private: true,
+        installationId: 10,
+        repositorySelection: "selected",
+      });
+      expect(sync.reposError()).toEqual({ kind: "not_found", errorCode: "repository_empty" });
+      expect(formatGitSyncError(sync.reposError()!)).toBe(
+        "このリポジトリはまだ空です。ローカル原稿を開き、右上メニューの「GitHub に保存」から初回コミットを作成してください。",
+      );
+      expect(formatGitSyncError({ kind: "not_found" })).toBe(
+        "対象のリポジトリまたはファイルが見つかりません。",
+      );
     } finally {
       dispose();
     }

@@ -11,6 +11,9 @@ import { locale, t } from "./i18n";
 import { Icon } from "./icons";
 
 export function formatGitSyncError(error: GitSyncErrorInfo): string {
+  if (error.errorCode === "repository_empty") {
+    return t("gitSync.error.repository_empty");
+  }
   if (error.kind === "rate_limited") {
     if (error.retryAfter) {
       return t("gitSync.error.rate_limited_retry", { value: error.retryAfter });
