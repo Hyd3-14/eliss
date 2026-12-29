@@ -33,7 +33,7 @@
 - PR titleは原則Conventional Commits形式とする。
 - PR本文は`ELI5（利用者への変化）`、`関連Issue`、`概要・設計判断`、`変更点`、`検証結果`、`補足・残リスク`の6見出しとする。レビュワーが、誰に何が変わるか、検証の十分性、取り消せるかと影響範囲をPR本文だけで判断できるようにするため。
 - 画面のスクリーンショットなどの視覚証跡はPR本文へ添付せず、Pull Request Artifactsへ集約する。公開はdotfilesのグローバルなスクリプト（`repo-pr-screenshots`）と`gh pr-artifact publish`で行う。
-- Issue・PRの書式逸脱は機械検知する。`.github/`配下のIssue Form（`bug_report.yml`、`feature_request.yml`、`config.yml`）と`pull_request_template.md`は外部コントリビュータ向けの英語テンプレートとして置く。`.github/workflows/pr-writing-check.yml`（`only_actor: Hyd3-14`・`template_path: .ci-writing-checkers/.github/pull_request_template.md`）と`.github/workflows/issue-writing-check.yml`（`if: github.event.issue.user.login == 'Hyd3-14'`・`template_dir: .ci-writing-checkers/.github/ISSUE_TEMPLATE`）が`Hyd3-14/ci`（v1.4.0）のreusable workflowを呼ぶ薄いcallerとして、`Hyd3-14`のPR・Issueの作成・編集時（Issueはtype・label変更も含む）のみを日本語既定テンプレートで検査し、外部コントリビュータの英語PR・Issueは検査対象から外す。bot PR・Issue（loginが`[bot]`で終わるもの）とproduction宛PRはスキップする。`Hyd3-14`がローカルの作成支援・事前lint（`repo-pr`、`repo-issue`）を使うときは、`repo-pr --template ~/.agents/templates/github/pull_request_template.md`と`repo-issue --template-dir /nonexistent`（既定フォームへフォールバック）を指定する。
+- Issue・PRの書式逸脱は機械検知する。`.github/`配下のIssue Form（`bug_report.yml`、`feature_request.yml`、`config.yml`）と`pull_request_template.md`は外部コントリビュータ向けの英語テンプレートとして置く。`.github/workflows/pr-writing-check.yml`（`only_actor: Hyd3-14`・`template_path: .ci-writing-checkers/.github/pull_request_template.md`）と`.github/workflows/issue-writing-check.yml`（`only_actor: Hyd3-14`・`if: github.event.issue.user.login == 'Hyd3-14'`・`template_dir: .ci-writing-checkers/.github/ISSUE_TEMPLATE`）が`Hyd3-14/ci`（v1.6.0）のreusable workflowを呼ぶ薄いcallerとして、`Hyd3-14`のPR・Issueの作成・編集時（Issueはtype・label変更も含む）のみを日本語既定テンプレートで検査し、外部コントリビュータの英語PR・Issueは検査対象から外す。bot PR・Issue（loginが`[bot]`で終わるもの）とproduction宛PRはスキップする。`Hyd3-14`がローカルの作成支援・事前lint（`repo-pr`、`repo-issue`）を使うときは、`repo-pr --template ~/.agents/templates/github/pull_request_template.md`と`repo-issue --template-dir /nonexistent`（既定フォームへフォールバック）を指定する。
 - branchは`<type>/<issue-number>-<short-summary>`とする。
 - label nameは英語、descriptionは日本語とし、`area:`、`status:`、`review:`、`agent:`の4軸を使う。種別と優先度はlabelでは持たず、GitHubのIssue TypeとIssue Fieldsで持つ。
 - `area:`は主な対象領域、`status:`は例外状態（相談待ち、ブロック中、レビュー待ち、保留）、`review:`はPRに必要な人間のレビュー行動、`agent:`はAgentへ委任した作業の処理状態を表す。
@@ -43,7 +43,7 @@
 
 ## GitHub Actions baseline
 
-`.github/workflows/github-actions-static-checks.yml`は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。実体は`jactionlint`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/jactionlint.yaml`で検査）、`zizmor`、`pinact`を検証し、`jactionlint`成功後、後2者を並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset が完全一致で参照する必須 check 名と合わなくなるためです。
+`.github/workflows/github-actions-static-checks.yml`は、Hyd3-14/ci の reusable workflow を呼ぶ薄い caller です。実体は`arbitre`（ShellCheck連携。構文・型と、権限・timeoutなどのポリシーを`.github/arbitre.yaml`で検査）、`zizmor`、`pinact`の3 jobで、並列に実行します。集約jobは caller 側に置き、結果を1つの required check「GitHub Actions Static Checks」へまとめます。reusable 経由の check run 名には caller の job id が接頭辞で付き、ruleset が完全一致で参照する必須 check 名と合わなくなるためです。
 
 全workflowでは、次の規約を共通baselineとします。
 
@@ -164,7 +164,7 @@ zizmor --collect=all .
 pinact run --check --verify-comment
 ```
 
-`pinact`はversion annotationの検証時にGitHub APIを使うため、必要に応じてstep-levelの`GITHUB_TOKEN`またはローカルの認証済み環境を用意します。`mise run validate`はBaseline CIが呼ぶものと同じtaskで、必須file、空白、secretらしいfile名、workflowのpermissions、template契約、文書の目次、`scripts/tests`のunit test、jactionlint、ShellCheck、gitleaksを実行します。zizmor、pinactは`GitHub Actions Static Checks` workflowで実行します。
+`pinact`はversion annotationの検証時にGitHub APIを使うため、必要に応じてstep-levelの`GITHUB_TOKEN`またはローカルの認証済み環境を用意します。`mise run validate`はBaseline CIが呼ぶものと同じtaskで、必須file、空白、secretらしいfile名、workflowのpermissions、template契約、文書の目次、`scripts/tests`のunit test、arbitre、ShellCheck、gitleaksを実行します。zizmor、pinactは`GitHub Actions Static Checks` workflowで実行します。
 
 ## mise task
 
@@ -175,7 +175,7 @@ task名は全repositoryで次の意味に揃えます。中身はrepositoryご�
 | task | 意味 | baseの状態 |
 | --- | --- | --- |
 | `validate` | mergeの前提になるhard gateをすべて実行する。Baseline CIはこのtaskだけを呼ぶ | 定義済み |
-| `lint` | 変更しない静的検査 | 定義済み（jactionlint、ShellCheck） |
+| `lint` | 変更しない静的検査 | 定義済み（arbitre、ShellCheck） |
 | `fmt` | formatterなどでfileを書き換える | 定義済み（文書の目次を再生成） |
 | `test` | 自動テストを実行する | 定義済み（`scripts/tests`と`tests/`のunit test） |
 | `<対象>:check`、`<対象>:scan` | 特定の対象の検査 | `baseline:check`、`docs:check`、`secrets:scan`を定義済み |
