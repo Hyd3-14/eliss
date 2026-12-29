@@ -5,4 +5,18 @@ import { retexAssets } from "./scripts/retex-assets.mjs";
 
 export default defineConfig({
   plugins: [retexAssets(), solid(), cloudflare()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "codemirror",
+              test: /[\\/]node_modules[\\/](?:@codemirror|@lezer|codemirror)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
 });
