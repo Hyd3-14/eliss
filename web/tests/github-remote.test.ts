@@ -458,7 +458,7 @@ describe("useGitSync の取り込み・409 非重複自動リトライ・409 重
       });
       expect(sync.reposError()).toEqual({ kind: "not_found", errorCode: "repository_empty" });
       expect(formatGitSyncError(sync.reposError()!)).toBe(
-        "このリポジトリはまだ空です。ローカル原稿を開き、右上メニューの『GitHub リポジトリへ保存』から初回コミットを作成してください。",
+        "このリポジトリはまだ空です。ローカル原稿を開き、右上メニューの「GitHub に保存」から初回コミットを作成してください。",
       );
       expect(formatGitSyncError({ kind: "not_found" })).toBe(
         "対象のリポジトリまたはファイルが見つかりません。",

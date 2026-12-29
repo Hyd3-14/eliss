@@ -1573,6 +1573,7 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       await h.store.refreshProjects();
       const res = await h.gitSync.pullUpdatesIfNeeded(created!);
       expect(res.outcome).toBe("error");
+      expect(h.gitSync.syncError()?.errorCode).toBe("repository_empty");
       const reloaded = await repository.open(created!.id);
       expect(reloaded?.project.files["main.typ"]).toBe("= Keep me\n");
       expect(reloaded?.remote?.baseCommit).toBe("1".repeat(40));
