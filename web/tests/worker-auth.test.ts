@@ -329,6 +329,37 @@ describe("Worker Auth API (/api/auth/*, /api/session)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("GitHub App インストール直後の state なし callback は正規ログインフローへ 302 し code を交換しない", async () => {
+    const fetchMock = vi.fn();
+    const app = createApiApp({ fetch: fetchMock });
+    const env = makeApiEnv();
+
+    for (const query of [
+      "code=install-code&installation_id=123456&setup_action=install",
+      "code=install-code&installation_id=123456",
+      "setup_action=update&state=",
+    ]) {
+      const res = await app.request(`${ORIGIN}/api/auth/callback?${query}`, undefined, env);
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Location")).toBe("/api/auth/login?returnTo=%2F%3Fview%3Dprojects");
+      expectApiSecurityHeaders(res);
+    }
+
+    // installation_id も setup_action も無い通常不正 callback は従来どおり 400 invalid_callback
+    for (const badQuery of ["code=only-code", ""]) {
+      const badRes = await app.request(
+        badQuery ? `${ORIGIN}/api/auth/callback?${badQuery}` : `${ORIGIN}/api/auth/callback`,
+        undefined,
+        env,
+      );
+      expect(badRes.status).toBe(400);
+      expect(await badRes.json()).toEqual({ error: "invalid_callback" });
+      expectApiSecurityHeaders(badRes);
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("GET /api/session は未ログイン・改ざん Cookie で 401 を返す", async () => {
     const app = createApiApp();
     const env = makeApiEnv();
