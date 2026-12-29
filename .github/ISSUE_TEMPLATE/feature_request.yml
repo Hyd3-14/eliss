@@ -1,7 +1,7 @@
 name: Feature request
 description: Propose a new feature or improvement for Eliss.
 labels:
-  - enhancement
+  - "area: app"
 body:
   - type: markdown
     attributes:

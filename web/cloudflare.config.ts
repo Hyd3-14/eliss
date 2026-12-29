@@ -7,6 +7,10 @@ export default defineConfig({
     compatibilityDate: "2026-12-09",
     entrypoint,
     domains: ["eliss.hyd314.com"],
+    // domains 指定時は workersDev / previewUrls の既定が false になるため、
+    // 旧 workers.dev の IndexedDB 作業コピー到達性と PR Preview URL を維持する。
+    workersDev: true,
+    previewUrls: true,
     assets: {
       notFoundHandling: "single-page-application",
       // /tlnet/* は R2 の TeX Live スナップショット、/api/* は Hono ベースの認証・GitHub 中継を Worker で処理する。

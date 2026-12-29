@@ -1,7 +1,7 @@
 name: Bug report
 description: Report a reproducible bug in Eliss.
 labels:
-  - bug
+  - "area: app"
 body:
   - type: markdown
     attributes:

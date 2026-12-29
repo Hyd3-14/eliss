@@ -86,8 +86,11 @@ describe("AES-GCM セッション暗号化モジュール", () => {
       key!,
     );
 
-    // 末尾を改ざん
-    const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+    // 末尾パディング境界を避け、暗号文セグメント中央の文字を確実に別文字へ改ざん
+    const lastDot = token.lastIndexOf(".");
+    const tamperIndex = lastDot + 1 + Math.floor((token.length - lastDot - 1) / 2);
+    const replacement = token[tamperIndex] === "A" ? "B" : "A";
+    const tampered = token.slice(0, tamperIndex) + replacement + token.slice(tamperIndex + 1);
     expect(await decryptSession(tampered, key!, 1_000_000)).toBeNull();
 
     // 別の鍵では復号できない
