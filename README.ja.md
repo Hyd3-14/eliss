@@ -36,7 +36,7 @@
 - 編集に追従するアンカー付きレビュー: エディタまたは PDF 上で範囲選択してコメントできる。引用文と前後文脈のアンカー（`.review/`）で本文編集に追従し、孤児になったスレッドには再アンカー候補を出す。
 - AI エージェント連携（CLI + MCP）: チャット UI は内蔵せず、`--json` CLI と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）で Claude Code / Codex / Antigravity などと疎結合に連携する。
 - 修正対照表（Rebuttal）と提出前検査: `report --since <tag>` で修正対照表を作り、`preflight` でページ数や容量、しおり・注釈の制約を検査できる。
-- 公開デモと GitHub App 任意同期（Stage 2）: [公開デモ（`https://eliss.hyd314.com/`）](https://eliss.hyd314.com/)は Cloudflare Access なしで稼働しており、ログイン不要のままブラウザのローカル保存（IndexedDB / `localStorage`）で試せる。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）による任意同期も Worker API（`web/worker/api.ts`、`/api/*`）とエディタ UI（チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定 1 クリックコピー）まで統合済みである。セルフホストで GitHub 連携を有効にする場合は環境変数（`GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`・`GITHUB_APP_SLUG`）を設定する。
+- 公開デモと GitHub App 任意同期（Stage 2）: [公開デモ（`https://eliss.hyd314.com/`）](https://eliss.hyd314.com/)は Cloudflare Access なしで稼働しており、ログイン不要のままブラウザのローカル保存（IndexedDB / `localStorage`）で試せる。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）による任意同期も Worker API（`web/worker/api.ts`、`/api/*`）とエディタ UI（チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定 1 クリックコピー）まで統合済みである。セルフホストで GitHub 連携を有効にする場合は環境変数（`GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`、およびリポジトリ追加リンク用の任意変数 `GITHUB_APP_SLUG`）を設定する。
 
 ## 現在動く主な機能
 
@@ -46,7 +46,7 @@
 | テンプレート・素材 | 複数ファイル管理、画像（PNG / JPEG / SVG / GIF / WebP）・`.bib` 取り込み、カスタムテンプレート保存・管理と JSON 書き出し／読み込み |
 | レビュー形式（`.review/`） | 1 スレッド 1 JSON、返信・解決・再オープン、指摘種別・ブロッカー属性、修正案（Suggestion）の差分表示と 1 クリック採用、孤児コメントの再アンカー候補 |
 | CLI・MCP サーバー | ビルド不要の TypeScript（Node.js 22.18+）: `export`、`context --json`、`report --since`、`preflight`、`reanchor`、stdio MCP |
-| GitHub App 任意同期（Stage 2） | Worker API・エディタ UI 統合済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション、チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー）。セルフホスト時は GitHub App 用環境変数を設定する |
+| GitHub App 任意同期（Stage 2） | Worker API・エディタ UI 統合済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション、チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー）。セルフホスト時は `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`（およびリポジトリ追加リンク用の任意変数 `GITHUB_APP_SLUG`）を設定する |
 
 ## 設計の要点
 

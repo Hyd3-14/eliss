@@ -31,7 +31,7 @@
 
 - **Git is the sole record.** Manuscripts, figures, and review threads (`.review/threads/*.json`) live directly inside your repository. There is no proprietary database or vendor lock-in.
 - **In-browser compilation with zero uploads.** Edit Typst (`typst.ts`) or LaTeX (`retex` WASM) directly in the browser with live PDF preview. Drafts stay on your device during compilation.
-- **Anchored comments that survive edits.** Select text in the editor or directly on the rendered PDF to leave comments or inline suggestions. Quote-and-context anchors (`.review/`) follow manuscript edits and surface candidate re-anchor matches when text changes significantly.
+- **Anchored comments that survive edits.** Select text in the editor or directly on the rendered PDF to leave comments, and accept inline suggestions added via CLI or MCP with one click. Quote-and-context anchors (`.review/`) follow manuscript edits and surface candidate re-anchor matches when text changes significantly.
 - **CLI and MCP for external AI agents.** Rather than embedding a chat sidebar, Eliss exposes `--json` CLI commands and a stdio MCP server so agents such as Claude Code, Codex, and Antigravity can read threads, inspect surrounding context, and propose revisions.
 - **Rebuttal tables and submission preflight.** Generate revision tables (`report --since <tag>`) and verify page, file-size, and outline/annotation constraints (`preflight`) from the same CLI.
 - **Live public demo and optional GitHub App sync.** Use the [live demo](https://eliss.hyd314.com/) immediately with local browser storage (IndexedDB / `localStorage`), or connect a repository through a least-privilege GitHub App (`Contents: Read and write`, `Metadata: Read-only`) for checkpoint commits, `409` conflict backup, local-draft promotion, initial commits to empty repositories, and one-click MCP config copy.
@@ -44,7 +44,7 @@
 | Templates & Assets | Local multi-file projects, PNG/JPEG/SVG/GIF/WebP and `.bib` import, and custom template management with JSON export and import |
 | Review Format (`.review/`) | One-file-per-thread JSON sidecar, replies, resolve/reopen, issue kinds and blocker flags, inline suggestion diffs with 1-click accept, and orphan re-anchor candidates |
 | CLI & MCP Server | Zero-build TypeScript (`node >= 22.18`): `export`, `context --json`, `report --since`, `preflight`, `reanchor`, and stdio MCP (`packages/review-core/src/mcp.ts`) |
-| GitHub Sync (Stage 2) | Hono Worker API (`/api/*`) and editor UI with GitHub App OAuth (PKCE), AES-GCM encrypted cookie sessions, checkpoint commits, `409` conflict backup, local-draft promotion, empty-repository initial commits, and MCP config copy. Self-hosted deployments configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_KEY`, and `GITHUB_APP_SLUG` |
+| GitHub Sync (Stage 2) | Hono Worker API (`/api/*`) and editor UI with GitHub App OAuth (PKCE), AES-GCM encrypted cookie sessions, checkpoint commits, `409` conflict backup, local-draft promotion, empty-repository initial commits, and MCP config copy. Self-hosted deployments configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_KEY` (plus optional `GITHUB_APP_SLUG` for the repository install link) |
 
 ## Quick Start: `.review/` CLI & MCP
 
@@ -114,6 +114,8 @@ pnpm --dir web build
 
 ## Documentation
 
+Contributor guidelines ([`CONTRIBUTING.md`](CONTRIBUTING.md)) and security reporting ([`SECURITY.md`](SECURITY.md)) are in English.
+
 Project specifications and development documentation are maintained in Japanese:
 
 - [Documentation Index (SSoT)](docs/README.md)
@@ -121,7 +123,6 @@ Project specifications and development documentation are maintained in Japanese:
 - [Roadmap (Stages 0–4)](docs/roadmap.md)
 - [Web Editor Notes](web/README.md)
 - [Design System](DESIGN.md)
-- [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ## Non-Goals
 
