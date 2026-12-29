@@ -6,7 +6,7 @@ Contributions to Eliss are welcome. Before opening a pull request, please review
 
 - Small, focused pull requests — bug fixes, documentation updates, typo corrections, and targeted tests — can be submitted directly.
 - For larger features or architectural changes, open an [Issue](https://github.com/Hyd3-14/eliss/issues) or start a thread in [GitHub Discussions](https://github.com/Hyd3-14/eliss/discussions) first to align on scope and design.
-- Eliss currently focuses on **Typst**. `.tex` files are supported for in-browser compilation only; LaTeX-specific review anchoring and editing assistance are out of scope (see [`docs/roadmap.md`](docs/roadmap.md)).
+- Eliss focuses on **Typst**. `.tex` files support in-browser compilation via `retex` WASM as well as text-anchored PDF comments, `.review/` threads, and AI Suggestion acceptance. Complex custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance remain out of scope (see [`docs/roadmap.md`](docs/roadmap.md)).
 
 ## License Boundaries
 

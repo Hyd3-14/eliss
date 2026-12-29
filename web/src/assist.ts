@@ -264,18 +264,174 @@ export function replaceInFiles(
   return Object.fromEntries(paths.map((p) => [p, files[p].split(query).join(replacement)]));
 }
 
-/** 空白と記法の記号を除き、残した文字が元のどこかを覚えておく */
-export function normalize(text: string): { value: string; at: number[] } {
+export interface NormalizeOptions {
+  /** true のとき、エスケープされていない % から行末までを LaTeX コメントとして除く */
+  tex?: boolean;
+}
+
+const TEX_DROP_ARG_COMMANDS = new Set([
+  "label",
+  "cite",
+  "citep",
+  "citet",
+  "citealp",
+  "citealt",
+  "citeauthor",
+  "citeyear",
+  "autocite",
+  "parencite",
+  "textcite",
+  "ref",
+  "eqref",
+  "pageref",
+  "autoref",
+  "cref",
+  "Cref",
+  "begin",
+  "end",
+  "footnote",
+  "footnotetext",
+  "documentclass",
+  "usepackage",
+  "input",
+  "include",
+  "bibliography",
+  "bibliographystyle",
+  "includegraphics",
+]);
+
+function skipBalanced(text: string, start: number, open: string, close: string): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const char = text[i];
+    if (char === "\\") {
+      i++;
+      continue;
+    }
+    if (char === open) depth++;
+    else if (char === close && --depth === 0) return i + 1;
+  }
+  return start;
+}
+
+function skipWhitespace(text: string, start: number): number {
+  let i = start;
+  while (i < text.length && /\s/.test(text[i])) i++;
+  return i;
+}
+
+function skipOptionalArgs(text: string, start: number): number {
+  let i = start;
+  while (true) {
+    const next = skipWhitespace(text, i);
+    if (text[next] !== "[") return i;
+    const end = skipBalanced(text, next, "[", "]");
+    if (end === next) return i;
+    i = end;
+  }
+}
+
+/** 空白と記法の記号（および options.tex 時は LaTeX コマンドと % コメント）を除き、残した文字が元のどこかを覚えておく */
+export function normalize(
+  text: string,
+  options: NormalizeOptions = {},
+): { value: string; at: number[] } {
   let value = "";
   const at: number[] = [];
   let index = 0;
-  for (const char of text) {
-    const kept = char.normalize("NFKC").replace(/[\s*_#$`"'“”‘’{}~\\–—-]/g, "");
+  while (index < text.length) {
+    const char = text[index];
+    if (options.tex && char === "%") {
+      const nl = text.indexOf("\n", index);
+      index = nl < 0 ? text.length : nl + 1;
+      continue;
+    }
+    if (options.tex && char === "\\") {
+      // \\ は強制改行。2文字まとめて消費し、直後の英単語や % コメントを誤解釈しない
+      if (text[index + 1] === "\\") {
+        index += 2;
+        continue;
+      }
+      const cmd = /^\\([a-zA-Z]+)\*?/.exec(text.slice(index));
+      if (cmd) {
+        let next = index + cmd[0].length;
+        const afterOpts = skipOptionalArgs(text, next);
+        if (TEX_DROP_ARG_COMMANDS.has(cmd[1])) {
+          next = afterOpts;
+          const cursor = skipWhitespace(text, next);
+          if (text[cursor] === "{") {
+            const end = skipBalanced(text, cursor, "{", "}");
+            if (end > cursor) {
+              next = cmd[1] === "begin" && text[end] === "[" ? skipOptionalArgs(text, end) : end;
+            }
+          }
+        } else if (afterOpts > next && text[skipWhitespace(text, afterOpts)] === "{") {
+          next = afterOpts;
+        }
+        index = next;
+        continue;
+      }
+      // \% などのエスケープ文字は \ だけ飛ばし、次の文字を本文として扱う
+      index++;
+      if (index < text.length && text[index] === "%") {
+        at.push(index);
+        value += "%";
+        index++;
+      }
+      continue;
+    }
+    const codePoint = String.fromCodePoint(text.codePointAt(index)!);
+    const kept = codePoint.normalize("NFKC").replace(/[\s*_#$`"'“”‘’{}~\\–—-]/g, "");
     for (let i = 0; i < kept.length; i++) at.push(index);
     value += kept;
-    index += char.length;
+    index += codePoint.length;
   }
   return { value, at };
+}
+
+/** .tex 原稿の \footnote{...} / \footnotetext{...} の中身を独立した検索対象として取り出す */
+export function extractTexFootnotes(text: string): { value: string; at: number[] }[] {
+  const footnotes: { value: string; at: number[] }[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === "%") {
+      const nl = text.indexOf("\n", index);
+      index = nl < 0 ? text.length : nl + 1;
+      continue;
+    }
+    if (char === "\\") {
+      if (text[index + 1] === "\\") {
+        index += 2;
+        continue;
+      }
+      const cmd = /^\\(footnote|footnotetext)\b/.exec(text.slice(index));
+      if (cmd) {
+        let cursor = skipOptionalArgs(text, index + cmd[0].length);
+        cursor = skipWhitespace(text, cursor);
+        if (text[cursor] === "{") {
+          const end = skipBalanced(text, cursor, "{", "}");
+          if (end > cursor) {
+            const innerStart = cursor + 1;
+            const inner = text.slice(innerStart, end - 1);
+            const normalized = normalize(inner, { tex: true });
+            if (normalized.value !== "") {
+              footnotes.push({
+                value: normalized.value,
+                at: normalized.at.map((offset) => offset + innerStart),
+              });
+            }
+            index = end;
+            continue;
+          }
+        }
+      }
+      index++;
+      continue;
+    }
+    index++;
+  }
+  return footnotes;
 }
 
 /**
@@ -288,7 +444,16 @@ export function locateText(
   text: string,
 ): { path: string; from: number; to: number } | undefined {
   const needle = normalize(text).value;
-  const sources = paths.map((path) => ({ path, ...normalize(files[path] ?? "") }));
+  const bodySources = paths.map((path) => ({
+    path,
+    ...normalize(files[path] ?? "", { tex: path.endsWith(".tex") }),
+  }));
+  const footnoteSources = paths.flatMap((path) =>
+    path.endsWith(".tex")
+      ? extractTexFootnotes(files[path] ?? "").map((note) => ({ path, ...note }))
+      : [],
+  );
+  const sources = [...bodySources, ...footnoteSources];
   const shortest = Math.min(4, needle.length);
   for (let size = needle.length; size >= shortest && size > 0; size = Math.floor(size * 0.7)) {
     for (let start = 0; start + size <= needle.length; start++) {

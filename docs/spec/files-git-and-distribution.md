@@ -67,11 +67,11 @@
 | ~~[#10](https://github.com/Hyd3-14/eliss/issues/10)~~ | ~~Cloudflare Access で eliss-web に認証をかける~~ | `files-git-and-distribution.md` / `ux-and-onboarding.md` | 見送り・Close 済み。本番は Access なし公開デモとし、GitHub App に一本化 |
 | [#11](https://github.com/Hyd3-14/eliss/issues/11) | レビュー待ち横断ダッシュボードを作る | `review-and-quality-gate.md` / `docs/roadmap.md` | Stage 4。`.review/` の再計算のみで集計（文字数・コミット数は出さない） |
 | [#12](https://github.com/Hyd3-14/eliss/issues/12) | テンプレからの配布・回収の流れを作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Stage 3。学生オンボーディングの「テンプレ自動作成」と「共有・提出」 |
-| [#13](https://github.com/Hyd3-14/eliss/issues/13) | Typst から LaTeX への書き出し（提出用の片道変換） | `vision-and-non-goals.md` / `docs/roadmap.md` | LaTeX 提出の逃がし道。レビュー・入力支援は Non-Goal のまま |
+| [#13](https://github.com/Hyd3-14/eliss/issues/13) | Typst から LaTeX への書き出し（提出用の片道変換） | `vision-and-non-goals.md` / `docs/roadmap.md` | LaTeX 提出の逃がし道。入力支援・高度な組版追従は Non-Goal のまま |
 | [#23](https://github.com/Hyd3-14/eliss/issues/23) | E2E フレームワーク e2e の試行 | `docs/bdd-issue.md` / `docs/README.md` | BDD シナリオと E2E テスト名の対応を検証する基盤候補 |
 | ~~[#61](https://github.com/Hyd3-14/eliss/issues/61)~~ | ~~プロジェクト一覧と入り口画面を作る~~ | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Close 済み。学生・先生のプロジェクト一覧とログイン不要デモ・GitHub 接続の分岐 |
 | [#64](https://github.com/Hyd3-14/eliss/issues/64) | Git の履歴と差分をブラウザで読めるようにする | `files-git-and-distribution.md` / `review-and-quality-gate.md` | 最小 3 操作のうち「前回 / タグとの比較」を担う（#9 に依存） |
-| [#71](https://github.com/Hyd3-14/eliss/issues/71) | ブラウザで LaTeX 原稿（.tex）をコンパイルして PDF プレビューを表示する | `vision-and-non-goals.md` / `docs/roadmap.md` | 子 Issue はマージ済み、親は open。コンパイルのみ対応（レビューは対象外） |
+| [#71](https://github.com/Hyd3-14/eliss/issues/71) | ブラウザで LaTeX 原稿（.tex）をコンパイルして PDF プレビューを表示する | `vision-and-non-goals.md` / `docs/roadmap.md` | 子 Issue はマージ済み、親は open。コンパイルおよびテキストアンカーレビューに対応（入力支援・高度な組版追従は対象外） |
 | [#81](https://github.com/Hyd3-14/eliss/issues/81) | R2 の無料枠を超えそうになると通知が届き、ミラー配信を止められる | `files-git-and-distribution.md` / `docs/operations/tlnet-mirror.md` | 手動設定が残る運用タスク（ADR 0006） |
 | ~~[#175](https://github.com/Hyd3-14/eliss/issues/175)~~ | ~~カスタムテンプレートの保存・管理と JSON 書き出し／読み込み~~ | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Close 済み。ログイン不要で使える端末ローカルのテンプレート機能 |
 | ~~[#176](https://github.com/Hyd3-14/eliss/issues/176)~~ | ~~初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1）~~ | `ux-and-onboarding.md` | Close 済み。第一印象と PDF 可読性の改善 |

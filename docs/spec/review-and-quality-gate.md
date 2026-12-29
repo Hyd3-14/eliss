@@ -20,6 +20,7 @@ PDF 上でコメント・Suggestion 作成（先生 / 共著者）
 ### 実装済みの機能（2026-12-25 時点）
 
 - 1 スレッド 1 JSON のサイドカー形式（`.review/threads/thr-*.json`）、引用文アンカー（`TextQuoteSelector`）＋任意ラベルアンカー（`label`）
+- LaTeX（`.tex`）でもテキストアンカーによる PDF コメント・`.review/` スレッド・AI Suggestion 採用に対応（2026-12-29 追加。複雑な独自マクロ展開や数式内部の厳密な SyncTeX 追従は対象外）
 - 孤児コメントの再アンカー候補提示（人が選んで付け直す。自動付け直しはしない）
 - 指摘種別（`kind`: `typo` / `phrasing` / `logic` / `citation` / `question`）とブロッカー属性（`blocking`）
 - 修正案（`suggestion`）の 1 クリック採用（Web UI および CLI）

@@ -28,7 +28,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 - LaTeX のコンパイル基盤（TeX Live、latexmk の複数周実行、他人の .tex の隔離実行）は無料ホストでは成立しにくい。Typst は単一バイナリで軽く、ブラウザ内コンパイルが可能で、エラー表示と linter が設計上きちんと機能する。
 - そのため当面の対応対象は Typst のみとする。LaTeX は「提出時だけの片道書き出し」の逃がし道としてのみ扱い、コンパイルとレビューの対象にはしない。
-- 上の決定のあと、retex の WebAssembly 版で `.tex` をブラウザ内でコンパイルできるようになった（[#71](https://github.com/Hyd3-14/eliss/issues/71)）。LaTeX のコンパイルについては、この節の記述は現状と異なる。
+- 上の決定のあと、retex の WebAssembly 版で `.tex` をブラウザ内でコンパイルできるようになり（[#71](https://github.com/Hyd3-14/eliss/issues/71)）、テキストアンカーによる PDF コメント・`.review/` スレッド・AI Suggestion 採用にも対応した。LaTeX のコンパイルとテキストアンカーレビューについては、上の節の記述は現状と異なる（複雑な独自マクロ展開・数式内部の厳密な SyncTeX 追従・LaTeX 向け入力支援は対象外）。
 - エディタのスタックは Solid 2.0、Vite+、Cloudflare CLI（cf）、pnpm、typst.ts（ブラウザ内コンパイル）に確定した。UI は Monaco ではなく CodeMirror を使う。
 
 
@@ -114,7 +114,7 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 対象外
 
-- LaTeX 向けのレビュー対応と入力支援（当面。`.tex` のコンパイルは [#71](https://github.com/Hyd3-14/eliss/issues/71) で追加した）
+- LaTeX 向けの入力支援、複雑な独自マクロ展開、数式内部の厳密な SyncTeX 追従（当面。`.tex` のコンパイルは [#71](https://github.com/Hyd3-14/eliss/issues/71) で追加し、テキストアンカーによる PDF コメント・`.review/` スレッド・AI Suggestion 採用に対応済み）
 - 同時編集（リアルタイム同期）の自作。個人開発の範囲を超えるため、ゴールに入れない
 - アカウント基盤の自作
 - Word 対応

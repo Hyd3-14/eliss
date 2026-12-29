@@ -25,7 +25,7 @@
   </p>
 </div>
 
-> Eliss focuses on **Typst**. `.tex` files compile in the browser via `retex` WASM, while LaTeX-specific review anchoring and editing assistance are out of scope (see the [Roadmap](docs/roadmap.md)).
+> Eliss focuses on **Typst**. `.tex` files compile in the browser via `retex` WASM and support text-anchored PDF comments, `.review/` threads, and AI Suggestion acceptance. Complex custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance remain out of scope (see the [Roadmap](docs/roadmap.md)).
 
 ## Why Eliss
 
@@ -131,7 +131,7 @@ Project specifications and development documentation are maintained in Japanese:
 - Self-hosted accounts, passkeys, or a proprietary database
 - Full-featured Git client (the UI stays focused on checkpoint save, compare, and share/submit)
 - Word (`.docx`) support
-- LaTeX review anchoring and editing assistance
+- Complex LaTeX custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance
 
 ## License
 

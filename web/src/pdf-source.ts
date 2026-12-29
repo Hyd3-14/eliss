@@ -1,4 +1,4 @@
-import { normalize } from "./assist";
+import { extractTexFootnotes, normalize, type NormalizeOptions } from "./assist";
 import type { Files } from "./files";
 import { CONTEXT_LEN } from "./review";
 
@@ -82,11 +82,11 @@ function findQuote(
     .filter(({ score }) => exact.length >= short || prefix + suffix === "" || score >= MIN_CONTEXT);
 }
 
-function normalizeQuote({ exact, prefix, suffix }: Quote): Quote {
+function normalizeQuote({ exact, prefix, suffix }: Quote, options?: NormalizeOptions): Quote {
   return {
-    exact: normalize(exact).value,
-    prefix: normalize(prefix).value,
-    suffix: normalize(suffix).value,
+    exact: normalize(exact, options).value,
+    prefix: normalize(prefix, options).value,
+    suffix: normalize(suffix, options).value,
   };
 }
 
@@ -120,6 +120,103 @@ function trigrams(text: string): Set<string> {
 }
 
 /**
+ * .tex 範囲内の波括弧 { / } の対応が崩れている場合、対応する外側の括弧（と直前の \command）まで広げる。
+ * 広げても釣り合わない場合は undefined を返す。
+ */
+function balanceTexRange(
+  text: string,
+  from: number,
+  to: number,
+): { from: number; to: number } | undefined {
+  let depth = 0;
+  let minDepth = 0;
+  for (let i = from; i < to; i++) {
+    const char = text[i];
+    if (char === "\\") {
+      i++;
+      continue;
+    }
+    if (char === "%") {
+      const nl = text.indexOf("\n", i);
+      if (nl < 0) break;
+      i = nl;
+      continue;
+    }
+    if (char === "{") depth++;
+    else if (char === "}") {
+      depth--;
+      if (depth < minDepth) minDepth = depth;
+    }
+  }
+  if (depth === 0 && minDepth === 0) return { from, to };
+
+  let nextFrom = from;
+  let nextTo = to;
+
+  // 閉じ括弧が先行している分だけ、左へ対応する開き括弧と直前の \command を探す
+  let needOpen = -minDepth;
+  if (needOpen > 0) {
+    let i = nextFrom - 1;
+    let skipClose = 0;
+    while (i >= 0 && needOpen > 0) {
+      const char = text[i];
+      if (i > 0 && text[i - 1] === "\\") {
+        i -= 2;
+        continue;
+      }
+      if (char === "}") skipClose++;
+      else if (char === "{") {
+        if (skipClose > 0) skipClose--;
+        else needOpen--;
+      }
+      if (needOpen === 0) {
+        nextFrom = i;
+        // 直前が \command*?[opt] ならコマンド名まで含める
+        const before = text.slice(0, nextFrom);
+        const cmdMatch = /\\[a-zA-Z]+\*?(?:\[[^\]]*\])*\s*$/.exec(before);
+        if (cmdMatch) nextFrom = cmdMatch.index;
+        break;
+      }
+      i--;
+    }
+    if (needOpen > 0) return undefined;
+  }
+
+  // 開き括弧が閉じられていない分だけ、右へ対応する閉じ括弧を探す
+  let needClose = depth - minDepth;
+  if (needClose > 0) {
+    let i = nextTo;
+    let skipOpen = 0;
+    while (i < text.length && needClose > 0) {
+      const char = text[i];
+      if (char === "\\") {
+        i += 2;
+        continue;
+      }
+      if (char === "%") {
+        const nl = text.indexOf("\n", i);
+        if (nl < 0) break;
+        i = nl + 1;
+        continue;
+      }
+      if (char === "{") skipOpen++;
+      else if (char === "}") {
+        if (skipOpen > 0) skipOpen--;
+        else needClose--;
+      }
+      if (needClose === 0) {
+        nextTo = i + 1;
+        break;
+      }
+      i++;
+    }
+    if (needClose > 0) return undefined;
+  }
+
+  return { from: nextFrom, to: nextTo };
+}
+
+/**
  * PDF 上の選択に対応する原稿の範囲を、paths から探す。
  * 数式や引用番号を含んで一致しないときは、文字が最も重なる段落か、直前の文に続く段落を指す。
  * 決められないときは undefined を返し、推測で選ばない。
@@ -132,20 +229,50 @@ export function locateSelection(
   const quote = normalizeQuote(selection);
   const sources = paths.map((path) => {
     const text = files[path] ?? "";
-    return { path, text, ...normalize(text) };
+    return { path, text, ...normalize(text, { tex: path.endsWith(".tex") }) };
   });
   const values = sources.map(({ value }) => value);
 
   const exact = pick(findQuote(values, quote));
   if (exact) {
     const { path, text, at } = sources[exact.source];
-    return { path, ...originalRange(text, at, exact.from, exact.to), exact: true };
+    const range = originalRange(text, at, exact.from, exact.to);
+    if (path.endsWith(".tex")) {
+      const balanced = balanceTexRange(text, range.from, range.to);
+      return balanced ? { path, ...balanced, exact: true } : { path, ...range, exact: false };
+    }
+    return { path, ...range, exact: true };
+  }
+
+  // .tex の \footnote{...} 内は本文ストリームから分離して検索する
+  const footnoteSources = paths.flatMap((path) =>
+    path.endsWith(".tex")
+      ? extractTexFootnotes(files[path] ?? "").map((note) => ({
+          path,
+          text: files[path] ?? "",
+          ...note,
+        }))
+      : [],
+  );
+  if (footnoteSources.length > 0) {
+    const footExact = pick(
+      findQuote(
+        footnoteSources.map(({ value }) => value),
+        quote,
+      ),
+    );
+    if (footExact) {
+      const { path, text, at } = footnoteSources[footExact.source];
+      const range = originalRange(text, at, footExact.from, footExact.to);
+      const balanced = balanceTexRange(text, range.from, range.to);
+      return balanced ? { path, ...balanced, exact: true } : { path, ...range, exact: false };
+    }
   }
 
   const grams = trigrams(quote.exact);
-  const overlapping = sources.flatMap(({ text }, source) =>
+  const overlapping = sources.flatMap(({ path, text }, source) =>
     paragraphsOf(text).flatMap(({ from, to }): Candidate[] => {
-      const own = trigrams(normalize(text.slice(from, to)).value);
+      const own = trigrams(normalize(text.slice(from, to), { tex: path.endsWith(".tex") }).value);
       const score = [...grams].filter((gram) => own.has(gram)).length / grams.size;
       return score >= MIN_OVERLAP ? [{ source, from, to, score }] : [];
     }),
@@ -166,16 +293,21 @@ export function locateSelection(
 }
 
 /** 記法と文の切れ目。数式と命令名は PDF の文字列に現れないため、区切りとして除く */
-const SOURCE_BREAK = /\$[^$]*\$|[#\\][\w.-]+|[[\](){}<>@=\n]|(?<=[。．！？]|[.!?]\s)/;
+const SOURCE_BREAK =
+  /\$[^$]*\$|\\(?:label|cite[a-z]*|ref|eqref|pageref|autoref|[cC]ref|begin|end|footnote|footnotetext|documentclass|usepackage|input|include|bibliography|bibliographystyle|includegraphics)\*?(?:\[[^\]]*\])*\{[^{}]*\}|[#\\][\w.-]+|[[\](){}<>@=\n]|(?<=[。．！？]|[.!?]\s)/;
 
 /**
  * 原稿の引用に対応する PDF の範囲を、ページごとの文字列から探す。
  * 全体が一致しないときは、文や記法で区切った部分ごとに探す。
  */
-export function locateInPdf(pages: string[], anchor: Quote): PdfRange[] {
+export function locateInPdf(
+  pages: string[],
+  anchor: Quote,
+  options?: NormalizeOptions,
+): PdfRange[] {
   const values = pages.map((page) => normalize(page).value);
   const document = values.join("");
-  const quote = normalizeQuote(anchor);
+  const quote = normalizeQuote(anchor, options);
   const whole = pick(findQuote([document], quote));
   let found = whole ? [whole] : [];
   if (!whole) {
@@ -187,11 +319,14 @@ export function locateInPdf(pages: string[], anchor: Quote): PdfRange[] {
       const match = pick(
         findQuote(
           [document],
-          normalizeQuote({
-            exact: part,
-            prefix: (anchor.prefix + anchor.exact.slice(0, from)).slice(-CONTEXT_LEN),
-            suffix: (anchor.exact.slice(to) + anchor.suffix).slice(0, CONTEXT_LEN),
-          }),
+          normalizeQuote(
+            {
+              exact: part,
+              prefix: (anchor.prefix + anchor.exact.slice(0, from)).slice(-CONTEXT_LEN),
+              suffix: (anchor.exact.slice(to) + anchor.suffix).slice(0, CONTEXT_LEN),
+            },
+            options,
+          ),
           SHORT_PART,
         ),
       );
