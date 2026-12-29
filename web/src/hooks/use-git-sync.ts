@@ -13,7 +13,10 @@ import {
   computeAllBlobShas,
   createGitHubRemote,
   diffShas,
+  findRootPathFileConflict,
   GitHubApiError,
+  listMonorepoSubdirs,
+  scopeTreeToRootPath,
   supportedTreeShas,
   type GitHubApiErrorKind,
   type GitHubRemote,
@@ -23,7 +26,7 @@ import {
   type ShaDiff,
 } from "../github-remote";
 import { t } from "../i18n";
-import type { ProjectRecord, ProjectRemote } from "../projects";
+import { normalizeRemoteRootPath, type ProjectRecord, type ProjectRemote } from "../projects";
 import type { ProjectRepository } from "../project-repository";
 
 export type GitSyncState = "idle" | "syncing" | "saving" | "saved" | "conflict" | "error";
@@ -139,8 +142,8 @@ export function useGitSync(options: UseGitSyncOptions) {
   const [lastSyncedAt, setLastSyncedAt] = createSignal<number | undefined>();
 
   const etagCache = new Map<string, { etag?: string; tree: RemoteTreeData }>();
-  const cacheKey = (remote: Pick<ProjectRemote, "owner" | "repo" | "branch">) =>
-    `${remote.owner}/${remote.repo}#${remote.branch}`;
+  const cacheKey = (remote: Pick<ProjectRemote, "owner" | "repo" | "branch" | "rootPath">) =>
+    `${remote.owner}/${remote.repo}#${remote.branch}::${remote.rootPath ?? ""}`;
 
   const clearAuthState = () => {
     setSession(null);
@@ -267,19 +270,19 @@ export function useGitSync(options: UseGitSyncOptions) {
         remote.branch,
         cached?.etag,
       );
-      let tree: RemoteTreeData | undefined;
+      let rawTree: RemoteTreeData | undefined;
       if (treeResult.notModified) {
         if (!cached?.tree) {
           setSyncState("idle");
           return { outcome: "up-to-date", remote };
         }
-        tree = cached.tree;
+        rawTree = cached.tree;
       } else {
-        tree = treeResult.data;
-        etagCache.set(key, { etag: treeResult.etag, tree });
+        rawTree = treeResult.data;
+        etagCache.set(key, { etag: treeResult.etag, tree: rawTree });
       }
 
-      if (tree.empty || tree.headCommit === null) {
+      if (rawTree.empty || rawTree.headCommit === null) {
         throw new GitHubApiError({
           kind: "not_found",
           status: 409,
@@ -287,11 +290,12 @@ export function useGitSync(options: UseGitSyncOptions) {
         });
       }
 
-      if (tree.headCommit === remote.baseCommit) {
+      if (rawTree.headCommit === remote.baseCommit) {
         setSyncState("idle");
         return { outcome: "up-to-date", remote };
       }
 
+      const tree = scopeTreeToRootPath(rawTree, remote.rootPath);
       const trackedPaths = new Set(Object.keys(remote.baseShas));
       const remoteShas = supportedTreeShas(tree, remote.baseShas);
       const initialRemoteDiff = diffShas(remoteShas, remote.baseShas);
@@ -553,17 +557,52 @@ export function useGitSync(options: UseGitSyncOptions) {
     }
   };
 
-  const openRemoteRepo = async (repo: RemoteRepoSummary) => {
+  const listRepoSubdirs = async (repo: RemoteRepoSummary): Promise<string[]> => {
+    try {
+      const treeResult = await client.getTree(repo.owner, repo.name, repo.defaultBranch);
+      if (treeResult.notModified) {
+        const cached = etagCache.get(
+          cacheKey({ owner: repo.owner, repo: repo.name, branch: repo.defaultBranch }),
+        );
+        return cached ? listMonorepoSubdirs(cached.tree) : [];
+      }
+      if (treeResult.data.empty || treeResult.data.headCommit === null) return [];
+      etagCache.set(
+        cacheKey({ owner: repo.owner, repo: repo.name, branch: treeResult.data.branch }),
+        {
+          etag: treeResult.etag,
+          tree: treeResult.data,
+        },
+      );
+      return listMonorepoSubdirs(treeResult.data);
+    } catch {
+      return [];
+    }
+  };
+
+  const openRemoteRepo = async (repo: RemoteRepoSummary, rawRootPath?: string) => {
     setOpeningRepoFullName(repo.fullName);
     setReposError(undefined);
     try {
+      let rootPath: string | undefined;
+      try {
+        rootPath = rawRootPath !== undefined ? normalizeRemoteRootPath(rawRootPath) : undefined;
+      } catch (err) {
+        setReposError({
+          kind: "invalid",
+          errorCode: "invalid_root_path",
+          message: err instanceof Error ? err.message : "invalid_root_path",
+        });
+        return;
+      }
       const existing = options
         .projects()
         .find(
           (item) =>
             item.remote?.owner === repo.owner &&
             item.remote?.repo === repo.name &&
-            item.remote?.branch === repo.defaultBranch,
+            item.remote?.branch === repo.defaultBranch &&
+            (item.remote?.rootPath ?? "") === (rootPath ?? ""),
         );
       if (existing) {
         await options.openProjectById(existing.id);
@@ -575,18 +614,37 @@ export function useGitSync(options: UseGitSyncOptions) {
 
       const treeResult = await client.getTree(repo.owner, repo.name, repo.defaultBranch);
       if (treeResult.notModified) return;
-      const tree = treeResult.data;
-      if (tree.empty || tree.headCommit === null) {
+      const rawTree = treeResult.data;
+      if (rawTree.empty || rawTree.headCommit === null) {
         setReposError({ kind: "not_found", errorCode: "repository_empty" });
         return;
       }
-      const fetched = await client.fetchFilesForTree(repo.owner, repo.name, tree);
+      const conflictPath = findRootPathFileConflict(rawTree, rootPath);
+      if (conflictPath) {
+        setReposError({
+          kind: "invalid",
+          errorCode: "root_path_collision",
+          paths: [conflictPath],
+        });
+        return;
+      }
+      const scopedTree = scopeTreeToRootPath(rawTree, rootPath);
+      if (rootPath && scopedTree.files.length === 0) {
+        setReposError({
+          kind: "not_found",
+          errorCode: "root_path_not_found",
+          message: rootPath,
+        });
+        return;
+      }
+      const fetched = await client.fetchFilesForTree(repo.owner, repo.name, scopedTree);
       const entry = pickInitialEntry(fetched.files);
       const remote: ProjectRemote = {
         owner: repo.owner,
         repo: repo.name,
-        branch: tree.branch,
-        baseCommit: tree.headCommit,
+        branch: rawTree.branch,
+        ...(rootPath ? { rootPath } : {}),
+        baseCommit: rawTree.headCommit,
         baseShas: fetched.shas,
         ...(fetched.unloadedPaths.length > 0 ? { unloadedPaths: fetched.unloadedPaths } : {}),
         ...(fetched.crlfPaths.length > 0 ? { crlfPaths: fetched.crlfPaths } : {}),
@@ -594,10 +652,11 @@ export function useGitSync(options: UseGitSyncOptions) {
           ? { mixedEolShas: fetched.mixedEolShas }
           : {}),
       };
-      etagCache.set(cacheKey(remote), { etag: treeResult.etag, tree });
+      etagCache.set(cacheKey(remote), { etag: treeResult.etag, tree: rawTree });
+      const title = rootPath ? `${repo.fullName}/${rootPath}` : repo.fullName;
       await options.createProjectFromDataAndOpen(
         { files: fetched.files, active: entry, entry },
-        { title: repo.fullName, remote },
+        { title, remote },
       );
       setLastSyncedAt(Date.now());
       setSyncState("saved");
@@ -662,6 +721,7 @@ export function useGitSync(options: UseGitSyncOptions) {
           baseShas: currentRemote.baseShas,
           message: trimmedMessage,
           changes,
+          rootPath: currentRemote.rootPath,
         });
 
         // V-2: commit 後の GitHub 側は LF（または純 CRLF / 削除済み）になるため、
@@ -870,11 +930,28 @@ export function useGitSync(options: UseGitSyncOptions) {
   };
 
   /** 未紐づけのローカル下書きを選択した GitHub リポジトリへ昇格（初回 commit）する */
-  const promoteToGitHub = async (repo: RemoteRepoSummary, message: string): Promise<boolean> => {
+  const promoteToGitHub = async (
+    repo: RemoteRepoSummary,
+    message: string,
+    rawRootPath?: string,
+  ): Promise<boolean> => {
     const record = options.activeProject();
     if (!record || record.remote) return false;
     const trimmedMessage = message.trim();
     if (!trimmedMessage) return false;
+
+    let rootPath: string | undefined;
+    try {
+      rootPath = rawRootPath !== undefined ? normalizeRemoteRootPath(rawRootPath) : undefined;
+    } catch (err) {
+      setSyncError({
+        kind: "invalid",
+        errorCode: "invalid_root_path",
+        message: err instanceof Error ? err.message : "invalid_root_path",
+      });
+      setSyncState("error");
+      return false;
+    }
 
     // P1-F: 最初の await より前に昇格対象スナップショットを固定する
     const snapshotProjectId = record.id;
@@ -886,11 +963,11 @@ export function useGitSync(options: UseGitSyncOptions) {
     try {
       const treeResult = await client.getTree(repo.owner, repo.name, repo.defaultBranch);
       if (treeResult.notModified) return false;
-      const tree = treeResult.data;
+      const rawTree = treeResult.data;
 
       const localShas = await computeAllBlobShas(snapshotFiles);
 
-      if (tree.empty || tree.headCommit === null) {
+      if (rawTree.empty || rawTree.headCommit === null) {
         const diff = diffShas(localShas, {});
         if (diff.changedPaths.length === 0) {
           setSyncError({ kind: "invalid" });
@@ -909,16 +986,18 @@ export function useGitSync(options: UseGitSyncOptions) {
         const committed = await client.commitAndSyncShas({
           owner: repo.owner,
           repo: repo.name,
-          branch: tree.branch,
+          branch: rawTree.branch,
           baseCommit: null,
           baseShas: {},
           message: trimmedMessage,
           changes,
+          rootPath,
         });
         const nextRemote: ProjectRemote = {
           owner: repo.owner,
           repo: repo.name,
-          branch: tree.branch,
+          branch: rawTree.branch,
+          ...(rootPath ? { rootPath } : {}),
           baseCommit: committed.commitSha,
           baseShas: committed.baseShas,
         };
@@ -931,11 +1010,24 @@ export function useGitSync(options: UseGitSyncOptions) {
       }
 
       // P2-L: tree が truncated のリポへの昇格は、未掲載の同名ファイル上書きを防ぐため拒否する
-      if (tree.truncated) {
+      if (rawTree.truncated) {
         setSyncError({ kind: "invalid", message: "truncated_tree" });
         setSyncState("error");
         return false;
       }
+
+      const conflictPath = findRootPathFileConflict(rawTree, rootPath);
+      if (conflictPath) {
+        setSyncError({
+          kind: "invalid",
+          errorCode: "root_path_collision",
+          paths: [conflictPath],
+        });
+        setSyncState("error");
+        return false;
+      }
+
+      const tree = scopeTreeToRootPath(rawTree, rootPath);
 
       // 非空リポジトリ: パスが重なっても blob SHA が完全一致なら衝突扱いしない（P1-D 途中失敗からの再試行許可）
       const remoteShaMap = new Map(
@@ -964,7 +1056,7 @@ export function useGitSync(options: UseGitSyncOptions) {
         .filter((path) => !Object.hasOwn(snapshotFiles, path))
         .sort();
 
-      let nextCommitSha = tree.headCommit;
+      let nextCommitSha = rawTree.headCommit;
       let nextBaseShas: Record<string, string> = { ...identicalShas };
       if (diff.changedPaths.length > 0) {
         const changes = await client.buildCommitChanges(repo.owner, repo.name, snapshotFiles, diff);
@@ -972,11 +1064,12 @@ export function useGitSync(options: UseGitSyncOptions) {
         const committed = await client.commitAndSyncShas({
           owner: repo.owner,
           repo: repo.name,
-          branch: tree.branch,
-          baseCommit: tree.headCommit,
+          branch: rawTree.branch,
+          baseCommit: rawTree.headCommit,
           baseShas: identicalShas,
           message: trimmedMessage,
           changes,
+          rootPath,
         });
         nextCommitSha = committed.commitSha;
         nextBaseShas = committed.baseShas;
@@ -985,7 +1078,8 @@ export function useGitSync(options: UseGitSyncOptions) {
       const nextRemote: ProjectRemote = {
         owner: repo.owner,
         repo: repo.name,
-        branch: tree.branch,
+        branch: rawTree.branch,
+        ...(rootPath ? { rootPath } : {}),
         baseCommit: nextCommitSha,
         baseShas: nextBaseShas,
         ...(unloadedPaths.length > 0 ? { unloadedPaths } : {}),
@@ -1035,6 +1129,7 @@ export function useGitSync(options: UseGitSyncOptions) {
     refreshRepos,
     connectGitHub,
     disconnectGitHub,
+    listRepoSubdirs,
     openRemoteRepo,
     pullUpdatesIfNeeded,
     checkpointSave,

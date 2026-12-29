@@ -33,7 +33,9 @@ interface ProjectsViewProps {
   onGitHubConnect?: () => void;
   onGitHubDisconnect?: () => void;
   onGitHubRefreshRepos?: () => void;
-  onGitHubOpenRepo?: (repo: RemoteRepoSummary) => void;
+  onGitHubLoadSubdirs?: (repo: RemoteRepoSummary) => Promise<string[]>;
+  onGitHubOpenRepo?: (repo: RemoteRepoSummary, rootPath?: string) => void;
+  onOpenGuide?: () => void;
   onOpen: (id: string) => void;
   onCreate: (templateId: TemplateId, title: string) => void;
   onRename: (id: string, title: string) => void;
@@ -73,7 +75,9 @@ export function ProjectsView(props: ProjectsViewProps) {
       ? `${project.remote.owner}/${project.remote.repo}`
       : project.title;
     try {
-      await navigator.clipboard.writeText(buildMcpConfigSnippet(repoName));
+      await navigator.clipboard.writeText(
+        buildMcpConfigSnippet(repoName, project.remote?.rootPath),
+      );
       setCopyFailedProjectId(undefined);
       setCopiedProjectId(project.id);
     } catch {
@@ -87,6 +91,17 @@ export function ProjectsView(props: ProjectsViewProps) {
     }, 2000);
   };
   const [saveTarget, setSaveTarget] = createSignal<ProjectRecord>();
+  const [repoRootPaths, setRepoRootPaths] = createSignal<Record<string, string>>({});
+  const [repoSubdirs, setRepoSubdirs] = createSignal<Record<string, string[]>>({});
+  const setRepoRootPath = (fullName: string, value: string) => {
+    setRepoRootPaths((prev) => ({ ...prev, [fullName]: value }));
+  };
+  const loadSubdirs = (repo: RemoteRepoSummary) => {
+    if (!props.onGitHubLoadSubdirs || repoSubdirs()[repo.fullName]) return;
+    void props.onGitHubLoadSubdirs(repo).then((dirs) => {
+      setRepoSubdirs((prev) => ({ ...prev, [repo.fullName]: dirs }));
+    });
+  };
 
   // 新規作成ダイアログ内のテンプレート操作メニュー・改名・読込エラー
   const [openTemplateMenuId, setOpenTemplateMenuId] = createSignal<string>();
@@ -381,10 +396,22 @@ export function ProjectsView(props: ProjectsViewProps) {
       <main class="projects-main">
         <header class="projects-header">
           <h1 class="projects-title">{t("projects.heading")}</h1>
-          <button type="button" class="button projects-new-button" onClick={openCreateDialog}>
-            <Icon name="plus" />
-            <span>{t("projects.new")}</span>
-          </button>
+          <div class="projects-header-actions">
+            <Show when={props.onOpenGuide}>
+              <button
+                type="button"
+                class="button theme-toggle projects-guide-button"
+                onClick={() => props.onOpenGuide?.()}
+              >
+                <Icon name="help-circle" />
+                <span>{t("guide.open")}</span>
+              </button>
+            </Show>
+            <button type="button" class="button projects-new-button" onClick={openCreateDialog}>
+              <Icon name="plus" />
+              <span>{t("projects.new")}</span>
+            </button>
+          </div>
         </header>
 
         <Show
@@ -421,7 +448,9 @@ export function ProjectsView(props: ProjectsViewProps) {
                             >
                               <Icon name="git-branch" />
                               <span class="git-mono">
-                                {rem().owner}/{rem().repo}
+                                {rem().rootPath
+                                  ? `${rem().owner}/${rem().repo}/${rem().rootPath}`
+                                  : `${rem().owner}/${rem().repo}`}
                               </span>
                             </span>
                           )}
@@ -645,23 +674,47 @@ export function ProjectsView(props: ProjectsViewProps) {
                 >
                   <ul class="projects-repo-list">
                     <For each={props.githubRepos ?? []}>
-                      {(repo) => (
-                        <li class="projects-repo-row">
-                          <button
-                            type="button"
-                            class="projects-repo-open"
-                            disabled={props.githubOpeningRepoFullName !== undefined}
-                            onClick={() => props.onGitHubOpenRepo?.(repo)}
-                          >
+                      {(repo) => {
+                        const listId = `repo-subdirs-${repo.id}`;
+                        return (
+                          <li class="projects-repo-row">
                             <span class="projects-repo-name git-mono">{repo.fullName}</span>
-                            <span class="projects-repo-action">
+                            <input
+                              type="text"
+                              class="projects-repo-root-input git-mono"
+                              list={listId}
+                              aria-label={t("gitSync.rootPathInputAria", {
+                                fullName: repo.fullName,
+                              })}
+                              placeholder={t("gitSync.rootPathPlaceholder")}
+                              value={repoRootPaths()[repo.fullName] ?? ""}
+                              disabled={props.githubOpeningRepoFullName !== undefined}
+                              onFocus={() => loadSubdirs(repo)}
+                              onInput={(event) =>
+                                setRepoRootPath(repo.fullName, event.currentTarget.value)
+                              }
+                            />
+                            <datalist id={listId}>
+                              <For each={repoSubdirs()[repo.fullName] ?? []}>
+                                {(dir) => <option value={dir} />}
+                              </For>
+                            </datalist>
+                            <button
+                              type="button"
+                              class="button theme-toggle projects-repo-open-btn"
+                              aria-label={t("gitSync.openRepoAria", { fullName: repo.fullName })}
+                              disabled={props.githubOpeningRepoFullName !== undefined}
+                              onClick={() =>
+                                props.onGitHubOpenRepo?.(repo, repoRootPaths()[repo.fullName])
+                              }
+                            >
                               {props.githubOpeningRepoFullName === repo.fullName
                                 ? t("gitSync.openingRepo")
                                 : t("gitSync.openRepo")}
-                            </span>
-                          </button>
-                        </li>
-                      )}
+                            </button>
+                          </li>
+                        );
+                      }}
                     </For>
                   </ul>
                   <Show when={props.githubSession?.installUrl}>

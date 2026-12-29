@@ -16,6 +16,7 @@ Eliss uses a hybrid license (see [`NOTICE`](NOTICE) for the full boundary):
   - `.review/` sidecar format specification (`docs/review-format.md`)
   - `schema/`
   - `packages/review-core/` (shared library, CLI, and stdio MCP server)
+  - `skills/` (Agent Skills definitions, including `skills/eliss-review/SKILL.md`)
   - `examples/`
 - **AGPL-3.0-or-later** ([`LICENSE`](LICENSE)):
   - Web application and Cloudflare Workers server (`web/`)

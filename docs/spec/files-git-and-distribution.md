@@ -10,13 +10,14 @@
 | --- | --- | --- |
 | Git リポジトリ（本文 + `.review/`） | 原稿（`.typ` / `.tex`）、素材ファイル、`.review/threads/*.json`、`.review/authors.json` | 唯一の正式な記録（Stage 2 以降） |
 | ブラウザ `localStorage` | ログイン不要エディタの原稿、レイアウト設定（`eliss-web:layout`）、テーマ（`eliss-web:theme`）、ページ上限（`eliss-web:max-pages`） | 端末ローカルの一時状態・設定 |
-| ブラウザ IndexedDB | ログイン不要デモおよび GitHub 紐づけ済みプロジェクトのローカル作業コピー（`ProjectRepository` の既定実装 `IndexedDbProjectRepository` が 400ms 自動保存で読み書きする）。GitHub 連携時は `ProjectRecord.remote`（`owner` / `repo` / `branch` / `baseCommit` / `baseShas`）を保持する | 端末ローカルの作業コピー。Stage 2 でも差し替えず、明示チェックポイント保存で GitHub へ同期する（[ADR 0008](../adr/0008-github-app-user-token-and-encrypted-cookie.md)） |
+| ブラウザ IndexedDB | ログイン不要デモおよび GitHub 紐づけ済みプロジェクトのローカル作業コピー（`ProjectRepository` の既定実装 `IndexedDbProjectRepository` が 400ms 自動保存で読み書きする）。GitHub 連携時は `ProjectRecord.remote`（`owner` / `repo` / `branch` / 任意の `rootPath` / `baseCommit` / `baseShas`）を保持する | 端末ローカルの作業コピー。Stage 2 でも差し替えず、明示チェックポイント保存で GitHub へ同期する（[ADR 0008](../adr/0008-github-app-user-token-and-encrypted-cookie.md)） |
 | ブラウザ OPFS | LaTeX（retex）キャッシュなど再取得・再生成できる大きなデータ（ADR 0002） | 再生成可能なキャッシュ |
 | サーバー側（Cloudflare Workers + Hono） | GitHub App のユーザー認可（PKCE 付き全画面リダイレクト・AES-GCM 暗号化 Cookie セッション）と GitHub REST API の薄い中継（`/api/*` のみ、Stage 2 で導入） | 状態を保持しない中継層（DB レス） |
 
 - プロジェクトのローカル一覧・作成・開く・自動保存・名前変更・削除は `ProjectRepository`（`web/src/project-repository.ts`）の境界を通します。GitHub との同期・チェックポイント保存は別モジュール（`GitHubRemote` 相当）へ分離し、自動保存（400ms）は常に IndexedDB のみに書き込みます。
 - チェックポイント保存時に `baseCommit` が先頭と一致しない場合はサーバー側でマージせず `409` を返します。クライアントは開いたときと同じ取り込み処理で GitHub 側の変更を取り込み、変更パスが重ならなければ自動再試行、重なれば「GitHub の版を取り込み、自分の変更は新しいローカルプロジェクトへ退避する」か「キャンセル」の 2 択を提示します。`.review/threads/*.json` と `.review/authors.json` も原稿と同じ 1 つの commit に含めます。
 - リモート取り込み時は `ProjectRemote` に次の補助メタデータを保持します。
+  - `rootPath`: 複数論文を含むモノレポで紐づけるサブディレクトリ（先頭/末尾スラッシュなし、`..`・`.`・`.git`・絶対パス・バックスラッシュ・制御文字を拒否）。指定時は `rootPath + "/"` で始まるパスだけを相対パスへ変換して読み込み、`rootPath` 外のファイルは `baseShas`・`unloadedPaths`・`delete` の対象に混ぜません。既存ファイルや親パスと衝突する指定および「開く」時の 0 件指定はエラーで拒否します。
   - `unloadedPaths`: tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8）。ローカルから同名ファイルを追加して保存しようとした場合は上書きを防ぎエラーで止めます。
   - `crlfPaths`: 元のファイルが純 CRLF のテキストパス。エディタ内部は LF に統一しつつ、SHA 計算と commit 送信時に CRLF へ戻して偽差分を防ぎます。
   - `mixedEolShas`: 改行混在（LF と CRLF が混在する）ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は元の `baseShas` を維持し、編集・commit したパスは以後の比較から外します。
@@ -53,7 +54,7 @@
 
 ### OSS / ライセンス境界
 
-- 確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう MIT とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は AGPL-3.0-or-later とします。
+- 確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・Agent Skills（`skills/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう MIT とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は AGPL-3.0-or-later とします。
 - 適用状況（2026-12-29 時点）: ルート `LICENSE`（GNU AGPL v3.0）、`packages/review-core/LICENSE`（MIT）、`NOTICE`（境界一覧）、各 `package.json` の `"license"` フィールド（ルート・`web/` は `AGPL-3.0-or-later`、`packages/review-core/` は `MIT`）、`THIRD_PARTY_LICENSES.md` を整合済みです。
 - Copier 更新時の注意: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み。追跡: [Hyd3-14/repo-template#111](https://github.com/Hyd3-14/repo-template/issues/111)）。本リポジトリ側では `tests/test_license.py`（`mise run validate` で実行）により、`LICENSE` の MIT への意図しない上書きや `package.json` のライセンス不整合を自動検知します。
 

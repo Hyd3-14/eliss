@@ -356,6 +356,7 @@ export const ja = {
   "gitSync.installApp": "GitHub App でリポジトリを追加",
   "gitSync.refreshRepos": "再読み込み",
   "gitSync.openRepo": "開く",
+  "gitSync.openRepoAria": "{fullName} を開く",
   "gitSync.openingRepo": "読み込み中",
   "gitSync.linkedAria": "GitHub 連携: {fullName}",
   "gitSync.confirmDeleteLocal":
@@ -395,6 +396,12 @@ export const ja = {
   "gitSync.error.network": "通信に失敗しました。再試行してください。",
   "gitSync.error.server": "サーバーエラーが発生しました。",
   "gitSync.error.invalid": "入力またはリクエストが不正です。",
+  "gitSync.error.invalid_root_path":
+    "サブディレクトリの形式が不正です（先頭・末尾の / や ..、.git は使えません）。",
+  "gitSync.error.root_path_collision":
+    "指定したサブディレクトリは既存ファイルと衝突するため操作できません: {paths}",
+  "gitSync.error.root_path_not_found":
+    "指定したサブディレクトリが見つからないか、対象ファイルがありません: {path}",
   "gitSync.error.unloaded_collision":
     "未読み込みの GitHub 上のファイルと同名のため保存を中止しました: {paths}",
   "gitSync.error.promote_collision": "選択したリポジトリに同名のファイルが既にあります: {paths}",
@@ -404,10 +411,42 @@ export const ja = {
   "gitSync.promoteTitle": "GitHub リポジトリへ保存",
   "gitSync.repoLabel": "保存先リポジトリ",
   "gitSync.repoPlaceholder": "リポジトリを選択",
+  "gitSync.rootPathLabel": "サブディレクトリ（任意）",
+  "gitSync.rootPathPlaceholder": "例: papers/css-2026（省略可 = ルート）",
+  "gitSync.rootPathInputAria": "{fullName} のサブディレクトリ",
   "gitSync.defaultInitialMessage": "Initial commit",
   "mcp.copyConfig": "MCP 設定をコピー",
   "mcp.copied": "MCP 設定をコピーしました",
   "mcp.copyFailed": "コピーに失敗しました",
+
+  // ガイド
+  "guide.open": "ガイド",
+  "guide.title": "ガイド",
+  "guide.tab.quickstart": "はじめかた",
+  "guide.tab.github": "GitHub 連携",
+  "guide.tab.ai": "AI 連携",
+  "guide.quickstart.step1.title": "ブラウザだけでコンパイル",
+  "guide.quickstart.step1.body": "Typst / LaTeX を編集すると自動で PDF が更新されます。",
+  "guide.quickstart.step2.title": "PDF をドラッグしてコメント",
+  "guide.quickstart.step2.body": "PDF の該当箇所を選択すると、対応行に紐づくコメントを作れます。",
+  "guide.quickstart.step3.title": "Suggestion を 1 クリック採用",
+  "guide.quickstart.step3.body": "コメントに付いた置換案を「採用」で原稿へ反映できます。",
+  "guide.github.step1.title": "Private リポジトリを作成",
+  "guide.github.step1.body": "GitHub で論文用の Private リポジトリを用意します。",
+  "guide.github.step2.title": "先生・共著者を Collaborator 招待",
+  "guide.github.step2.body": "リポジトリの Settings → Collaborators から招待します。",
+  "guide.github.step3.title": "Eliss GitHub App を 1 リポ許可して接続",
+  "guide.github.step3.body": "必要な論文リポジトリ 1 つだけを選んで接続します。",
+  "guide.github.step4.title": "チェックポイント保存（モノレポは rootPath 指定）",
+  "guide.github.step4.body":
+    "編集の区切りで保存します。複数論文リポはサブディレクトリを指定して開きます。",
+  "guide.ai.skillHeading": "Agent Skill をインストール",
+  "guide.ai.skillCommand": "npx skills add Hyd3-14/eliss",
+  "guide.ai.copySkill": "コマンドをコピー",
+  "guide.ai.skillCopied": "コピーしました",
+  "guide.ai.mcpHeading": "stdio MCP 設定",
+  "guide.ai.copyMcp": "設定 JSON をコピー",
+  "guide.ai.copyFailed": "コピーに失敗しました",
 } as const;
 
 export type MessageKey = keyof typeof ja;
