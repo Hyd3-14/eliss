@@ -30,6 +30,7 @@ export type GitSyncState = "idle" | "syncing" | "saving" | "saved" | "conflict" 
 
 export interface GitSyncErrorInfo {
   readonly kind: GitHubApiErrorKind;
+  readonly errorCode?: string;
   readonly retryAfter?: string;
   readonly rateLimitReset?: string;
   readonly message?: string;
@@ -97,6 +98,7 @@ function toErrorInfo(error: unknown): GitSyncErrorInfo {
   if (error instanceof GitHubApiError) {
     return {
       kind: error.kind,
+      ...(error.errorCode ? { errorCode: error.errorCode } : {}),
       retryAfter: error.retryAfter,
       rateLimitReset: error.rateLimitReset,
       message: error.message,
@@ -575,7 +577,7 @@ export function useGitSync(options: UseGitSyncOptions) {
       if (treeResult.notModified) return;
       const tree = treeResult.data;
       if (tree.empty || tree.headCommit === null) {
-        setReposError({ kind: "not_found" });
+        setReposError({ kind: "not_found", errorCode: "repository_empty" });
         return;
       }
       const fetched = await client.fetchFilesForTree(repo.owner, repo.name, tree);
@@ -726,7 +728,7 @@ export function useGitSync(options: UseGitSyncOptions) {
     const current = conflict();
     if (!current) return false;
     if (current.remoteTree.empty || current.remoteTree.headCommit === null) {
-      setSyncError({ kind: "not_found", message: "repository_empty" });
+      setSyncError({ kind: "not_found", errorCode: "repository_empty" });
       setSyncState("error");
       return false;
     }

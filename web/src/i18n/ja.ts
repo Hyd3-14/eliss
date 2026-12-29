@@ -390,6 +390,8 @@ export const ja = {
   "gitSync.error.forbidden": "このリポジトリへの操作権限がありません。",
   "gitSync.error.conflict": "GitHub 側が先に更新されています。",
   "gitSync.error.not_found": "対象のリポジトリまたはファイルが見つかりません。",
+  "gitSync.error.repository_empty":
+    "このリポジトリはまだ空です。ローカル原稿を開き、右上メニューの『GitHub リポジトリへ保存』から初回コミットを作成してください。",
   "gitSync.error.network": "通信に失敗しました。再試行してください。",
   "gitSync.error.server": "サーバーエラーが発生しました。",
   "gitSync.error.invalid": "入力またはリクエストが不正です。",

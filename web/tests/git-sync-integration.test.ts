@@ -1956,10 +1956,53 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     Object.assign(currentConflict!.remoteTree, { empty: true, headCommit: null, files: [] });
 
     expect(await h.gitSync.resolveConflictTakeRemote()).toBe(false);
+    expect(h.gitSync.syncError()).toEqual({ kind: "not_found", errorCode: "repository_empty" });
     expect(h.store.files()["main.typ"]).toBe("local\n");
     const reloaded = await repository.open(created!.id);
     expect(reloaded?.project.files["main.typ"]).toBe("local\n");
     expect(reloaded?.remote?.baseCommit).toBe(baseCommit);
+    h.dispose();
+  });
+
+  it("openRemoteRepo は空リポジトリで repository_empty の案内エラーを設定する", async () => {
+    const emptyFetch: typeof fetch = async (input) => {
+      const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+      if (url.pathname === "/api/session") {
+        return jsonRes({ login: "octocat", userId: 1, expiresAt: Date.now() + 3600_000 });
+      }
+      if (url.pathname === "/api/repos") {
+        return jsonRes({ repositories: [], hasAllRepositoriesSelection: false });
+      }
+      if (url.pathname.endsWith("/tree")) {
+        return jsonRes({
+          branch: "main",
+          headCommit: null,
+          treeSha: null,
+          truncated: false,
+          empty: true,
+          files: [],
+        });
+      }
+      return jsonRes({ error: "not_found" }, 404);
+    };
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const h = createHarness(repository, { ...makeFakeGitHub(), fetchImpl: emptyFetch });
+    await waitTicks();
+
+    await h.gitSync.openRemoteRepo({
+      id: 2,
+      owner: "octocat",
+      name: "empty-repo",
+      fullName: "octocat/empty-repo",
+      defaultBranch: "main",
+      private: true,
+      installationId: 10,
+      repositorySelection: "selected",
+    });
+
+    expect(h.gitSync.reposError()).toEqual({ kind: "not_found", errorCode: "repository_empty" });
+    expect(await repository.list()).toHaveLength(0);
     h.dispose();
   });
 });
