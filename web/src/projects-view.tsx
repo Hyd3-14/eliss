@@ -75,7 +75,9 @@ export function ProjectsView(props: ProjectsViewProps) {
       ? `${project.remote.owner}/${project.remote.repo}`
       : project.title;
     try {
-      await navigator.clipboard.writeText(buildMcpConfigSnippet(repoName));
+      await navigator.clipboard.writeText(
+        buildMcpConfigSnippet(repoName, project.remote?.rootPath),
+      );
       setCopyFailedProjectId(undefined);
       setCopiedProjectId(project.id);
     } catch {

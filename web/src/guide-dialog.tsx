@@ -26,6 +26,7 @@ const GITHUB_STEPS: readonly { title: MessageKey; body: MessageKey }[] = [
 
 export interface GuideDialogProps {
   repoName?: string;
+  rootPath?: string;
   initialTab?: GuideTab;
   onClose: () => void;
 }
@@ -39,7 +40,7 @@ export function GuideDialog(props: GuideDialogProps) {
   let skillTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   let mcpTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
-  const mcpSnippet = () => buildMcpConfigSnippet(props.repoName);
+  const mcpSnippet = () => buildMcpConfigSnippet(props.repoName, props.rootPath);
 
   const copyText = async (
     text: string,

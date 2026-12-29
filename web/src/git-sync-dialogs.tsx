@@ -8,6 +8,19 @@ export function formatGitSyncError(error: GitSyncErrorInfo): string {
   if (error.errorCode === "repository_empty") {
     return t("gitSync.error.repository_empty");
   }
+  if (error.errorCode === "invalid_root_path") {
+    return t("gitSync.error.invalid_root_path");
+  }
+  if (error.errorCode === "root_path_collision") {
+    return t("gitSync.error.root_path_collision", {
+      paths: (error.paths ?? []).join(", "),
+    });
+  }
+  if (error.errorCode === "root_path_not_found") {
+    return t("gitSync.error.root_path_not_found", {
+      path: error.message ?? "",
+    });
+  }
   if (error.kind === "rate_limited") {
     if (error.retryAfter) {
       return t("gitSync.error.rate_limited_retry", { value: error.retryAfter });
@@ -102,8 +115,14 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
           dialogRef.showModal();
           queueMicrotask(() => inputRef?.focus());
         }
-      } else if (dialogRef.open) {
-        dialogRef.close();
+      } else {
+        if (props.promoteMode) {
+          setPromoteRootPath("");
+          setSubdirCandidates([]);
+        }
+        if (dialogRef.open) {
+          dialogRef.close();
+        }
       }
     },
   );
@@ -114,6 +133,8 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
       if (!props.promoteMode || !list || list.length === 0) return;
       if (!list.some((r) => r.fullName === selectedRepoFullName())) {
         setSelectedRepoFullName(list[0]!.fullName);
+        setPromoteRootPath("");
+        setSubdirCandidates([]);
       }
     },
   );

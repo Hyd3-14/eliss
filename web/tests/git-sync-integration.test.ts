@@ -1982,8 +1982,15 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       "papers//css",
       "papers\\css",
       "C:/papers",
+      ".git",
+      "papers/.git",
+      ".GIT/hooks",
       "papers\0css",
       "papers\ncss",
+      "\nthesis",
+      "papers\u0085css",
+      "papers\u200bcss",
+      "\ufeffthesis",
     ]) {
       expect(() => normalizeRemoteRootPath(invalid)).toThrow();
     }
@@ -1999,6 +2006,7 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
       "thesis/.review/threads/t1.json",
       JSON.stringify({ id: "t1", file: "main.tex", status: "open", comments: [] }),
     );
+    const thesis2Sha = await gh.putFile("thesis-2/main.typ", "= Thesis 2\nPREFIX TRAP\n");
     const otherPaperSha = await gh.putFile("other-paper/main.typ", "= Other Paper\nDO NOT TOUCH\n");
     const readmeSha = await gh.putFile("README.md", "# Monorepo\nDO NOT DELETE\n");
 
@@ -2065,11 +2073,12 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     const lastCommit = gh.commits[gh.commits.length - 1]!;
     expect(lastCommit.changes.every((c) => c.path.startsWith("thesis/"))).toBe(true);
     expect(lastCommit.changes.some((c) => "delete" in c && c.delete)).toBe(false);
-    // リモートの他論文・README.md が一切変更・削除されていないこと
+    // リモートの他論文・thesis-2・README.md が一切変更・削除されていないこと
+    expect(gh.files.get("thesis-2/main.typ")).toBe(thesis2Sha);
     expect(gh.files.get("other-paper/main.typ")).toBe(otherPaperSha);
     expect(gh.files.get("README.md")).toBe(readmeSha);
 
-    // 2. 409 衝突発生 -> リモート版取り込みでも他論文・README.md が守られ、thesis/ 外が混入しないこと
+    // 2. 409 衝突発生 -> リモート版取り込みでも他論文・thesis-2・README.md が守られ、thesis/ 外が混入しないこと
     h.store.setFiles({
       ...h.store.files(),
       "main.tex": "\\documentclass{article}\n\\begin{document}\nlocal-edit\n\\end{document}\n",
@@ -2094,8 +2103,66 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     ]);
     expect(h.store.activeProject()?.remote?.rootPath).toBe("thesis");
     expect(h.store.activeProject()?.remote?.unloadedPaths).toBeUndefined();
+    expect(gh.files.get("thesis-2/main.typ")).toBe(thesis2Sha);
     expect(gh.files.get("other-paper/main.typ")).toBe(otherPaperSha);
     expect(gh.files.get("README.md")).toBe(readmeSha);
+
+    h.dispose();
+  });
+
+  it("rootPath が既存ファイルと衝突する場合や存在しないサブディレクトリを開く場合は拒否する", async () => {
+    const gh = makeFakeGitHub();
+    const readmeSha = await gh.putFile("README.md", "# Monorepo\n");
+    const mainSha = await gh.putFile("thesis/main.tex", "v1\n");
+
+    const baseStore = createStorageFallbackStore(localStorage);
+    const repository = new IndexedDbProjectRepository({ store: baseStore });
+    const h = createHarness(repository, gh);
+    await waitTicks();
+
+    const repoSummary = {
+      id: 1,
+      owner: "octocat",
+      name: "paper",
+      fullName: "octocat/paper",
+      defaultBranch: "main",
+      private: true,
+      installationId: 10,
+      repositorySelection: "selected" as const,
+    };
+
+    const beforeCount = (await repository.list()).length;
+
+    // 1. openRemoteRepo: 既存ファイル自身・親パス衝突を拒否
+    await h.gitSync.openRemoteRepo(repoSummary, "README.md");
+    expect(h.gitSync.reposError()?.errorCode).toBe("root_path_collision");
+    await h.gitSync.openRemoteRepo(repoSummary, "thesis/main.tex");
+    expect(h.gitSync.reposError()?.errorCode).toBe("root_path_collision");
+    await h.gitSync.openRemoteRepo(repoSummary, "README.md/sub");
+    expect(h.gitSync.reposError()?.errorCode).toBe("root_path_collision");
+
+    // 2. openRemoteRepo: 存在しないサブディレクトリ（0件）を拒否し空プロジェクトを作らない
+    await h.gitSync.openRemoteRepo(repoSummary, "thesiss");
+    expect(h.gitSync.reposError()?.errorCode).toBe("root_path_not_found");
+    expect((await repository.list()).length).toBe(beforeCount);
+
+    // 3. promoteToGitHub: 既存ファイル衝突は拒否して commit を送らない
+    await h.store.handleCreateProject("typst-paper", "モノレポ昇格テスト下書き");
+    await waitTicks();
+    expect(await h.gitSync.promoteToGitHub(repoSummary, "bad promote", "README.md")).toBe(false);
+    expect(h.gitSync.syncError()?.errorCode).toBe("root_path_collision");
+    expect(await h.gitSync.promoteToGitHub(repoSummary, "bad promote", "thesis/main.tex")).toBe(
+      false,
+    );
+    expect(h.gitSync.syncError()?.errorCode).toBe("root_path_collision");
+    expect(gh.commits).toHaveLength(0);
+
+    // 4. promoteToGitHub: 空サブディレクトリへの新規昇格は許可する
+    expect(await h.gitSync.promoteToGitHub(repoSummary, "new paper", "new-paper")).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.commits[0]!.changes.every((c) => c.path.startsWith("new-paper/"))).toBe(true);
+    expect(gh.files.get("README.md")).toBe(readmeSha);
+    expect(gh.files.get("thesis/main.tex")).toBe(mainSha);
 
     h.dispose();
   });

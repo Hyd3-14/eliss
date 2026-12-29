@@ -396,6 +396,12 @@ export const ja = {
   "gitSync.error.network": "通信に失敗しました。再試行してください。",
   "gitSync.error.server": "サーバーエラーが発生しました。",
   "gitSync.error.invalid": "入力またはリクエストが不正です。",
+  "gitSync.error.invalid_root_path":
+    "サブディレクトリの形式が不正です（先頭・末尾の / や ..、.git は使えません）。",
+  "gitSync.error.root_path_collision":
+    "指定したサブディレクトリは既存ファイルと衝突するため操作できません: {paths}",
+  "gitSync.error.root_path_not_found":
+    "指定したサブディレクトリが見つからないか、対象ファイルがありません: {path}",
   "gitSync.error.unloaded_collision":
     "未読み込みの GitHub 上のファイルと同名のため保存を中止しました: {paths}",
   "gitSync.error.promote_collision": "選択したリポジトリに同名のファイルが既にあります: {paths}",

@@ -62,7 +62,14 @@ export interface ProjectRemote {
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
+    if (
+      code <= 0x1f ||
+      (code >= 0x7f && code <= 0x9f) ||
+      (code >= 0x200b && code <= 0x200d) ||
+      code === 0xfeff
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -70,15 +77,15 @@ const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
 
 /**
  * モノレポのサブディレクトリ指定を検証・正規化する。
- * 空文字は undefined（ルート扱い）。先頭/末尾スラッシュ・絶対パス・`..`・`.`・
- * バックスラッシュ・連続スラッシュ・制御文字を拒否する。
+ * 空文字は undefined（ルート扱い）。先頭/末尾スラッシュ・絶対パス・`..`・`.`・`.git`・
+ * バックスラッシュ・連続スラッシュ・制御文字（C0/C1/ゼロ幅）を拒否する。
  */
 export function normalizeRemoteRootPath(value: string): string | undefined {
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-  if (hasControlChar(trimmed)) {
+  if (hasControlChar(value)) {
     throw new Error("Invalid rootPath: control characters are not allowed");
   }
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
   if (trimmed.includes("\\")) {
     throw new Error("Invalid rootPath: backslashes are not allowed");
   }
@@ -90,7 +97,7 @@ export function normalizeRemoteRootPath(value: string): string | undefined {
   }
   const segments = trimmed.split("/");
   for (const seg of segments) {
-    if (seg === "" || seg === "." || seg === "..") {
+    if (seg === "" || seg === "." || seg === ".." || seg.toLowerCase() === ".git") {
       throw new Error(`Invalid rootPath segment: "${seg}"`);
     }
   }

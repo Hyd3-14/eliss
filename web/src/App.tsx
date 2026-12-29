@@ -737,6 +737,7 @@ export function App(props: AppProps) {
               ? `${store.activeProject()!.remote!.owner}/${store.activeProject()!.remote!.repo}`
               : store.activeProject()?.title
           }
+          rootPath={store.activeProject()?.remote?.rootPath}
           onClose={closeGuide}
         />
       </Show>

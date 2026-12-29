@@ -31,6 +31,15 @@ class LicenseBoundaryTest(unittest.TestCase):
         text = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
         mit_section = text.split("MIT License", 1)[1].split("GNU Affero", 1)[0]
         self.assertIn("`skills/`", mit_section)
+        for rel in (
+            "CONTRIBUTING.md",
+            "README.md",
+            "README.ja.md",
+            "docs/spec/files-git-and-distribution.md",
+        ):
+            with self.subTest(path=rel):
+                doc = (REPO_ROOT / rel).read_text(encoding="utf-8")
+                self.assertIn("`skills/`", doc)
 
 
 if __name__ == "__main__":

@@ -136,7 +136,7 @@ Eliss はハイブリッドライセンスを採用している。
 
 | 対象 | ライセンス | ファイル |
 | --- | --- | --- |
-| `packages/review-core/`、`schema/`、`docs/review-format.md`、`examples/` | MIT | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
+| `packages/review-core/`、`skills/`、`schema/`、`docs/review-format.md`、`examples/` | MIT | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
 | `web/` およびその他のリポジトリ既定 | AGPL-3.0-or-later | [`LICENSE`](LICENSE) |
 | 同梱フォント・アイコン | 各サードパーティライセンス | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) |
 

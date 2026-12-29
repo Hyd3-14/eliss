@@ -28,7 +28,11 @@ describe("GuideDialog", () => {
     cleanup = render(
       () => (
         <LocaleProvider value={loc}>
-          <GuideDialog repoName="Hyd3-14/sample-paper" onClose={onClose} />
+          <GuideDialog
+            repoName="Hyd3-14/sample-paper"
+            rootPath="papers/css-2026"
+            onClose={onClose}
+          />
         </LocaleProvider>
       ),
       container,
@@ -59,6 +63,6 @@ describe("GuideDialog", () => {
     mcpBtn.click();
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText.mock.calls[1]?.[0]).toContain("eliss-review");
-    expect(writeText.mock.calls[1]?.[0]).toContain("sample-paper");
+    expect(writeText.mock.calls[1]?.[0]).toContain("sample-paper/papers/css-2026");
   });
 });

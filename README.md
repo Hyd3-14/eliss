@@ -139,7 +139,7 @@ Eliss uses a **hybrid license** so the open review specification and CLI/MCP too
 
 | Scope | License | File |
 | --- | --- | --- |
-| `packages/review-core/`, `schema/`, `docs/review-format.md`, `examples/` | MIT | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
+| `packages/review-core/`, `skills/`, `schema/`, `docs/review-format.md`, `examples/` | MIT | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
 | `web/` and all other repository files (default) | AGPL-3.0-or-later | [`LICENSE`](LICENSE) |
 | Bundled fonts and icon marks | Third-party licenses | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) |
 

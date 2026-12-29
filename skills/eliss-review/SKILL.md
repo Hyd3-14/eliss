@@ -16,7 +16,12 @@ Respond to Eliss `.review/` sidecar threads safely and minimally without overwri
 
 ## Recommended Loop (CLI)
 
-Run commands via the `eliss-review` CLI (`packages/review-core/src/cli.ts`):
+Run commands via `node <eliss>/packages/review-core/src/cli.ts` (zero-build, Node.js 22.18+) or the `eliss-review` CLI if installed in your environment (examples below use `eliss-review`):
+
+```sh
+# Direct invocation without global install:
+node /path/to/eliss/packages/review-core/src/cli.ts --project <dir> list --status open --json
+```
 
 1. **List / export open threads**:
    ```sh

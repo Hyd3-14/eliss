@@ -392,6 +392,12 @@ export const en: Messages = {
   "gitSync.error.network": "Network request failed. Please try again.",
   "gitSync.error.server": "Server error occurred.",
   "gitSync.error.invalid": "Invalid request.",
+  "gitSync.error.invalid_root_path":
+    "Invalid subdirectory path (leading/trailing /, .., and .git are not allowed).",
+  "gitSync.error.root_path_collision":
+    "The specified subdirectory collides with an existing file: {paths}",
+  "gitSync.error.root_path_not_found":
+    "The specified subdirectory was not found or contains no files: {path}",
   "gitSync.error.unloaded_collision":
     "Stopped save because a file collides with an unloaded file on GitHub: {paths}",
   "gitSync.error.promote_collision":

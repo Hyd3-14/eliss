@@ -142,6 +142,7 @@ Eliss の採用は「先生が面倒くさがらずに使えること」と「�
 - コメントと Suggestion は Git の変更として保存され、学生の執筆画面と CLI / MCP にそのまま反映されます。
 
 > 現状はローカル複数プロジェクトの一覧画面（`/?view=projects`）・テンプレート作成・エディタヘッダー（`.header-brand`）からの戻り導線を IndexedDB 保存（既存 `localStorage` からの非破壊移行＋フォールバック付き）で実装済みです（[#61](https://github.com/Hyd3-14/eliss/issues/61)）。Git リポジトリの一覧接続と共有 URL 経由のコメント・Suggestion 保存は [#9](https://github.com/Hyd3-14/eliss/issues/9) の実装とあわせて接続します。
+> アプリ内ガイドダイアログ（`web/src/guide-dialog.tsx`）をヘッダーの `?` ボタンとプロジェクト一覧の「ガイド」ボタンから開けるようにし、3 タブ（はじめかた / GitHub 連携 / AI 連携）でブラウザ完結の流れ・Collaborator 招待・モノレポ `rootPath` 指定・`npx skills add Hyd3-14/eliss` と stdio MCP 設定のコピー導線を提供します。Agent Skill の定義は `skills/eliss-review/SKILL.md` に同梱します（MIT ライセンス対象）。
 
 ### 学生（GitHub 連携から共有リンク発行まで）
 

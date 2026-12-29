@@ -13,6 +13,7 @@ import {
   computeAllBlobShas,
   createGitHubRemote,
   diffShas,
+  findRootPathFileConflict,
   GitHubApiError,
   listMonorepoSubdirs,
   scopeTreeToRootPath,
@@ -589,6 +590,7 @@ export function useGitSync(options: UseGitSyncOptions) {
       } catch (err) {
         setReposError({
           kind: "invalid",
+          errorCode: "invalid_root_path",
           message: err instanceof Error ? err.message : "invalid_root_path",
         });
         return;
@@ -617,7 +619,24 @@ export function useGitSync(options: UseGitSyncOptions) {
         setReposError({ kind: "not_found", errorCode: "repository_empty" });
         return;
       }
+      const conflictPath = findRootPathFileConflict(rawTree, rootPath);
+      if (conflictPath) {
+        setReposError({
+          kind: "invalid",
+          errorCode: "root_path_collision",
+          paths: [conflictPath],
+        });
+        return;
+      }
       const scopedTree = scopeTreeToRootPath(rawTree, rootPath);
+      if (rootPath && scopedTree.files.length === 0) {
+        setReposError({
+          kind: "not_found",
+          errorCode: "root_path_not_found",
+          message: rootPath,
+        });
+        return;
+      }
       const fetched = await client.fetchFilesForTree(repo.owner, repo.name, scopedTree);
       const entry = pickInitialEntry(fetched.files);
       const remote: ProjectRemote = {
@@ -927,6 +946,7 @@ export function useGitSync(options: UseGitSyncOptions) {
     } catch (err) {
       setSyncError({
         kind: "invalid",
+        errorCode: "invalid_root_path",
         message: err instanceof Error ? err.message : "invalid_root_path",
       });
       setSyncState("error");
@@ -992,6 +1012,17 @@ export function useGitSync(options: UseGitSyncOptions) {
       // P2-L: tree が truncated のリポへの昇格は、未掲載の同名ファイル上書きを防ぐため拒否する
       if (rawTree.truncated) {
         setSyncError({ kind: "invalid", message: "truncated_tree" });
+        setSyncState("error");
+        return false;
+      }
+
+      const conflictPath = findRootPathFileConflict(rawTree, rootPath);
+      if (conflictPath) {
+        setSyncError({
+          kind: "invalid",
+          errorCode: "root_path_collision",
+          paths: [conflictPath],
+        });
         setSyncState("error");
         return false;
       }
