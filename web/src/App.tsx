@@ -24,6 +24,7 @@ import { useReviewActions } from "./hooks/use-review-actions";
 import { useWorkspaceLayout } from "./hooks/use-workspace-layout";
 import type { ProjectRepository } from "./project-repository";
 import { ReviewPanel } from "./review-panel";
+import { GuideDialog } from "./guide-dialog";
 import { SettingsDialog } from "./settings-dialog";
 import { SaveTemplateDialog } from "./template-dialogs";
 import { CheckpointSaveDialog, GitConflictDialog } from "./git-sync-dialogs";
@@ -225,6 +226,19 @@ export function App(props: AppProps) {
     flush();
     focusBeforeSettings?.focus();
   };
+  const [guideOpen, setGuideOpen] = createSignal(false);
+  let focusBeforeGuide: HTMLElement | null = null;
+  const openGuide = () => {
+    if (guideOpen()) return;
+    focusBeforeGuide = document.activeElement as HTMLElement | null;
+    setGuideOpen(true);
+  };
+  const closeGuide = () => {
+    if (!guideOpen()) return;
+    setGuideOpen(false);
+    flush();
+    focusBeforeGuide?.focus();
+  };
   const [preflightOpen, setPreflightOpen] = createSignal(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = createSignal(false);
   const [checkpointOpen, setCheckpointOpen] = createSignal(false);
@@ -357,7 +371,9 @@ export function App(props: AppProps) {
             onGitHubConnect={() => void gitSync.connectGitHub("/?view=projects")}
             onGitHubDisconnect={() => void gitSync.disconnectGitHub()}
             onGitHubRefreshRepos={() => void gitSync.refreshRepos()}
-            onGitHubOpenRepo={(repo) => void gitSync.openRemoteRepo(repo)}
+            onGitHubLoadSubdirs={(repo) => gitSync.listRepoSubdirs(repo)}
+            onGitHubOpenRepo={(repo, rootPath) => void gitSync.openRemoteRepo(repo, rootPath)}
+            onOpenGuide={openGuide}
             onOpen={(id) => void store.handleOpenProject(id)}
             onCreate={(tpl, title) => void store.handleCreateProject(tpl, title)}
             onRename={(id, title) => void store.handleRenameProject(id, title)}
@@ -396,6 +412,7 @@ export function App(props: AppProps) {
             onManualCompile={runManualCompile}
             onShowReview={showReview}
             onOpenPalette={openPalette}
+            onOpenGuide={openGuide}
             onOpenSettings={openSettings}
             onLayoutChange={updateLayout}
             onSearchAll={() => showTreeSidebar(true)}
@@ -665,6 +682,7 @@ export function App(props: AppProps) {
                 : ""
             }
             branch={store.activeProject()?.remote?.branch ?? ""}
+            rootPath={store.activeProject()?.remote?.rootPath}
             diff={gitSync.localDiff()}
             unloadedPaths={store.activeProject()?.remote?.unloadedPaths}
             syncState={gitSync.syncState()}
@@ -673,11 +691,12 @@ export function App(props: AppProps) {
             githubRepos={gitSync.repos()}
             githubReposLoading={gitSync.reposLoading()}
             onSave={(message) => gitSync.checkpointSave(message)}
-            onPromote={async (repo, message) => {
-              const ok = await gitSync.promoteToGitHub(repo, message);
+            onPromote={async (repo, message, rootPath) => {
+              const ok = await gitSync.promoteToGitHub(repo, message, rootPath);
               if (ok) setPromoteOpen(false);
               return ok;
             }}
+            onLoadSubdirs={(repo) => gitSync.listRepoSubdirs(repo)}
             onReconnect={() =>
               void gitSync.connectGitHub(window.location.pathname + window.location.search)
             }
@@ -710,6 +729,16 @@ export function App(props: AppProps) {
             onCancel={() => gitSync.cancelConflict()}
           />
         </div>
+      </Show>
+      <Show when={guideOpen()}>
+        <GuideDialog
+          repoName={
+            store.activeProject()?.remote
+              ? `${store.activeProject()!.remote!.owner}/${store.activeProject()!.remote!.repo}`
+              : store.activeProject()?.title
+          }
+          onClose={closeGuide}
+        />
       </Show>
     </LocaleProvider>
   );

@@ -64,6 +64,7 @@ export interface AppHeaderProps {
   onManualCompile: () => void;
   onShowReview: () => void;
   onOpenPalette: () => void;
+  onOpenGuide?: () => void;
   onOpenSettings: () => void;
   onLayoutChange: (patch: Partial<Layout>) => void;
   onSearchAll: () => void;
@@ -226,6 +227,17 @@ export function AppHeader(props: AppHeaderProps) {
         >
           <Icon name="command" />
         </button>
+        <Show when={props.onOpenGuide}>
+          <button
+            type="button"
+            class="icon-button guide-open"
+            aria-label={t("guide.open")}
+            title={t("guide.open")}
+            onClick={() => props.onOpenGuide?.()}
+          >
+            <Icon name="help-circle" />
+          </button>
+        </Show>
         <button
           type="button"
           class="icon-button settings-open"

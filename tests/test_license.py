@@ -27,6 +27,11 @@ class LicenseBoundaryTest(unittest.TestCase):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(data.get("license"), license_id)
 
+    def test_notice_lists_skills_under_mit(self) -> None:
+        text = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
+        mit_section = text.split("MIT License", 1)[1].split("GNU Affero", 1)[0]
+        self.assertIn("`skills/`", mit_section)
+
 
 if __name__ == "__main__":
     unittest.main()

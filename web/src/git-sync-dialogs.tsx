@@ -53,6 +53,7 @@ export interface CheckpointSaveDialogProps {
   open: boolean;
   repoFullName: string;
   branch: string;
+  rootPath?: string;
   diff: ShaDiff;
   unloadedPaths?: readonly string[];
   syncState: GitSyncState;
@@ -62,7 +63,8 @@ export interface CheckpointSaveDialogProps {
   githubRepos?: readonly RemoteRepoSummary[];
   githubReposLoading?: boolean;
   onSave: (message: string) => Promise<boolean>;
-  onPromote?: (repo: RemoteRepoSummary, message: string) => Promise<boolean>;
+  onPromote?: (repo: RemoteRepoSummary, message: string, rootPath?: string) => Promise<boolean>;
+  onLoadSubdirs?: (repo: RemoteRepoSummary) => Promise<string[]>;
   onReconnect: () => void;
   onClose: () => void;
 }
@@ -70,6 +72,8 @@ export interface CheckpointSaveDialogProps {
 export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
   const [message, setMessage] = createSignal("");
   const [selectedRepoFullName, setSelectedRepoFullName] = createSignal("");
+  const [promoteRootPath, setPromoteRootPath] = createSignal("");
+  const [subdirCandidates, setSubdirCandidates] = createSignal<string[]>([]);
   const [validationError, setValidationError] = createSignal<string>();
   const [justSaved, setJustSaved] = createSignal(false);
 
@@ -131,9 +135,10 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
     if (props.promoteMode) {
       const target = selectedRepo();
       if (!target || !props.onPromote) return;
-      const ok = await props.onPromote(target, trimmed);
+      const ok = await props.onPromote(target, trimmed, promoteRootPath());
       if (ok) {
         setMessage("");
+        setPromoteRootPath("");
         setJustSaved(true);
       }
       return;
@@ -204,7 +209,20 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
                     class="projects-title-input git-mono"
                     value={selectedRepoFullName()}
                     disabled={isBusy() || (props.githubRepos?.length ?? 0) === 0}
-                    onChange={(event) => setSelectedRepoFullName(event.currentTarget.value)}
+                    onChange={(event) => {
+                      const nextFullName = event.currentTarget.value;
+                      setSelectedRepoFullName(nextFullName);
+                      setPromoteRootPath("");
+                      setSubdirCandidates([]);
+                      const target = props.githubRepos?.find((r) => r.fullName === nextFullName);
+                      if (target && props.onLoadSubdirs) {
+                        void props.onLoadSubdirs(target).then((dirs) => {
+                          if (selectedRepoFullName() === nextFullName) {
+                            setSubdirCandidates(dirs);
+                          }
+                        });
+                      }
+                    }}
                   >
                     <Show when={(props.githubRepos?.length ?? 0) === 0}>
                       <option value="">{t("gitSync.reposEmpty")}</option>
@@ -215,13 +233,43 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
                   </select>
                 </Show>
               </div>
+              <div class="projects-dialog-field">
+                <label class="projects-field-label" for="git-promote-root-path">
+                  {t("gitSync.rootPathLabel")}
+                </label>
+                <input
+                  id="git-promote-root-path"
+                  type="text"
+                  class="projects-title-input git-mono"
+                  list="git-promote-subdirs"
+                  placeholder={t("gitSync.rootPathPlaceholder")}
+                  value={promoteRootPath()}
+                  disabled={isBusy() || (props.githubRepos?.length ?? 0) === 0}
+                  onFocus={() => {
+                    const target = selectedRepo();
+                    if (target && props.onLoadSubdirs && subdirCandidates().length === 0) {
+                      const fullName = target.fullName;
+                      void props.onLoadSubdirs(target).then((dirs) => {
+                        if (selectedRepoFullName() === fullName) {
+                          setSubdirCandidates(dirs);
+                        }
+                      });
+                    }
+                  }}
+                  onInput={(event) => setPromoteRootPath(event.currentTarget.value)}
+                />
+                <datalist id="git-promote-subdirs">
+                  <For each={subdirCandidates()}>{(dir) => <option value={dir} />}</For>
+                </datalist>
+              </div>
             </Show>
           }
         >
           <div class="git-dialog-meta">
             <Icon name="git-branch" />
             <span class="git-mono">
-              {props.repoFullName} ({props.branch})
+              {props.rootPath ? `${props.repoFullName}/${props.rootPath}` : props.repoFullName} (
+              {props.branch})
             </span>
           </div>
         </Show>

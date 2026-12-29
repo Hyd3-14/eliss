@@ -14,6 +14,7 @@ The following paths are licensed under the MIT License
 (full text in `packages/review-core/LICENSE`):
 
 - `packages/review-core/` — shared `.review/` library, CLI, and stdio MCP server
+- `skills/` — Agent Skills definitions (including `skills/eliss-review/SKILL.md`)
 - `schema/` — JSON Schema definitions (including `schema/review.schema.json`)
 - `docs/review-format.md` — `.review/` sidecar format specification
 - `examples/` — sample manuscripts and review fixtures

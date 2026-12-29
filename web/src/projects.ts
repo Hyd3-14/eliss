@@ -47,6 +47,8 @@ export interface ProjectRemote {
   owner: string;
   repo: string;
   branch: string;
+  /** モノレポ内の対象サブディレクトリ（先頭・末尾スラッシュなし）。未設定はリポジトリルート */
+  rootPath?: string;
   baseCommit: string;
   baseShas: Record<string, string>;
   /** GitHub tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8） */
@@ -55,6 +57,44 @@ export interface ProjectRemote {
   crlfPaths?: string[];
   /** 改行混在ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は baseShas を維持する */
   mixedEolShas?: Record<string, string>;
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
+
+/**
+ * モノレポのサブディレクトリ指定を検証・正規化する。
+ * 空文字は undefined（ルート扱い）。先頭/末尾スラッシュ・絶対パス・`..`・`.`・
+ * バックスラッシュ・連続スラッシュ・制御文字を拒否する。
+ */
+export function normalizeRemoteRootPath(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  if (hasControlChar(trimmed)) {
+    throw new Error("Invalid rootPath: control characters are not allowed");
+  }
+  if (trimmed.includes("\\")) {
+    throw new Error("Invalid rootPath: backslashes are not allowed");
+  }
+  if (trimmed.startsWith("/") || WINDOWS_DRIVE_RE.test(trimmed)) {
+    throw new Error("Invalid rootPath: absolute paths are not allowed");
+  }
+  if (trimmed.endsWith("/")) {
+    throw new Error("Invalid rootPath: trailing slash is not allowed");
+  }
+  const segments = trimmed.split("/");
+  for (const seg of segments) {
+    if (seg === "" || seg === "." || seg === "..") {
+      throw new Error(`Invalid rootPath segment: "${seg}"`);
+    }
+  }
+  return segments.join("/");
 }
 
 export interface ProjectRecord {
@@ -161,6 +201,7 @@ export function cloneRemote(remote: ProjectRemote | undefined): ProjectRemote | 
     owner: remote.owner,
     repo: remote.repo,
     branch: remote.branch,
+    ...(remote.rootPath ? { rootPath: remote.rootPath } : {}),
     baseCommit: remote.baseCommit,
     baseShas: { ...remote.baseShas },
     ...(remote.unloadedPaths ? { unloadedPaths: [...remote.unloadedPaths] } : {}),
@@ -191,6 +232,15 @@ function isProjectRemote(value: unknown): value is ProjectRemote {
     Array.isArray(rem.baseShas)
   ) {
     return false;
+  }
+  if (rem.rootPath !== undefined) {
+    if (typeof rem.rootPath !== "string") return false;
+    try {
+      const normalized = normalizeRemoteRootPath(rem.rootPath);
+      if (normalized !== rem.rootPath) return false;
+    } catch {
+      return false;
+    }
   }
   if (
     rem.unloadedPaths !== undefined &&
