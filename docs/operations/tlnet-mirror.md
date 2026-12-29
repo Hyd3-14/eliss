@@ -8,7 +8,7 @@
 | --- | --- |
 | TeX Live スナップショットの日付 | `2026-12-24` |
 | R2 バケット名 | `eliss-tlnet` |
-| Worker 名 | `eliss-web`（`web/cloudflare.config.ts`） |
+| Worker 名 | `eliss`（`web/cloudflare.config.ts`） |
 | 配信 URL | `/tlnet/2026-12-24/<path>` |
 | R2 のキー | `2026-12-24/<path>` |
 | バインディング名 | `TLNET_BUCKET` |

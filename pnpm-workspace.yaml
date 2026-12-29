@@ -10,3 +10,8 @@ minimumReleaseAgeExclude:
   - miniflare@5.20261207.0 || 5.20261207.1
 allowBuilds:
   workerd: true
+permissions:
+  "@solidjs/web":
+    skills: false
+  solid-js:
+    skills: false
