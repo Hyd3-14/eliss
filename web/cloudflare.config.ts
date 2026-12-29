@@ -3,7 +3,7 @@ import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
   worker: {
-    name: "eliss-web",
+    name: "eliss",
     compatibilityDate: "2026-12-09",
     entrypoint,
     domains: ["eliss.hyd314.com"],
@@ -21,6 +21,7 @@ export default defineConfig({
       // docs/operations/tlnet-mirror.md に記録する。
       TLNET_BUCKET: bindings.r2({ name: "eliss-tlnet" }),
       ASSETS: bindings.assets(),
+      GITHUB_APP_SLUG: bindings.text("eliss-editor"),
     },
   },
 });
