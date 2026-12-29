@@ -15,6 +15,10 @@ export type CompileMode = "auto" | "manual";
 
 export const SETTINGS_STORAGE_KEY = "eliss-web:settings";
 export const MAX_PAGES_STORAGE_KEY = "eliss-web:max-pages";
+export const SETTING_PROFILES_STORAGE_KEY = "eliss-web:setting-profiles";
+export const SETTING_PROFILE_SCHEMA_VERSION = 1;
+export const MAX_CUSTOM_PROFILES = 50;
+export const MAX_PROFILE_NAME_LENGTH = 60;
 
 export const EDITOR_FONT_OPTIONS: readonly { value: EditorFont; label: string }[] = [
   { value: "mono", label: "等幅" },
@@ -37,8 +41,9 @@ export const COMPILE_MODE_OPTIONS: readonly { value: CompileMode; label: string 
   { value: "manual", label: "手動" },
 ];
 
-export const MIN_FONT_SIZE = 13;
-export const MAX_FONT_SIZE = 18;
+export const MIN_FONT_SIZE = 11;
+export const MAX_FONT_SIZE = 28;
+export const DEFAULT_FONT_SIZE = 13;
 
 export interface Settings {
   editorFont: EditorFont;
@@ -54,7 +59,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   editorFont: "mono",
-  fontSize: MIN_FONT_SIZE,
+  fontSize: DEFAULT_FONT_SIZE,
   lineHeight: 1.8,
   lineWidth: 48,
   tabWidth: 2,
@@ -63,6 +68,87 @@ export const DEFAULT_SETTINGS: Settings = {
   maxPages: undefined,
   showInternalFiles: false,
 };
+
+export function clampFontSize(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_FONT_SIZE;
+  return Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(value)));
+}
+
+export function stepFontSize(current: number, delta: number): number {
+  return clampFontSize(current + delta);
+}
+
+export function fontSizePercent(fontSize: number): number {
+  return Math.round((clampFontSize(fontSize) / DEFAULT_FONT_SIZE) * 100);
+}
+
+export function formatFontSizeLabel(fontSize: number): string {
+  const clamped = clampFontSize(fontSize);
+  return `${clamped}px (${fontSizePercent(clamped)}%)`;
+}
+
+export type BuiltinProfileId = "writing" | "proofreading" | "presentation";
+
+export interface BuiltinSettingProfile {
+  readonly id: BuiltinProfileId;
+  readonly builtin: true;
+  readonly patch: Pick<Settings, "fontSize" | "lineHeight" | "lineWidth" | "editorFont">;
+}
+
+export interface CustomSettingProfile {
+  readonly id: string;
+  readonly name: string;
+  readonly builtin: false;
+  readonly settings: Settings;
+}
+
+export const BUILTIN_SETTING_PROFILES: readonly BuiltinSettingProfile[] = [
+  {
+    id: "writing",
+    builtin: true,
+    patch: {
+      fontSize: 15,
+      lineHeight: 1.8,
+      lineWidth: 48,
+      editorFont: "mincho",
+    },
+  },
+  {
+    id: "proofreading",
+    builtin: true,
+    patch: {
+      fontSize: 14,
+      lineHeight: 2.0,
+      lineWidth: "none",
+      editorFont: "mono",
+    },
+  },
+  {
+    id: "presentation",
+    builtin: true,
+    patch: {
+      fontSize: 20,
+      lineHeight: 1.8,
+      lineWidth: "none",
+      editorFont: "gothic",
+    },
+  },
+];
+
+export function matchesBuiltinProfile(settings: Settings, profile: BuiltinSettingProfile): boolean {
+  return (
+    settings.fontSize === profile.patch.fontSize &&
+    settings.lineHeight === profile.patch.lineHeight &&
+    settings.lineWidth === profile.patch.lineWidth &&
+    settings.editorFont === profile.patch.editorFont
+  );
+}
+
+export function applyBuiltinProfile(current: Settings, id: BuiltinProfileId): Settings {
+  const profile = BUILTIN_SETTING_PROFILES.find((item) => item.id === id);
+  if (!profile) return current;
+  return normalizeSettings({ ...current, ...profile.patch });
+}
 
 function isEditorFont(value: unknown): value is EditorFont {
   return value === "mono" || value === "mincho" || value === "gothic";
@@ -147,6 +233,174 @@ export function saveSettings(storage: Storage, settings: Settings): void {
   const normalized = normalizeSettings(settings);
   storage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
   storage.setItem(MAX_PAGES_STORAGE_KEY, String(normalized.maxPages ?? ""));
+}
+
+function generateProfileId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `prof-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `prof-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function normalizeProfileName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_PROFILE_NAME_LENGTH) return null;
+  return trimmed;
+}
+
+function normalizeCustomProfile(raw: unknown): CustomSettingProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const name = normalizeProfileName(obj.name);
+  if (!name) return null;
+  if (!obj.settings || typeof obj.settings !== "object" || Array.isArray(obj.settings)) return null;
+  const id =
+    typeof obj.id === "string" && obj.id.trim().length > 0 && obj.id.trim().length <= 64
+      ? obj.id.trim()
+      : generateProfileId();
+  return {
+    id,
+    name,
+    builtin: false,
+    settings: normalizeSettings(obj.settings),
+  };
+}
+
+export function createCustomProfile(
+  name: string,
+  settings: Settings,
+  existingId?: string,
+): CustomSettingProfile | null {
+  const normalizedName = normalizeProfileName(name);
+  if (!normalizedName) return null;
+  return {
+    id: existingId && existingId.trim().length > 0 ? existingId.trim() : generateProfileId(),
+    name: normalizedName,
+    builtin: false,
+    settings: normalizeSettings(settings),
+  };
+}
+
+export function upsertCustomProfile(
+  profiles: readonly CustomSettingProfile[],
+  profile: CustomSettingProfile,
+): CustomSettingProfile[] {
+  const index = profiles.findIndex((item) => item.id === profile.id || item.name === profile.name);
+  if (index >= 0) {
+    return profiles.map((item, i) => (i === index ? { ...profile, id: item.id } : item));
+  }
+  return [...profiles, profile].slice(0, MAX_CUSTOM_PROFILES);
+}
+
+export function deleteCustomProfile(
+  profiles: readonly CustomSettingProfile[],
+  id: string,
+): CustomSettingProfile[] {
+  return profiles.filter((item) => item.id !== id);
+}
+
+export function mergeCustomProfiles(
+  existing: readonly CustomSettingProfile[],
+  incoming: readonly CustomSettingProfile[],
+): CustomSettingProfile[] {
+  let next = [...existing];
+  for (const profile of incoming) {
+    next = upsertCustomProfile(next, profile);
+  }
+  return next;
+}
+
+export function loadCustomProfiles(storage: Storage): CustomSettingProfile[] {
+  try {
+    const raw = storage.getItem(SETTING_PROFILES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const result: CustomSettingProfile[] = [];
+    for (const item of parsed) {
+      const normalized = normalizeCustomProfile(item);
+      if (normalized) result.push(normalized);
+      if (result.length >= MAX_CUSTOM_PROFILES) break;
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomProfiles(
+  storage: Storage,
+  profiles: readonly CustomSettingProfile[],
+): void {
+  const trimmed = profiles.slice(0, MAX_CUSTOM_PROFILES).map((item) => ({
+    id: item.id,
+    name: item.name,
+    settings: normalizeSettings(item.settings),
+  }));
+  storage.setItem(SETTING_PROFILES_STORAGE_KEY, JSON.stringify(trimmed));
+}
+
+export function exportProfilesJson(profiles: readonly CustomSettingProfile[]): string {
+  return JSON.stringify(
+    {
+      format: "eliss-setting-profiles",
+      version: SETTING_PROFILE_SCHEMA_VERSION,
+      profiles: profiles.map((item) => ({
+        id: item.id,
+        name: item.name,
+        settings: normalizeSettings(item.settings),
+      })),
+    },
+    null,
+    2,
+  );
+}
+
+export type ProfileImportError =
+  | "invalid-json"
+  | "invalid-format"
+  | "unsupported-version"
+  | "invalid-profile"
+  | "empty";
+
+export type ProfileImportResult =
+  | { readonly ok: true; readonly profiles: CustomSettingProfile[] }
+  | { readonly ok: false; readonly error: ProfileImportError };
+
+export function parseProfilesJson(json: string): ProfileImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return { ok: false, error: "invalid-json" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "invalid-format" };
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.format !== "eliss-setting-profiles") {
+    return { ok: false, error: "invalid-format" };
+  }
+  if (obj.version !== SETTING_PROFILE_SCHEMA_VERSION) {
+    return { ok: false, error: "unsupported-version" };
+  }
+  if (!Array.isArray(obj.profiles)) {
+    return { ok: false, error: "invalid-format" };
+  }
+  if (obj.profiles.length === 0) {
+    return { ok: false, error: "empty" };
+  }
+  if (obj.profiles.length > MAX_CUSTOM_PROFILES) {
+    return { ok: false, error: "invalid-format" };
+  }
+  const profiles: CustomSettingProfile[] = [];
+  for (const item of obj.profiles) {
+    const normalized = normalizeCustomProfile(item);
+    if (!normalized) return { ok: false, error: "invalid-profile" };
+    profiles.push(normalized);
+  }
+  return { ok: true, profiles };
 }
 
 const FONT_VAR: Record<EditorFont, string> = {

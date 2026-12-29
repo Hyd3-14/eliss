@@ -1,7 +1,13 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
-import type { RemoteRepoSummary, SessionInfo, ShaDiff } from "./github-remote";
+import type { Files } from "./files";
+import {
+  suggestCheckpointCommitMessage,
+  type RemoteRepoSummary,
+  type SessionInfo,
+  type ShaDiff,
+} from "./github-remote";
 import type { GitSyncConflict, GitSyncErrorInfo, GitSyncState } from "./hooks/use-git-sync";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 import { Icon } from "./icons";
 
 export function formatGitSyncError(error: GitSyncErrorInfo): string {
@@ -54,6 +60,7 @@ export interface CheckpointSaveDialogProps {
   repoFullName: string;
   branch: string;
   diff: ShaDiff;
+  files?: Files;
   unloadedPaths?: readonly string[];
   syncState: GitSyncState;
   error?: GitSyncErrorInfo;
@@ -83,10 +90,13 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
       if (open) {
         setValidationError(undefined);
         setJustSaved(false);
+        setMessage(
+          suggestCheckpointCommitMessage(props.diff, props.files, {
+            promoteMode: props.promoteMode,
+            locale: locale(),
+          }),
+        );
         if (props.promoteMode) {
-          if (!message().trim()) {
-            setMessage(t("gitSync.defaultInitialMessage"));
-          }
           if (!selectedRepoFullName() && props.githubRepos && props.githubRepos.length > 0) {
             setSelectedRepoFullName(props.githubRepos[0]!.fullName);
           }

@@ -5,13 +5,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { saveProject } from "../src/files";
 import {
+  applyBuiltinProfile,
   applyEditorSettings,
+  BUILTIN_SETTING_PROFILES,
+  clampFontSize,
+  createCustomProfile,
   DEFAULT_SETTINGS,
+  deleteCustomProfile,
+  exportProfilesJson,
+  fontSizePercent,
+  formatFontSizeLabel,
+  loadCustomProfiles,
   loadSettings,
+  MAX_CUSTOM_PROFILES,
+  MAX_FONT_SIZE,
   MAX_PAGES_STORAGE_KEY,
+  mergeCustomProfiles,
+  MIN_FONT_SIZE,
   normalizeSettings,
+  parseProfilesJson,
+  saveCustomProfiles,
   saveSettings,
+  SETTING_PROFILES_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
+  stepFontSize,
+  upsertCustomProfile,
 } from "../src/settings";
 import { THEME_STORAGE_KEY } from "../src/theme";
 import type { CompileOutcome } from "../src/typst";
@@ -47,8 +65,117 @@ describe("設定の正規化と永続化", () => {
       }),
     ).toEqual({
       ...DEFAULT_SETTINGS,
-      fontSize: 18,
+      fontSize: MAX_FONT_SIZE,
     });
+  });
+
+  it("拡大率の範囲（11–28px）・ステップ・パーセント表示を正しく計算する", () => {
+    expect(MIN_FONT_SIZE).toBe(11);
+    expect(MAX_FONT_SIZE).toBe(28);
+    expect(clampFontSize(5)).toBe(11);
+    expect(clampFontSize(40)).toBe(28);
+    expect(stepFontSize(13, 1)).toBe(14);
+    expect(stepFontSize(11, -1)).toBe(11);
+    expect(stepFontSize(28, 1)).toBe(28);
+    expect(fontSizePercent(13)).toBe(100);
+    expect(fontSizePercent(16)).toBe(123);
+    expect(formatFontSizeLabel(16)).toBe("16px (123%)");
+  });
+
+  it("組み込みプリセット 3 種が対象項目だけを適用し、著者名などは保持する", () => {
+    const base = { ...DEFAULT_SETTINGS, author: "alice", maxPages: 12 };
+    expect(BUILTIN_SETTING_PROFILES.map((p) => p.id)).toEqual([
+      "writing",
+      "proofreading",
+      "presentation",
+    ]);
+
+    expect(applyBuiltinProfile(base, "writing")).toMatchObject({
+      fontSize: 15,
+      lineHeight: 1.8,
+      lineWidth: 48,
+      editorFont: "mincho",
+      author: "alice",
+      maxPages: 12,
+    });
+    expect(applyBuiltinProfile(base, "proofreading")).toMatchObject({
+      fontSize: 14,
+      lineHeight: 2.0,
+      lineWidth: "none",
+      editorFont: "mono",
+      author: "alice",
+    });
+    expect(applyBuiltinProfile(base, "presentation")).toMatchObject({
+      fontSize: 20,
+      lineHeight: 1.8,
+      lineWidth: "none",
+      editorFont: "gothic",
+      author: "alice",
+    });
+  });
+
+  it("カスタムプロファイルの保存・更新・削除・JSON 往復ができる", () => {
+    expect(createCustomProfile("   ", DEFAULT_SETTINGS)).toBeNull();
+    const first = createCustomProfile("論文執筆", { ...DEFAULT_SETTINGS, fontSize: 16 })!;
+    const second = createCustomProfile("発表用", { ...DEFAULT_SETTINGS, fontSize: 22 })!;
+    const list = upsertCustomProfile(upsertCustomProfile([], first), second);
+    saveCustomProfiles(localStorage, list);
+    expect(loadCustomProfiles(localStorage)).toEqual(list);
+
+    const exported = exportProfilesJson(list);
+    const parsed = parseProfilesJson(exported);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.profiles).toEqual(list);
+      const merged = mergeCustomProfiles(list, [
+        { ...first, settings: { ...first.settings, fontSize: 17 } },
+      ]);
+      expect(merged).toHaveLength(2);
+      expect(merged[0]?.settings.fontSize).toBe(17);
+    }
+
+    const removed = deleteCustomProfile(list, first.id);
+    expect(removed).toHaveLength(1);
+    expect(removed[0]?.name).toBe("発表用");
+  });
+
+  it("JSON インポートの信頼境界で不正なデータを拒否する", () => {
+    expect(parseProfilesJson("{broken")).toEqual({ ok: false, error: "invalid-json" });
+    expect(parseProfilesJson(JSON.stringify([]))).toEqual({ ok: false, error: "invalid-format" });
+    expect(
+      parseProfilesJson(JSON.stringify({ format: "other", version: 1, profiles: [] })),
+    ).toEqual({ ok: false, error: "invalid-format" });
+    expect(
+      parseProfilesJson(
+        JSON.stringify({ format: "eliss-setting-profiles", version: 99, profiles: [] }),
+      ),
+    ).toEqual({ ok: false, error: "unsupported-version" });
+    expect(
+      parseProfilesJson(
+        JSON.stringify({ format: "eliss-setting-profiles", version: 1, profiles: [] }),
+      ),
+    ).toEqual({ ok: false, error: "empty" });
+    expect(
+      parseProfilesJson(
+        JSON.stringify({
+          format: "eliss-setting-profiles",
+          version: 1,
+          profiles: [{ name: "", settings: {} }],
+        }),
+      ),
+    ).toEqual({ ok: false, error: "invalid-profile" });
+    expect(
+      parseProfilesJson(
+        JSON.stringify({
+          format: "eliss-setting-profiles",
+          version: 1,
+          profiles: Array.from({ length: MAX_CUSTOM_PROFILES + 1 }, (_, i) => ({
+            name: `p${i}`,
+            settings: DEFAULT_SETTINGS,
+          })),
+        }),
+      ),
+    ).toEqual({ ok: false, error: "invalid-format" });
   });
 
   it("保存と復元ができ、既存の eliss-web:max-pages とも同期する", () => {
@@ -269,6 +396,68 @@ describe("設定モーダルとアプリ連動", () => {
         (el) => el.textContent,
       );
       expect(authors).toEqual(["yamada", "yamada"]);
+    });
+  });
+
+  it("Ctrl+= / Ctrl+- / Ctrl+0 でエディタ文字サイズを増減・リセットできる", async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true }));
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("14px"),
+    );
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "+", ctrlKey: true, shiftKey: true }));
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("15px"),
+    );
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "-", ctrlKey: true }));
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("14px"),
+    );
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", ctrlKey: true }));
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe(""),
+    );
+  });
+
+  it("設定ダイアログからプリセット適用とカスタムプロファイル保存・適用・削除ができる", async () => {
+    $("button.settings-open").click();
+    await vi.waitFor(() => expect(host.querySelector(".settings-dialog")).not.toBeNull());
+
+    $('[data-setting-preset="presentation"]').click();
+    await vi.waitFor(() => {
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("20px");
+      expect($('[data-setting-preset="presentation"]').getAttribute("aria-pressed")).toBe("true");
+    });
+
+    const nameInput = $("[data-profile-name]") as HTMLInputElement;
+    nameInput.value = "ゼミ発表";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    $("[data-profile-save]").click();
+
+    await vi.waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem(SETTING_PROFILES_STORAGE_KEY)!);
+      expect(saved).toHaveLength(1);
+      expect(saved[0].name).toBe("ゼミ発表");
+      expect(saved[0].settings.fontSize).toBe(20);
+    });
+
+    $('[data-setting-preset="writing"]').click();
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("15px"),
+    );
+
+    $("[data-profile-apply]").click();
+    await vi.waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("20px"),
+    );
+
+    $("[data-profile-delete]").click();
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll(".settings-profile-item")).toHaveLength(0);
+      expect(JSON.parse(localStorage.getItem(SETTING_PROFILES_STORAGE_KEY)!)).toEqual([]);
     });
   });
 });

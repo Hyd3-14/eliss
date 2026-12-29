@@ -675,6 +675,112 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 
 export type GitHubRemote = ReturnType<typeof createGitHubRemote>;
 
+export interface SuggestCommitMessageOptions {
+  readonly promoteMode?: boolean;
+  readonly locale?: "ja" | "en";
+}
+
+function isReviewPath(path: string): boolean {
+  return path.startsWith(".review/");
+}
+
+function isReviewThreadPath(path: string): boolean {
+  return path.startsWith(".review/threads/") && path.endsWith(".json");
+}
+
+function isManuscriptPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return lower.endsWith(".typ") || lower.endsWith(".tex");
+}
+
+function pickLeadPath(paths: readonly string[]): string {
+  return paths.find(isManuscriptPath) ?? paths[0]!;
+}
+
+function extractFirstHeading(path: string, content: string | undefined): string | undefined {
+  if (!content) return undefined;
+  const lower = path.toLowerCase();
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (lower.endsWith(".typ")) {
+      const match = /^=+\s+(.+?)\s*$/.exec(line);
+      const heading = match?.[1]?.replace(/\s+/g, " ").trim().slice(0, 40);
+      if (heading) return heading;
+    } else if (lower.endsWith(".tex")) {
+      const match = /^\\(?:chapter|section|subsection)\*?\{([^}]+)\}/.exec(line);
+      const heading = match?.[1]?.replace(/\s+/g, " ").trim().slice(0, 40);
+      if (heading) return heading;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 変更差分とファイル内容から、オフラインで既定コミットメッセージを機械生成する。
+ */
+export function suggestCheckpointCommitMessage(
+  diff: ShaDiff,
+  files?: Files,
+  options: SuggestCommitMessageOptions = {},
+): string {
+  const loc = options.locale ?? "ja";
+  if (options.promoteMode) {
+    return loc === "en" ? "feat: initial manuscript checkpoint" : "feat: 初回原稿とレビューを保存";
+  }
+
+  const changed = diff.changedPaths;
+  if (changed.length === 0) return "";
+
+  const reviewPaths = changed.filter(isReviewPath);
+  const reviewThreadPaths = changed.filter(isReviewThreadPath);
+  const nonReviewPaths = changed.filter((p) => !isReviewPath(p));
+  const reviewCount = reviewThreadPaths.length > 0 ? reviewThreadPaths.length : reviewPaths.length;
+
+  if (nonReviewPaths.length === 0) {
+    if (reviewThreadPaths.length > 0) {
+      return loc === "en"
+        ? `review: update ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+        : `review: コメント ${reviewCount} 件を更新`;
+    }
+    return loc === "en"
+      ? `review: update ${reviewCount} review file${reviewCount === 1 ? "" : "s"}`
+      : `review: レビュー設定 ${reviewCount} 件を更新`;
+  }
+
+  if (nonReviewPaths.length === 1 && reviewPaths.length === 0) {
+    const target = nonReviewPaths[0]!;
+    const heading = isManuscriptPath(target)
+      ? extractFirstHeading(target, files?.[target])
+      : undefined;
+    if (heading) {
+      return loc === "en"
+        ? `edit: update ${target} (${heading})`
+        : `edit: ${target}（${heading}）を更新`;
+    }
+    return loc === "en" ? `edit: update ${target}` : `edit: ${target} を更新`;
+  }
+
+  const lead = pickLeadPath(nonReviewPaths);
+  const otherCount = nonReviewPaths.length - 1;
+
+  if (reviewPaths.length === 0) {
+    return loc === "en"
+      ? `edit: update ${lead} and ${otherCount} other file${otherCount === 1 ? "" : "s"}`
+      : `edit: ${lead} ほか ${otherCount} ファイルを更新`;
+  }
+
+  if (nonReviewPaths.length === 1) {
+    return loc === "en"
+      ? `checkpoint: save ${lead} and ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+      : `checkpoint: ${lead} とコメント ${reviewCount} 件を保存`;
+  }
+
+  return loc === "en"
+    ? `checkpoint: save ${lead}, ${otherCount} other file${otherCount === 1 ? "" : "s"}, and ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+    : `checkpoint: ${lead} ほか ${otherCount} ファイルとコメント ${reviewCount} 件を保存`;
+}
+
 /** 対象リポジトリ用の stdio MCP 設定 JSON スニペットを生成する */
 export function buildMcpConfigSnippet(repoName?: string): string {
   const leaf = repoName ? repoName.split("/").pop() || "paper" : "paper";
