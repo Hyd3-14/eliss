@@ -381,6 +381,7 @@ export const en: Messages = {
   "gitSync.installApp": "Install or configure GitHub App",
   "gitSync.refreshRepos": "Reload",
   "gitSync.openRepo": "Open",
+  "gitSync.openRepoAria": "Open {fullName}",
   "gitSync.openingRepo": "Loading",
   "gitSync.linkedAria": "Linked to GitHub: {fullName}",
   "gitSync.confirmDeleteLocal":
@@ -420,6 +421,12 @@ export const en: Messages = {
   "gitSync.error.network": "Network request failed. Please try again.",
   "gitSync.error.server": "Server error occurred.",
   "gitSync.error.invalid": "Invalid request.",
+  "gitSync.error.invalid_root_path":
+    "Invalid subdirectory path (leading/trailing /, .., and .git are not allowed).",
+  "gitSync.error.root_path_collision":
+    "The specified subdirectory collides with an existing file: {paths}",
+  "gitSync.error.root_path_not_found":
+    "The specified subdirectory was not found or contains no files: {path}",
   "gitSync.error.unloaded_collision":
     "Stopped save because a file collides with an unloaded file on GitHub: {paths}",
   "gitSync.error.promote_collision":
@@ -430,8 +437,39 @@ export const en: Messages = {
   "gitSync.promoteTitle": "Save to GitHub repository",
   "gitSync.repoLabel": "Target repository",
   "gitSync.repoPlaceholder": "Select a repository",
+  "gitSync.rootPathLabel": "Subdirectory (optional)",
+  "gitSync.rootPathPlaceholder": "e.g. papers/css-2026 (blank = root)",
+  "gitSync.rootPathInputAria": "Subdirectory for {fullName}",
   "gitSync.defaultInitialMessage": "Initial commit",
   "mcp.copyConfig": "Copy MCP config",
   "mcp.copied": "Copied MCP config",
   "mcp.copyFailed": "Copy failed",
+
+  // Guide
+  "guide.open": "Guide",
+  "guide.title": "Guide",
+  "guide.tab.quickstart": "Quick Start",
+  "guide.tab.github": "GitHub & Invite",
+  "guide.tab.ai": "AI Agents",
+  "guide.quickstart.step1.title": "Compile in the browser",
+  "guide.quickstart.step1.body": "Edit Typst or LaTeX and preview the PDF automatically.",
+  "guide.quickstart.step2.title": "Drag on PDF to comment",
+  "guide.quickstart.step2.body": "Select text in the PDF to anchor a comment to the source line.",
+  "guide.quickstart.step3.title": "Accept Suggestions in one click",
+  "guide.quickstart.step3.body": "Apply a proposed edit directly to the manuscript with Accept.",
+  "guide.github.step1.title": "Create a private repository",
+  "guide.github.step1.body": "Create a private GitHub repository for your paper.",
+  "guide.github.step2.title": "Invite advisor or co-authors as Collaborators",
+  "guide.github.step2.body": "Use repository Settings → Collaborators to grant access.",
+  "guide.github.step3.title": "Grant Eliss GitHub App access to one repo",
+  "guide.github.step3.body": "Select only the paper repository when connecting.",
+  "guide.github.step4.title": "Save checkpoints (set rootPath for monorepos)",
+  "guide.github.step4.body": "Save at milestones. For multi-paper repos, specify the subdirectory.",
+  "guide.ai.skillHeading": "Install Agent Skill",
+  "guide.ai.skillCommand": "npx skills add Hyd3-14/eliss",
+  "guide.ai.copySkill": "Copy command",
+  "guide.ai.skillCopied": "Copied",
+  "guide.ai.mcpHeading": "stdio MCP config",
+  "guide.ai.copyMcp": "Copy config JSON",
+  "guide.ai.copyFailed": "Copy failed",
 };

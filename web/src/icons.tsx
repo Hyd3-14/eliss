@@ -356,6 +356,14 @@ const ICONS = {
       <path d="M7 3v4a1 1 0 0 0 1 1h7" />
     </>
   ),
+  "help-circle": () => (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <path d="M12 17h.01" />
+    </>
+  ),
+  check: () => <path d="M20 6 9 17l-5-5" />,
 } satisfies Record<string, () => JSX.Element>;
 
 export type IconName = keyof typeof ICONS;

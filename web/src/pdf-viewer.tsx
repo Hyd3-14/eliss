@@ -16,6 +16,8 @@ import type { ReviewTags } from "./review";
 export interface PdfHighlight extends Quote {
   /** 変わるたびに、該当箇所が見えるところまでスクロールする */
   reveal: number;
+  /** true のとき、引用を LaTeX 原稿として正規化する */
+  tex?: boolean;
 }
 
 /** PDF 上の選択に付けるコメント */
@@ -177,7 +179,10 @@ async function drawText(page: Page, factor: number): Promise<void> {
 }
 
 /** quote に一致する箇所を探し、見つかったページへ ranges を入れる */
-async function findHighlight(pages: Page[], quote: Quote | undefined): Promise<PdfRange[][]> {
+async function findHighlight(
+  pages: Page[],
+  quote: PdfHighlight | undefined,
+): Promise<PdfRange[][]> {
   if (!quote) return pages.map(() => []);
   const contents = await Promise.all(
     pages.map((page) => (page.content ??= page.proxy.getTextContent())),
@@ -185,6 +190,7 @@ async function findHighlight(pages: Page[], quote: Quote | undefined): Promise<P
   const ranges = locateInPdf(
     contents.map(({ items }) => textOf(items as TextItems)),
     quote,
+    quote.tex ? { tex: true } : undefined,
   );
   return pages.map((_, index) => ranges.filter(({ page }) => page === index));
 }

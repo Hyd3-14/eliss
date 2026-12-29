@@ -292,6 +292,81 @@ export function classifyUnloadedTreePaths(
 }
 
 /**
+ * tree 内で rootPath 自身と同じファイル、または rootPath の親パスに相当する既存ファイルがあればそのパスを返す。
+ * Git では同じ場所にファイルとディレクトリを同時に置けないため、誤った指定による上書きを防ぐ。
+ */
+export function findRootPathFileConflict(
+  tree: RemoteTreeData,
+  rootPath?: string,
+): string | undefined {
+  if (!rootPath) return undefined;
+  for (const entry of tree.files) {
+    if (entry.path === rootPath || rootPath.startsWith(`${entry.path}/`)) {
+      return entry.path;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * tree を指定サブディレクトリ（rootPath）配下だけに絞り込み、プレフィックスを剥がした相対パスへ変換する。
+ * rootPath 外のファイルは一切含めないため、baseShas / unloadedPaths / delete 対象へ混入しない。
+ */
+export function scopeTreeToRootPath(tree: RemoteTreeData, rootPath?: string): RemoteTreeData {
+  if (!rootPath) return tree;
+  const prefix = `${rootPath}/`;
+  const files: RemoteTreeEntry[] = [];
+  for (const entry of tree.files) {
+    if (!entry.path.startsWith(prefix)) continue;
+    const relative = entry.path.slice(prefix.length);
+    if (!relative) continue;
+    files.push({ ...entry, path: relative });
+  }
+  return { ...tree, files };
+}
+
+/**
+ * tree 内で .typ / .tex を含むサブディレクトリ候補を返す（ルート直下は除く）。
+ */
+export function listMonorepoSubdirs(tree: RemoteTreeData): string[] {
+  const dirs = new Set<string>();
+  for (const entry of tree.files) {
+    const lower = entry.path.toLowerCase();
+    if (!lower.endsWith(".typ") && !lower.endsWith(".tex")) continue;
+    const idx = entry.path.lastIndexOf("/");
+    if (idx <= 0) continue;
+    dirs.add(entry.path.slice(0, idx));
+  }
+  return [...dirs].sort();
+}
+
+/** commit 変更パスの先頭に rootPath を付け直す */
+export function prefixCommitChanges(
+  changes: readonly CommitChange[],
+  rootPath?: string,
+): CommitChange[] {
+  if (!rootPath) return [...changes];
+  const prefix = `${rootPath}/`;
+  return changes.map((change) => ({ ...change, path: `${prefix}${change.path}` }));
+}
+
+/** commit 応答 fileShas から rootPath プレフィックスを剥がす */
+function stripFileShasPrefix(
+  fileShas: Readonly<Record<string, string>>,
+  rootPath?: string,
+): Record<string, string> {
+  if (!rootPath) return { ...fileShas };
+  const prefix = `${rootPath}/`;
+  const stripped: Record<string, string> = {};
+  for (const [path, sha] of Object.entries(fileShas)) {
+    if (path.startsWith(prefix)) {
+      stripped[path.slice(prefix.length)] = sha;
+    }
+  }
+  return stripped;
+}
+
+/**
  * GitHub tree のうち Eliss が扱うパス・サイズ上限内、および既存 baseShas に含まれるパスの blob SHA マップを返す。
  * existingBaseShas を渡すことで、ユーザーが追加・保存した対象外拡張子ファイルが取り込み時に削除扱いになるのを防ぐ。
  */
@@ -628,20 +703,23 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     baseShas: Readonly<Record<string, string>>;
     message: string;
     changes: readonly CommitChange[];
+    rootPath?: string;
   }): Promise<{ commitSha: string; baseShas: Record<string, string> }> => {
+    const wireChanges = prefixCommitChanges(params.changes, params.rootPath);
     const res = await createCommit(params.owner, params.repo, {
       branch: params.branch,
       baseCommit: params.baseCommit,
       message: params.message,
-      changes: params.changes,
+      changes: wireChanges,
     });
+    const scopedFileShas = stripFileShasPrefix(res.fileShas, params.rootPath);
 
     const nextBaseShas: Record<string, string> = { ...params.baseShas };
     for (const change of params.changes) {
       if ("delete" in change && change.delete) {
         delete nextBaseShas[change.path];
-      } else if (res.fileShas[change.path]) {
-        nextBaseShas[change.path] = res.fileShas[change.path]!;
+      } else if (scopedFileShas[change.path]) {
+        nextBaseShas[change.path] = scopedFileShas[change.path]!;
       } else if ("blobSha" in change) {
         nextBaseShas[change.path] = change.blobSha.toLowerCase();
       } else if ("encoding" in change && change.encoding === "base64") {
@@ -860,20 +938,24 @@ export function suggestCheckpointCommitMessage(
     : `checkpoint: ${lead} ほか ${otherCount} ファイルと${reviewJa}を保存`;
 }
 
-/** 対象リポジトリ用の stdio MCP 設定 JSON スニペットを生成する */
-export function buildMcpConfigSnippet(repoName?: string): string {
+/** 対象リポジトリ（および任意でモノレポの rootPath）用の stdio MCP 設定 JSON スニペットを生成する */
+export function buildMcpConfigSnippet(repoName?: string, rootPath?: string): string {
   const leaf = repoName ? repoName.split("/").pop() || "paper" : "paper";
   const safeLeaf = leaf.replace(/[^A-Za-z0-9._-]/g, "-") || "paper";
+  const safeRoot = rootPath
+    ? rootPath
+        .split("/")
+        .filter((seg) => seg !== "" && seg !== "." && seg !== "..")
+        .map((seg) => seg.replace(/[^A-Za-z0-9._-]/g, "-"))
+        .join("/")
+    : "";
+  const projectPath = safeRoot ? `/path/to/${safeLeaf}/${safeRoot}` : `/path/to/${safeLeaf}`;
   return JSON.stringify(
     {
       mcpServers: {
         "eliss-review": {
           command: "node",
-          args: [
-            "/path/to/eliss/packages/review-core/src/mcp.ts",
-            "--project",
-            `/path/to/${safeLeaf}`,
-          ],
+          args: ["/path/to/eliss/packages/review-core/src/mcp.ts", "--project", projectPath],
         },
       },
     },
