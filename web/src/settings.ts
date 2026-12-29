@@ -19,6 +19,7 @@ export const SETTING_PROFILES_STORAGE_KEY = "eliss-web:setting-profiles";
 export const SETTING_PROFILE_SCHEMA_VERSION = 1;
 export const MAX_CUSTOM_PROFILES = 50;
 export const MAX_PROFILE_NAME_LENGTH = 60;
+export const MAX_PROFILE_IMPORT_BYTES = 256 * 1024;
 
 export const EDITOR_FONT_OPTIONS: readonly { value: EditorFont; label: string }[] = [
   { value: "mono", label: "等幅" },
@@ -89,6 +90,8 @@ export function formatFontSizeLabel(fontSize: number): string {
 
 export type BuiltinProfileId = "writing" | "proofreading" | "presentation";
 
+export type ProfileSettings = Partial<Omit<Settings, "author" | "maxPages">>;
+
 export interface BuiltinSettingProfile {
   readonly id: BuiltinProfileId;
   readonly builtin: true;
@@ -99,7 +102,7 @@ export interface CustomSettingProfile {
   readonly id: string;
   readonly name: string;
   readonly builtin: false;
-  readonly settings: Settings;
+  readonly settings: ProfileSettings;
 }
 
 export const BUILTIN_SETTING_PROFILES: readonly BuiltinSettingProfile[] = [
@@ -249,6 +252,56 @@ function normalizeProfileName(value: unknown): string | null {
   return trimmed;
 }
 
+export function pickProfileSettings(settings: Settings): Required<ProfileSettings> {
+  return {
+    editorFont: settings.editorFont,
+    fontSize: normalizeFontSize(settings.fontSize),
+    lineHeight: settings.lineHeight,
+    lineWidth: settings.lineWidth,
+    tabWidth: settings.tabWidth,
+    compileMode: settings.compileMode,
+    showInternalFiles: settings.showInternalFiles,
+  };
+}
+
+function normalizeProfilePatch(raw: Record<string, unknown>): ProfileSettings {
+  const patch: {
+    editorFont?: EditorFont;
+    fontSize?: number;
+    lineHeight?: EditorLineHeight;
+    lineWidth?: EditorLineWidth;
+    tabWidth?: TabWidth;
+    compileMode?: CompileMode;
+    showInternalFiles?: boolean;
+  } = {};
+  if (Object.hasOwn(raw, "editorFont") && isEditorFont(raw.editorFont)) {
+    patch.editorFont = raw.editorFont;
+  }
+  if (
+    Object.hasOwn(raw, "fontSize") &&
+    typeof raw.fontSize === "number" &&
+    Number.isFinite(raw.fontSize)
+  ) {
+    patch.fontSize = normalizeFontSize(raw.fontSize);
+  }
+  if (Object.hasOwn(raw, "lineHeight") && isLineHeight(raw.lineHeight)) {
+    patch.lineHeight = raw.lineHeight;
+  }
+  if (Object.hasOwn(raw, "lineWidth") && isLineWidth(raw.lineWidth)) {
+    patch.lineWidth = raw.lineWidth;
+  }
+  if (Object.hasOwn(raw, "tabWidth") && isTabWidth(raw.tabWidth)) {
+    patch.tabWidth = raw.tabWidth;
+  }
+  if (Object.hasOwn(raw, "compileMode") && isCompileMode(raw.compileMode)) {
+    patch.compileMode = raw.compileMode;
+  }
+  if (Object.hasOwn(raw, "showInternalFiles") && typeof raw.showInternalFiles === "boolean") {
+    patch.showInternalFiles = raw.showInternalFiles;
+  }
+  return patch;
+}
+
 function normalizeCustomProfile(raw: unknown): CustomSettingProfile | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
@@ -263,7 +316,7 @@ function normalizeCustomProfile(raw: unknown): CustomSettingProfile | null {
     id,
     name,
     builtin: false,
-    settings: normalizeSettings(obj.settings),
+    settings: normalizeProfilePatch(obj.settings as Record<string, unknown>),
   };
 }
 
@@ -278,19 +331,56 @@ export function createCustomProfile(
     id: existingId && existingId.trim().length > 0 ? existingId.trim() : generateProfileId(),
     name: normalizedName,
     builtin: false,
-    settings: normalizeSettings(settings),
+    settings: pickProfileSettings(normalizeSettings(settings)),
   };
+}
+
+export type UpsertProfileResult =
+  | { readonly ok: true; readonly profiles: CustomSettingProfile[]; readonly updated: boolean }
+  | { readonly ok: false; readonly error: "limit-exceeded" };
+
+export function upsertCustomProfileResult(
+  profiles: readonly CustomSettingProfile[],
+  profile: CustomSettingProfile,
+): UpsertProfileResult {
+  const idIndex = profiles.findIndex((item) => item.id === profile.id);
+  const nameIndex = profiles.findIndex((item) => item.name === profile.name);
+
+  if (idIndex >= 0) {
+    // id と別項目の name が同時に衝突する場合は、既存名側を取り除いて重複名を防ぐ
+    const next: CustomSettingProfile[] = [];
+    for (let i = 0; i < profiles.length; i++) {
+      if (i === idIndex) {
+        next.push({ ...profile, id: profiles[i]!.id });
+      } else if (i === nameIndex) {
+        continue;
+      } else {
+        next.push(profiles[i]!);
+      }
+    }
+    return { ok: true, profiles: next, updated: true };
+  }
+
+  if (nameIndex >= 0) {
+    return {
+      ok: true,
+      profiles: profiles.map((item, i) => (i === nameIndex ? { ...profile, id: item.id } : item)),
+      updated: true,
+    };
+  }
+
+  if (profiles.length >= MAX_CUSTOM_PROFILES) {
+    return { ok: false, error: "limit-exceeded" };
+  }
+  return { ok: true, profiles: [...profiles, profile], updated: false };
 }
 
 export function upsertCustomProfile(
   profiles: readonly CustomSettingProfile[],
   profile: CustomSettingProfile,
 ): CustomSettingProfile[] {
-  const index = profiles.findIndex((item) => item.id === profile.id || item.name === profile.name);
-  if (index >= 0) {
-    return profiles.map((item, i) => (i === index ? { ...profile, id: item.id } : item));
-  }
-  return [...profiles, profile].slice(0, MAX_CUSTOM_PROFILES);
+  const res = upsertCustomProfileResult(profiles, profile);
+  return res.ok ? res.profiles : [...profiles];
 }
 
 export function deleteCustomProfile(
@@ -300,15 +390,36 @@ export function deleteCustomProfile(
   return profiles.filter((item) => item.id !== id);
 }
 
+export interface MergeProfilesResult {
+  readonly profiles: CustomSettingProfile[];
+  readonly appliedCount: number;
+  readonly droppedCount: number;
+}
+
+export function mergeCustomProfilesResult(
+  existing: readonly CustomSettingProfile[],
+  incoming: readonly CustomSettingProfile[],
+): MergeProfilesResult {
+  let next = [...existing];
+  let appliedCount = 0;
+  let droppedCount = 0;
+  for (const profile of incoming) {
+    const res = upsertCustomProfileResult(next, profile);
+    if (res.ok) {
+      next = res.profiles;
+      appliedCount++;
+    } else {
+      droppedCount++;
+    }
+  }
+  return { profiles: next, appliedCount, droppedCount };
+}
+
 export function mergeCustomProfiles(
   existing: readonly CustomSettingProfile[],
   incoming: readonly CustomSettingProfile[],
 ): CustomSettingProfile[] {
-  let next = [...existing];
-  for (const profile of incoming) {
-    next = upsertCustomProfile(next, profile);
-  }
-  return next;
+  return mergeCustomProfilesResult(existing, incoming).profiles;
 }
 
 export function loadCustomProfiles(storage: Storage): CustomSettingProfile[] {
@@ -329,16 +440,33 @@ export function loadCustomProfiles(storage: Storage): CustomSettingProfile[] {
   }
 }
 
+export function trySaveCustomProfiles(
+  storage: Storage,
+  profiles: readonly CustomSettingProfile[],
+):
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: "limit-exceeded" | "storage-failed" } {
+  if (profiles.length > MAX_CUSTOM_PROFILES) {
+    return { ok: false, error: "limit-exceeded" };
+  }
+  try {
+    const serialized = profiles.map((item) => ({
+      id: item.id,
+      name: item.name,
+      settings: normalizeProfilePatch(item.settings as Record<string, unknown>),
+    }));
+    storage.setItem(SETTING_PROFILES_STORAGE_KEY, JSON.stringify(serialized));
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "storage-failed" };
+  }
+}
+
 export function saveCustomProfiles(
   storage: Storage,
   profiles: readonly CustomSettingProfile[],
 ): void {
-  const trimmed = profiles.slice(0, MAX_CUSTOM_PROFILES).map((item) => ({
-    id: item.id,
-    name: item.name,
-    settings: normalizeSettings(item.settings),
-  }));
-  storage.setItem(SETTING_PROFILES_STORAGE_KEY, JSON.stringify(trimmed));
+  trySaveCustomProfiles(storage, profiles);
 }
 
 export function exportProfilesJson(profiles: readonly CustomSettingProfile[]): string {
@@ -349,7 +477,7 @@ export function exportProfilesJson(profiles: readonly CustomSettingProfile[]): s
       profiles: profiles.map((item) => ({
         id: item.id,
         name: item.name,
-        settings: normalizeSettings(item.settings),
+        settings: normalizeProfilePatch(item.settings as Record<string, unknown>),
       })),
     },
     null,

@@ -260,6 +260,11 @@ export const ja = {
   "settings.profiles.export": "JSON 書き出し",
   "settings.profiles.import": "JSON 読み込み",
   "settings.profiles.importOk": "{count} 件読み込みました",
+  "settings.profiles.importPartial":
+    "{applied} 件読み込み、上限（{max} 件）超過のため {dropped} 件スキップしました",
+  "settings.profiles.error.limitExceeded": "カスタムプロファイルは上限 {max} 件までです",
+  "settings.profiles.error.storageFailed": "プロファイルの保存に失敗しました",
+  "settings.profiles.importError.tooLarge": "ファイルサイズが上限（256KB）を超えています",
   "settings.profiles.importError.invalid-json": "JSON の形式が不正です",
   "settings.profiles.importError.invalid-format": "プロファイル形式が不正です",
   "settings.profiles.importError.unsupported-version": "未対応のバージョンです",

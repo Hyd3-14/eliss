@@ -569,4 +569,58 @@ describe("suggestCheckpointCommitMessage", () => {
       "checkpoint: save main.tex, 1 other file, and 1 review thread",
     );
   });
+
+  it("m1 / m2 / m3 / m7: サロゲート保護・authors.json 区別・LaTeX 入れ子見出し・制御文字とラベル除去", () => {
+    // m1: 40 文字境界で絵文字を分断しない
+    const emojiHeading = `= ${"あ".repeat(39)}😀後ろ`;
+    const emojiMsg = suggestCheckpointCommitMessage(
+      diffOf(["main.typ"]),
+      { "main.typ": emojiHeading },
+      { locale: "ja" },
+    );
+    expect(emojiMsg).toBe(`edit: main.typ（${"あ".repeat(39)}😀）を更新`);
+    expect(emojiMsg).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+
+    // m7: 制御文字と Typst ラベルを除去
+    const dirtyTyp = "= はじめに\x00\x07 <intro>\n本文\n";
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ"]),
+        { "main.typ": dirtyTyp },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.typ（はじめに）を更新");
+
+    // m2: .review/authors.json をコメント件数として数えない
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ", ".review/authors.json"]),
+        {},
+        { locale: "ja" },
+      ),
+    ).toBe("checkpoint: main.typ とレビュー設定 1 件を保存");
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ", ".review/authors.json"]),
+        {},
+        { locale: "en" },
+      ),
+    ).toBe("checkpoint: save main.typ and 1 review file");
+
+    // m3: LaTeX のオプション引数・入れ子装飾を正しく抽出
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.tex"]),
+        { "main.tex": "\\section[短い]{長い見出し}\n" },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.tex（長い見出し）を更新");
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.tex"]),
+        { "main.tex": "\\section{\\textbf{X} の話}\n" },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.tex（X の話）を更新");
+  });
 });

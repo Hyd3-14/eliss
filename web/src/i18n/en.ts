@@ -257,6 +257,11 @@ export const en: Messages = {
   "settings.profiles.export": "Export JSON",
   "settings.profiles.import": "Import JSON",
   "settings.profiles.importOk": "Imported {count} profile(s)",
+  "settings.profiles.importPartial":
+    "Imported {applied} profile(s); skipped {dropped} over limit ({max})",
+  "settings.profiles.error.limitExceeded": "Maximum {max} custom profiles allowed",
+  "settings.profiles.error.storageFailed": "Failed to save profiles",
+  "settings.profiles.importError.tooLarge": "File exceeds 256 KB limit",
   "settings.profiles.importError.invalid-json": "Invalid JSON syntax",
   "settings.profiles.importError.invalid-format": "Invalid profile file format",
   "settings.profiles.importError.unsupported-version": "Unsupported profile version",

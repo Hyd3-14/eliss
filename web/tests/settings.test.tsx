@@ -20,7 +20,9 @@ import {
   MAX_CUSTOM_PROFILES,
   MAX_FONT_SIZE,
   MAX_PAGES_STORAGE_KEY,
+  MAX_PROFILE_IMPORT_BYTES,
   mergeCustomProfiles,
+  mergeCustomProfilesResult,
   MIN_FONT_SIZE,
   normalizeSettings,
   parseProfilesJson,
@@ -29,7 +31,9 @@ import {
   SETTING_PROFILES_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   stepFontSize,
+  trySaveCustomProfiles,
   upsertCustomProfile,
+  upsertCustomProfileResult,
 } from "../src/settings";
 import { THEME_STORAGE_KEY } from "../src/theme";
 import type { CompileOutcome } from "../src/typst";
@@ -176,6 +180,79 @@ describe("設定の正規化と永続化", () => {
         }),
       ),
     ).toEqual({ ok: false, error: "invalid-format" });
+  });
+
+  it("B2: プロファイルは author / maxPages を除外し、部分 JSON は既存値を保持する", () => {
+    const profile = createCustomProfile("共有用", {
+      ...DEFAULT_SETTINGS,
+      author: "secret-author",
+      maxPages: 8,
+      fontSize: 16,
+    })!;
+    expect("author" in profile.settings).toBe(false);
+    expect("maxPages" in profile.settings).toBe(false);
+
+    const parsed = parseProfilesJson(
+      JSON.stringify({
+        format: "eliss-setting-profiles",
+        version: 1,
+        profiles: [
+          {
+            id: "partial-1",
+            name: "文字のみ",
+            settings: { fontSize: 19, author: "other-user", maxPages: 99 },
+          },
+        ],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.profiles[0]?.settings).toEqual({ fontSize: 19 });
+    }
+  });
+
+  it("B3 / m5: 上限超過・保存失敗を戻り値で返し、id と名前衝突で重複名を作らない", () => {
+    const full = Array.from({ length: MAX_CUSTOM_PROFILES }, (_, i) =>
+      createCustomProfile(`p${i}`, DEFAULT_SETTINGS, `id-${i}`)!,
+    );
+    const extra = createCustomProfile("overflow", DEFAULT_SETTINGS, "id-overflow")!;
+    expect(upsertCustomProfileResult(full, extra)).toEqual({
+      ok: false,
+      error: "limit-exceeded",
+    });
+
+    const partial = mergeCustomProfilesResult(
+      full.slice(0, 40),
+      Array.from({ length: 20 }, (_, i) =>
+        createCustomProfile(`new-${i}`, DEFAULT_SETTINGS, `new-id-${i}`)!,
+      ),
+    );
+    expect(partial.appliedCount).toBe(10);
+    expect(partial.droppedCount).toBe(10);
+    expect(partial.profiles).toHaveLength(50);
+
+    const failingStorage = {
+      ...localStorage,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    } as unknown as Storage;
+    expect(trySaveCustomProfiles(failingStorage, [extra])).toEqual({
+      ok: false,
+      error: "storage-failed",
+    });
+
+    // m5: id="1" と name="B" が別々の既存項目へ一致しても重複名を作らない
+    const existing = [
+      createCustomProfile("A", DEFAULT_SETTINGS, "1")!,
+      createCustomProfile("B", DEFAULT_SETTINGS, "2")!,
+    ];
+    const renamed = createCustomProfile("B", { ...DEFAULT_SETTINGS, fontSize: 18 }, "1")!;
+    const merged = upsertCustomProfileResult(existing, renamed);
+    expect(merged.ok).toBe(true);
+    if (merged.ok) {
+      expect(merged.profiles.map((p) => [p.id, p.name])).toEqual([["1", "B"]]);
+    }
   });
 
   it("保存と復元ができ、既存の eliss-web:max-pages とも同期する", () => {
@@ -399,26 +476,95 @@ describe("設定モーダルとアプリ連動", () => {
     });
   });
 
-  it("Ctrl+= / Ctrl+- / Ctrl+0 でエディタ文字サイズを増減・リセットできる", async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true }));
+  it("B4: Ctrl+= / Ctrl+- / Ctrl+0 はエディタフォーカス時のみ拡大率を変え、設定モーダルではブラウザ標準ズームを妨げない", async () => {
+    // 設定モーダル内では処理しない（defaultPrevented === false）
+    $("button.settings-open").click();
+    await vi.waitFor(() => expect(host.querySelector(".settings-dialog")).not.toBeNull());
+    const authorInput = $("[data-setting-author]") as HTMLInputElement;
+    const modalFocusSpy = vi.spyOn(document, "activeElement", "get").mockReturnValue(authorInput);
+    const modalEv = new KeyboardEvent("keydown", { key: "=", ctrlKey: true, cancelable: true });
+    window.dispatchEvent(modalEv);
+    modalFocusSpy.mockRestore();
+    expect(modalEv.defaultPrevented).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("");
+    $('.settings-dialog button[aria-label="閉じる"]').click();
+    await vi.waitFor(() => expect(host.querySelector(".settings-dialog")).toBeNull());
+
+    // エディタ内フォーカス時はズームする（happy-dom の Selection.collapse 再入を避けるため dispatch 中のみ activeElement を差し替える）
+    const cmContent = $(".cm-content") as HTMLElement;
+    const dispatchInEditor = (init: KeyboardEventInit) => {
+      const ev = new KeyboardEvent("keydown", { ...init, cancelable: true });
+      const spy = vi.spyOn(document, "activeElement", "get").mockReturnValue(cmContent);
+      try {
+        window.dispatchEvent(ev);
+      } finally {
+        spy.mockRestore();
+      }
+      return ev;
+    };
+
+    const zoomInEv = dispatchInEditor({ key: "=", ctrlKey: true });
+    expect(zoomInEv.defaultPrevented).toBe(true);
     await vi.waitFor(() =>
       expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("14px"),
     );
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "+", ctrlKey: true, shiftKey: true }));
+    dispatchInEditor({ key: "+", ctrlKey: true, shiftKey: true });
     await vi.waitFor(() =>
       expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("15px"),
     );
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "-", ctrlKey: true }));
+    dispatchInEditor({ key: "-", ctrlKey: true });
     await vi.waitFor(() =>
       expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("14px"),
     );
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", ctrlKey: true }));
+    dispatchInEditor({ key: "0", ctrlKey: true });
     await vi.waitFor(() =>
       expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe(""),
     );
+  });
+
+  it("B3 / m4 / m6: IME 変換中の Enter は保存せず、保存失敗時は入力欄を保持し、大容量 JSON を拒否する", async () => {
+    $("button.settings-open").click();
+    await vi.waitFor(() => expect(host.querySelector(".settings-dialog")).not.toBeNull());
+
+    const nameInput = $("[data-profile-name]") as HTMLInputElement;
+    nameInput.value = "変換中";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+
+    // m4: IME 変換中の Enter は無視
+    nameInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    );
+    expect(localStorage.getItem(SETTING_PROFILES_STORAGE_KEY)).toBeNull();
+
+    // B3: localStorage 保存失敗時にエラーを出し、入力値を消さない
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    try {
+      $("[data-profile-save]").click();
+      await vi.waitFor(() => {
+        const fb = host.querySelector(".settings-profile-feedback.is-error");
+        expect(fb?.textContent).toContain("保存に失敗");
+      });
+      expect(nameInput.value).toBe("変換中");
+    } finally {
+      spy.mockRestore();
+    }
+
+    // m6: 256KB 超の JSON ファイルは読込前に拒否
+    const fileInput = $("[data-profile-import-input]") as HTMLInputElement;
+    const oversized = new File(["x"], "huge.json", { type: "application/json" });
+    Object.defineProperty(oversized, "size", { value: MAX_PROFILE_IMPORT_BYTES + 1 });
+    Object.defineProperty(fileInput, "files", { value: [oversized], configurable: true });
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => {
+      const fb = host.querySelector(".settings-profile-feedback.is-error");
+      expect(fb?.textContent).toContain("256KB");
+    });
   });
 
   it("設定ダイアログからプリセット適用とカスタムプロファイル保存・適用・削除ができる", async () => {

@@ -12,15 +12,17 @@ import {
   LINE_HEIGHT_OPTIONS,
   loadCustomProfiles,
   matchesBuiltinProfile,
+  MAX_CUSTOM_PROFILES,
   MAX_FONT_SIZE,
-  mergeCustomProfiles,
+  MAX_PROFILE_IMPORT_BYTES,
+  mergeCustomProfilesResult,
   MIN_FONT_SIZE,
   normalizeMaxPages,
   parseProfilesJson,
-  saveCustomProfiles,
   stepFontSize,
   TAB_WIDTH_OPTIONS,
-  upsertCustomProfile,
+  trySaveCustomProfiles,
+  upsertCustomProfileResult,
   type BuiltinProfileId,
   type CompileMode,
   type CustomSettingProfile,
@@ -89,25 +91,43 @@ export function SettingsDialog(props: {
     dialog?.showModal?.();
   });
 
-  const persistProfiles = (next: CustomSettingProfile[]) => {
-    setProfiles(next);
-    try {
-      saveCustomProfiles(localStorage, next);
-    } catch {
-      // 保存できなくても現在の画面状態は維持する
+  const persistProfiles = (next: CustomSettingProfile[]): boolean => {
+    const saved = trySaveCustomProfiles(localStorage, next);
+    if (!saved.ok) {
+      setProfileFeedback({
+        kind: "error",
+        text:
+          saved.error === "limit-exceeded"
+            ? t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES })
+            : t("settings.profiles.error.storageFailed"),
+      });
+      return false;
     }
+    setProfiles(next);
+    return true;
   };
 
   const handleSaveProfile = () => {
     const created = createCustomProfile(profileName(), props.settings);
     if (!created) return;
-    persistProfiles(upsertCustomProfile(profiles(), created));
-    setProfileName("");
-    setProfileFeedback(undefined);
+    const upserted = upsertCustomProfileResult(profiles(), created);
+    if (!upserted.ok) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES }),
+      });
+      return;
+    }
+    if (persistProfiles(upserted.profiles)) {
+      setProfileName("");
+      setProfileFeedback(undefined);
+    }
   };
 
   const handleDeleteProfile = (id: string) => {
-    persistProfiles(deleteCustomProfile(profiles(), id));
+    if (persistProfiles(deleteCustomProfile(profiles(), id))) {
+      setProfileFeedback(undefined);
+    }
   };
 
   const handleExportProfiles = () => {
@@ -126,16 +146,42 @@ export function SettingsDialog(props: {
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    if (file.size > MAX_PROFILE_IMPORT_BYTES) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.importError.tooLarge"),
+      });
+      return;
+    }
     const text = await file.text();
     const parsed = parseProfilesJson(text);
     if (!parsed.ok) {
       setProfileFeedback({ kind: "error", text: t(IMPORT_ERROR_KEY[parsed.error]) });
       return;
     }
-    persistProfiles(mergeCustomProfiles(profiles(), parsed.profiles));
+    const merged = mergeCustomProfilesResult(profiles(), parsed.profiles);
+    if (merged.appliedCount === 0) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES }),
+      });
+      return;
+    }
+    if (!persistProfiles(merged.profiles)) return;
+    if (merged.droppedCount > 0) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.importPartial", {
+          applied: merged.appliedCount,
+          dropped: merged.droppedCount,
+          max: MAX_CUSTOM_PROFILES,
+        }),
+      });
+      return;
+    }
     setProfileFeedback({
       kind: "ok",
-      text: t("settings.profiles.importOk", { count: parsed.profiles.length }),
+      text: t("settings.profiles.importOk", { count: merged.appliedCount }),
     });
   };
 
@@ -195,6 +241,7 @@ export function SettingsDialog(props: {
               placeholder={t("settings.profiles.namePlaceholder")}
               onInput={(event) => setProfileName(event.currentTarget.value)}
               onKeyDown={(event) => {
+                if (event.isComposing || event.keyCode === 229) return;
                 if (event.key === "Enter") {
                   event.preventDefault();
                   handleSaveProfile();

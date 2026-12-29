@@ -85,23 +85,28 @@ export function CheckpointSaveDialog(props: CheckpointSaveDialogProps) {
 
   let dialogRef: HTMLDialogElement | undefined = undefined;
   let inputRef: HTMLInputElement | undefined = undefined;
+  let wasOpen = false;
 
   createEffect(
     () => props.open,
     (open) => {
       if (!dialogRef) return;
+      const justOpened = open && !wasOpen;
+      wasOpen = open;
       if (open) {
-        setValidationError(undefined);
-        setJustSaved(false);
-        setMessage(
-          suggestCheckpointCommitMessage(props.diff, props.files, {
-            promoteMode: props.promoteMode,
-            locale: locale(),
-          }),
-        );
-        if (props.promoteMode) {
-          if (!selectedRepoFullName() && props.githubRepos && props.githubRepos.length > 0) {
-            setSelectedRepoFullName(props.githubRepos[0]!.fullName);
+        if (justOpened) {
+          setValidationError(undefined);
+          setJustSaved(false);
+          setMessage(
+            suggestCheckpointCommitMessage(props.diff, props.files, {
+              promoteMode: props.promoteMode,
+              locale: locale(),
+            }),
+          );
+          if (props.promoteMode) {
+            if (!selectedRepoFullName() && props.githubRepos && props.githubRepos.length > 0) {
+              setSelectedRepoFullName(props.githubRepos[0]!.fullName);
+            }
           }
         }
         if (!dialogRef.open) {

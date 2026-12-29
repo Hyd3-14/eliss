@@ -317,12 +317,33 @@ export function App(props: AppProps) {
     { label: t("palette.cmd.projects"), run: openProjectsView },
     { label: t("palette.cmd.openSettings"), keys: "Ctrl+,", run: openSettings },
   ];
+  const isEditorFocused = () => {
+    const active = document.activeElement;
+    return active instanceof Element && active.closest(".cm-editor") !== null;
+  };
   const onShortcut = (event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-    if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") {
-      zoomInEditor();
-      event.preventDefault();
-      return;
+    if (isEditorFocused()) {
+      if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") {
+        zoomInEditor();
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && (event.key === "-" || event.code === "NumpadSubtract")) {
+        zoomOutEditor();
+        event.preventDefault();
+        return;
+      }
+      if (event.key === "_") {
+        zoomOutEditor();
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && (event.key === "0" || event.code === "Numpad0")) {
+        resetEditorZoom();
+        event.preventDefault();
+        return;
+      }
     }
     if (!event.shiftKey) {
       if (event.key === ",") {
@@ -331,18 +352,7 @@ export function App(props: AppProps) {
       } else if (event.key.toLowerCase() === "s") {
         runManualCompile();
         event.preventDefault();
-      } else if (event.key === "-" || event.code === "NumpadSubtract") {
-        zoomOutEditor();
-        event.preventDefault();
-      } else if (event.key === "0" || event.code === "Numpad0") {
-        resetEditorZoom();
-        event.preventDefault();
       }
-      return;
-    }
-    if (event.key === "_") {
-      zoomOutEditor();
-      event.preventDefault();
       return;
     }
     const key = event.key.toLowerCase();

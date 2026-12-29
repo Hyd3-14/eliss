@@ -697,6 +697,78 @@ function pickLeadPath(paths: readonly string[]): string {
   return paths.find(isManuscriptPath) ?? paths[0]!;
 }
 
+function sanitizeHeading(raw: string, stripTypstLabel: boolean): string | undefined {
+  let cleaned = raw;
+  if (stripTypstLabel) {
+    cleaned = cleaned.replace(/\s*<[^>\s]+>\s*/g, " ");
+  }
+  // 制御文字（NUL/BEL/改行等）を除去してから空白を畳み、コードポイント単位で切り詰める
+  cleaned = cleaned
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return undefined;
+  return Array.from(cleaned).slice(0, 40).join("").trim() || undefined;
+}
+
+function unwrapLatexFormatting(text: string): string {
+  let current = text;
+  const cmdRe = /\\(?:textbf|emph|textit|textrm|texttt|underline|textsc)\{/;
+  while (true) {
+    const match = cmdRe.exec(current);
+    if (!match) break;
+    const openIdx = match.index + match[0].length - 1;
+    let depth = 0;
+    let closeIdx = -1;
+    for (let i = openIdx; i < current.length; i++) {
+      if (current[i] === "\\" && i + 1 < current.length) {
+        i++;
+        continue;
+      }
+      if (current[i] === "{") depth++;
+      else if (current[i] === "}") {
+        depth--;
+        if (depth === 0) {
+          closeIdx = i;
+          break;
+        }
+      }
+    }
+    if (closeIdx < 0) break;
+    current =
+      current.slice(0, match.index) +
+      current.slice(openIdx + 1, closeIdx) +
+      current.slice(closeIdx + 1);
+  }
+  return current;
+}
+
+function extractLatexHeading(line: string): string | undefined {
+  const match = /^\\(?:chapter|section|subsection)\*?(?:\[[^\]]*\])?\{/.exec(line);
+  if (!match) return undefined;
+  const openIdx = match.index + match[0].length - 1;
+  let depth = 0;
+  let closeIdx = -1;
+  for (let i = openIdx; i < line.length; i++) {
+    if (line[i] === "\\" && i + 1 < line.length) {
+      i++;
+      continue;
+    }
+    if (line[i] === "{") depth++;
+    else if (line[i] === "}") {
+      depth--;
+      if (depth === 0) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+  if (closeIdx < 0) return undefined;
+  const inner = line.slice(openIdx + 1, closeIdx);
+  return sanitizeHeading(unwrapLatexFormatting(inner), false);
+}
+
 function extractFirstHeading(path: string, content: string | undefined): string | undefined {
   if (!content) return undefined;
   const lower = path.toLowerCase();
@@ -705,11 +777,12 @@ function extractFirstHeading(path: string, content: string | undefined): string 
     if (!line) continue;
     if (lower.endsWith(".typ")) {
       const match = /^=+\s+(.+?)\s*$/.exec(line);
-      const heading = match?.[1]?.replace(/\s+/g, " ").trim().slice(0, 40);
-      if (heading) return heading;
+      if (match?.[1]) {
+        const heading = sanitizeHeading(match[1], true);
+        if (heading) return heading;
+      }
     } else if (lower.endsWith(".tex")) {
-      const match = /^\\(?:chapter|section|subsection)\*?\{([^}]+)\}/.exec(line);
-      const heading = match?.[1]?.replace(/\s+/g, " ").trim().slice(0, 40);
+      const heading = extractLatexHeading(line);
       if (heading) return heading;
     }
   }
@@ -735,10 +808,11 @@ export function suggestCheckpointCommitMessage(
   const reviewPaths = changed.filter(isReviewPath);
   const reviewThreadPaths = changed.filter(isReviewThreadPath);
   const nonReviewPaths = changed.filter((p) => !isReviewPath(p));
-  const reviewCount = reviewThreadPaths.length > 0 ? reviewThreadPaths.length : reviewPaths.length;
+  const hasThreads = reviewThreadPaths.length > 0;
+  const reviewCount = hasThreads ? reviewThreadPaths.length : reviewPaths.length;
 
   if (nonReviewPaths.length === 0) {
-    if (reviewThreadPaths.length > 0) {
+    if (hasThreads) {
       return loc === "en"
         ? `review: update ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
         : `review: コメント ${reviewCount} 件を更新`;
@@ -770,15 +844,20 @@ export function suggestCheckpointCommitMessage(
       : `edit: ${lead} ほか ${otherCount} ファイルを更新`;
   }
 
+  const reviewJa = hasThreads ? `コメント ${reviewCount} 件` : `レビュー設定 ${reviewCount} 件`;
+  const reviewEn = hasThreads
+    ? `${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+    : `${reviewCount} review file${reviewCount === 1 ? "" : "s"}`;
+
   if (nonReviewPaths.length === 1) {
     return loc === "en"
-      ? `checkpoint: save ${lead} and ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
-      : `checkpoint: ${lead} とコメント ${reviewCount} 件を保存`;
+      ? `checkpoint: save ${lead} and ${reviewEn}`
+      : `checkpoint: ${lead} と${reviewJa}を保存`;
   }
 
   return loc === "en"
-    ? `checkpoint: save ${lead}, ${otherCount} other file${otherCount === 1 ? "" : "s"}, and ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
-    : `checkpoint: ${lead} ほか ${otherCount} ファイルとコメント ${reviewCount} 件を保存`;
+    ? `checkpoint: save ${lead}, ${otherCount} other file${otherCount === 1 ? "" : "s"}, and ${reviewEn}`
+    : `checkpoint: ${lead} ほか ${otherCount} ファイルと${reviewJa}を保存`;
 }
 
 /** 対象リポジトリ用の stdio MCP 設定 JSON スニペットを生成する */
