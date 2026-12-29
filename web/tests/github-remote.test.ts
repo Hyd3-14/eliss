@@ -11,6 +11,7 @@ import {
   GitHubApiError,
   isElissSupportedPath,
   MAX_REMOTE_FILE_BYTES,
+  suggestCheckpointCommitMessage,
   supportedTreeShas,
   type RemoteTreeData,
 } from "../src/github-remote";
@@ -480,5 +481,146 @@ describe("buildMcpConfigSnippet", () => {
       "--project",
       "/path/to/thesis-paper",
     ]);
+  });
+});
+
+describe("suggestCheckpointCommitMessage", () => {
+  const diffOf = (changedPaths: string[]) => ({
+    added: [],
+    modified: changedPaths,
+    deleted: [],
+    changedPaths,
+  });
+
+  it("初回昇格（promoteMode）で日英の既定メッセージを返す", () => {
+    expect(
+      suggestCheckpointCommitMessage(diffOf([]), {}, { promoteMode: true, locale: "ja" }),
+    ).toBe("feat: 初回原稿とレビューを保存");
+    expect(
+      suggestCheckpointCommitMessage(diffOf([]), {}, { promoteMode: true, locale: "en" }),
+    ).toBe("feat: initial manuscript checkpoint");
+  });
+
+  it("変更が空の場合は空文字を返す", () => {
+    expect(suggestCheckpointCommitMessage(diffOf([]), {}, { locale: "ja" })).toBe("");
+    expect(suggestCheckpointCommitMessage(diffOf([]), {}, { locale: "en" })).toBe("");
+  });
+
+  it(".review/ スレッドのみ変更の場合に件数入りメッセージを返す", () => {
+    const diff = diffOf([".review/threads/t1.json", ".review/threads/t2.json"]);
+    expect(suggestCheckpointCommitMessage(diff, {}, { locale: "ja" })).toBe(
+      "review: コメント 2 件を更新",
+    );
+    expect(suggestCheckpointCommitMessage(diff, {}, { locale: "en" })).toBe(
+      "review: update 2 review threads",
+    );
+    const single = diffOf([".review/threads/t1.json"]);
+    expect(suggestCheckpointCommitMessage(single, {}, { locale: "en" })).toBe(
+      "review: update 1 review thread",
+    );
+  });
+
+  it("単一原稿ファイルのみ変更の場合に見出しを拾って反映する", () => {
+    const files = {
+      "main.tex": "\\section{Introduction}\nBody text.\n",
+      "chapter1.typ": "= はじめに\n本文です。\n",
+    };
+    expect(suggestCheckpointCommitMessage(diffOf(["main.tex"]), files, { locale: "ja" })).toBe(
+      "edit: main.tex（Introduction）を更新",
+    );
+    expect(suggestCheckpointCommitMessage(diffOf(["main.tex"]), files, { locale: "en" })).toBe(
+      "edit: update main.tex (Introduction)",
+    );
+    expect(suggestCheckpointCommitMessage(diffOf(["chapter1.typ"]), files, { locale: "ja" })).toBe(
+      "edit: chapter1.typ（はじめに）を更新",
+    );
+    expect(suggestCheckpointCommitMessage(diffOf(["notes.md"]), files, { locale: "ja" })).toBe(
+      "edit: notes.md を更新",
+    );
+    expect(suggestCheckpointCommitMessage(diffOf(["main.tex"]), {}, { locale: "en" })).toBe(
+      "edit: update main.tex",
+    );
+  });
+
+  it("原稿＋.review/ の複合変更を要約する", () => {
+    const diff = diffOf(["main.tex", ".review/threads/t1.json"]);
+    expect(suggestCheckpointCommitMessage(diff, {}, { locale: "ja" })).toBe(
+      "checkpoint: main.tex とコメント 1 件を保存",
+    );
+    expect(suggestCheckpointCommitMessage(diff, {}, { locale: "en" })).toBe(
+      "checkpoint: save main.tex and 1 review thread",
+    );
+  });
+
+  it("複数ファイル変更と複数ファイル＋.review/ を要約する", () => {
+    const multi = diffOf(["fig.png", "main.tex", "refs.bib"]);
+    expect(suggestCheckpointCommitMessage(multi, {}, { locale: "ja" })).toBe(
+      "edit: main.tex ほか 2 ファイルを更新",
+    );
+    expect(suggestCheckpointCommitMessage(multi, {}, { locale: "en" })).toBe(
+      "edit: update main.tex and 2 other files",
+    );
+
+    const multiWithReview = diffOf(["fig.png", "main.tex", ".review/threads/t1.json"]);
+    expect(suggestCheckpointCommitMessage(multiWithReview, {}, { locale: "ja" })).toBe(
+      "checkpoint: main.tex ほか 1 ファイルとコメント 1 件を保存",
+    );
+    expect(suggestCheckpointCommitMessage(multiWithReview, {}, { locale: "en" })).toBe(
+      "checkpoint: save main.tex, 1 other file, and 1 review thread",
+    );
+  });
+
+  it("m1 / m2 / m3 / m7: サロゲート保護・authors.json 区別・LaTeX 入れ子見出し・制御文字とラベル除去", () => {
+    // m1: 40 文字境界で絵文字を分断しない
+    const emojiHeading = `= ${"あ".repeat(39)}😀後ろ`;
+    const emojiMsg = suggestCheckpointCommitMessage(
+      diffOf(["main.typ"]),
+      { "main.typ": emojiHeading },
+      { locale: "ja" },
+    );
+    expect(emojiMsg).toBe(`edit: main.typ（${"あ".repeat(39)}😀）を更新`);
+    expect(emojiMsg).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+
+    // m7: 制御文字と Typst ラベルを除去
+    const dirtyTyp = "= はじめに\x00\x07 <intro>\n本文\n";
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ"]),
+        { "main.typ": dirtyTyp },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.typ（はじめに）を更新");
+
+    // m2: .review/authors.json をコメント件数として数えない
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ", ".review/authors.json"]),
+        {},
+        { locale: "ja" },
+      ),
+    ).toBe("checkpoint: main.typ とレビュー設定 1 件を保存");
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.typ", ".review/authors.json"]),
+        {},
+        { locale: "en" },
+      ),
+    ).toBe("checkpoint: save main.typ and 1 review file");
+
+    // m3: LaTeX のオプション引数・入れ子装飾を正しく抽出
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.tex"]),
+        { "main.tex": "\\section[短い]{長い見出し}\n" },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.tex（長い見出し）を更新");
+    expect(
+      suggestCheckpointCommitMessage(
+        diffOf(["main.tex"]),
+        { "main.tex": "\\section{\\textbf{X} の話}\n" },
+        { locale: "ja" },
+      ),
+    ).toBe("edit: main.tex（X の話）を更新");
   });
 });

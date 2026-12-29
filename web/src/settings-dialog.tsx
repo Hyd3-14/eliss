@@ -1,15 +1,34 @@
-import { For, onSettled } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { locale, LOCALE_LABEL, LOCALES, t, type Locale, type MessageKey } from "./i18n";
 import { Icon } from "./icons";
 import {
+  applyBuiltinProfile,
+  BUILTIN_SETTING_PROFILES,
+  createCustomProfile,
+  DEFAULT_FONT_SIZE,
+  deleteCustomProfile,
+  exportProfilesJson,
+  formatFontSizeLabel,
   LINE_HEIGHT_OPTIONS,
+  loadCustomProfiles,
+  matchesBuiltinProfile,
+  MAX_CUSTOM_PROFILES,
   MAX_FONT_SIZE,
+  MAX_PROFILE_IMPORT_BYTES,
+  mergeCustomProfilesResult,
   MIN_FONT_SIZE,
   normalizeMaxPages,
+  parseProfilesJson,
+  stepFontSize,
   TAB_WIDTH_OPTIONS,
+  trySaveCustomProfiles,
+  upsertCustomProfileResult,
+  type BuiltinProfileId,
   type CompileMode,
+  type CustomSettingProfile,
   type EditorFont,
   type EditorLineWidth,
+  type ProfileImportError,
   type Settings,
 } from "./settings";
 import type { Theme } from "./theme";
@@ -34,6 +53,18 @@ const COMPILE_OPTIONS: readonly { value: CompileMode; key: MessageKey }[] = [
   { value: "auto", key: "settings.compileMode.auto" },
   { value: "manual", key: "settings.compileMode.manual" },
 ];
+const PRESET_KEY: Record<BuiltinProfileId, MessageKey> = {
+  writing: "settings.profile.writing",
+  proofreading: "settings.profile.proofreading",
+  presentation: "settings.profile.presentation",
+};
+const IMPORT_ERROR_KEY: Record<ProfileImportError, MessageKey> = {
+  "invalid-json": "settings.profiles.importError.invalid-json",
+  "invalid-format": "settings.profiles.importError.invalid-format",
+  "unsupported-version": "settings.profiles.importError.unsupported-version",
+  "invalid-profile": "settings.profiles.importError.invalid-profile",
+  empty: "settings.profiles.importError.empty",
+};
 
 /** 設定モーダル（3 カテゴリ: 見た目・書体 / 執筆・操作 / レビュー・提出） */
 export function SettingsDialog(props: {
@@ -46,10 +77,113 @@ export function SettingsDialog(props: {
   onClose: () => void;
 }) {
   const activeLocale = () => props.locale ?? locale();
+  const [profiles, setProfiles] = createSignal<CustomSettingProfile[]>(
+    loadCustomProfiles(localStorage),
+  );
+  const [profileName, setProfileName] = createSignal("");
+  const [profileFeedback, setProfileFeedback] = createSignal<{
+    kind: "ok" | "error";
+    text: string;
+  }>();
   let dialog: HTMLDialogElement | undefined = undefined;
+  let importInput: HTMLInputElement | undefined = undefined;
   onSettled(() => {
     dialog?.showModal?.();
   });
+
+  const persistProfiles = (next: CustomSettingProfile[]): boolean => {
+    const saved = trySaveCustomProfiles(localStorage, next);
+    if (!saved.ok) {
+      setProfileFeedback({
+        kind: "error",
+        text:
+          saved.error === "limit-exceeded"
+            ? t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES })
+            : t("settings.profiles.error.storageFailed"),
+      });
+      return false;
+    }
+    setProfiles(next);
+    return true;
+  };
+
+  const handleSaveProfile = () => {
+    const created = createCustomProfile(profileName(), props.settings);
+    if (!created) return;
+    const upserted = upsertCustomProfileResult(profiles(), created);
+    if (!upserted.ok) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES }),
+      });
+      return;
+    }
+    if (persistProfiles(upserted.profiles)) {
+      setProfileName("");
+      setProfileFeedback(undefined);
+    }
+  };
+
+  const handleDeleteProfile = (id: string) => {
+    if (persistProfiles(deleteCustomProfile(profiles(), id))) {
+      setProfileFeedback(undefined);
+    }
+  };
+
+  const handleExportProfiles = () => {
+    const json = exportProfilesJson(profiles());
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "eliss-profiles.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > MAX_PROFILE_IMPORT_BYTES) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.importError.tooLarge"),
+      });
+      return;
+    }
+    const text = await file.text();
+    const parsed = parseProfilesJson(text);
+    if (!parsed.ok) {
+      setProfileFeedback({ kind: "error", text: t(IMPORT_ERROR_KEY[parsed.error]) });
+      return;
+    }
+    const merged = mergeCustomProfilesResult(profiles(), parsed.profiles);
+    if (merged.appliedCount === 0) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.error.limitExceeded", { max: MAX_CUSTOM_PROFILES }),
+      });
+      return;
+    }
+    if (!persistProfiles(merged.profiles)) return;
+    if (merged.droppedCount > 0) {
+      setProfileFeedback({
+        kind: "error",
+        text: t("settings.profiles.importPartial", {
+          applied: merged.appliedCount,
+          dropped: merged.droppedCount,
+          max: MAX_CUSTOM_PROFILES,
+        }),
+      });
+      return;
+    }
+    setProfileFeedback({
+      kind: "ok",
+      text: t("settings.profiles.importOk", { count: merged.appliedCount }),
+    });
+  };
 
   return (
     <dialog
@@ -76,6 +210,132 @@ export function SettingsDialog(props: {
 
       <section class="settings-section" aria-labelledby="settings-cat-appearance">
         <h3 id="settings-cat-appearance">{t("settings.cat.appearance")}</h3>
+        <div class="settings-row">
+          <span class="settings-label">{t("settings.profiles.presets")}</span>
+          <div class="settings-group" role="group" aria-label={t("settings.profiles.presets")}>
+            <For each={BUILTIN_SETTING_PROFILES}>
+              {(preset) => (
+                <button
+                  type="button"
+                  class="button settings-option"
+                  data-setting-preset={preset.id}
+                  aria-pressed={matchesBuiltinProfile(props.settings, preset) ? "true" : "false"}
+                  onClick={() => props.onChange(applyBuiltinProfile(props.settings, preset.id))}
+                >
+                  {t(PRESET_KEY[preset.id])}
+                </button>
+              )}
+            </For>
+          </div>
+        </div>
+
+        <div class="settings-row settings-profiles-row">
+          <span class="settings-label">{t("settings.profiles.custom")}</span>
+          <div class="settings-profile-controls">
+            <input
+              type="text"
+              class="settings-input settings-profile-input"
+              data-profile-name=""
+              value={profileName()}
+              maxlength={60}
+              placeholder={t("settings.profiles.namePlaceholder")}
+              onInput={(event) => setProfileName(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.isComposing || event.keyCode === 229) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  handleSaveProfile();
+                }
+              }}
+            />
+            <button
+              type="button"
+              class="button settings-option"
+              data-profile-save=""
+              disabled={!profileName().trim()}
+              onClick={handleSaveProfile}
+            >
+              {t("settings.profiles.save")}
+            </button>
+          </div>
+        </div>
+
+        <Show when={profiles().length > 0}>
+          <ul class="settings-profile-list">
+            <For each={profiles()}>
+              {(item) => (
+                <li class="settings-profile-item" data-profile-id={item.id}>
+                  <span class="settings-profile-item-name">{item.name}</span>
+                  <div class="settings-group">
+                    <button
+                      type="button"
+                      class="button settings-option"
+                      data-profile-apply={item.id}
+                      onClick={() => props.onChange(item.settings)}
+                    >
+                      {t("settings.profiles.apply")}
+                    </button>
+                    <button
+                      type="button"
+                      class="button settings-option"
+                      data-profile-delete={item.id}
+                      onClick={() => handleDeleteProfile(item.id)}
+                    >
+                      {t("settings.profiles.delete")}
+                    </button>
+                  </div>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+
+        <div class="settings-row">
+          <span class="settings-label">{t("settings.cat.profiles")}</span>
+          <div class="settings-group">
+            <button
+              type="button"
+              class="button settings-option"
+              data-profile-export=""
+              disabled={profiles().length === 0}
+              onClick={handleExportProfiles}
+            >
+              {t("settings.profiles.export")}
+            </button>
+            <button
+              type="button"
+              class="button settings-option"
+              data-profile-import=""
+              onClick={() => importInput?.click()}
+            >
+              {t("settings.profiles.import")}
+            </button>
+            <input
+              ref={importInput}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              data-profile-import-input=""
+              onChange={(event) => void handleImportFile(event)}
+            />
+          </div>
+        </div>
+
+        <Show when={profileFeedback()}>
+          {(fb) => (
+            <p
+              class={
+                fb().kind === "error"
+                  ? "settings-profile-feedback is-error"
+                  : "settings-profile-feedback"
+              }
+              role={fb().kind === "error" ? "alert" : "status"}
+            >
+              {fb().text}
+            </p>
+          )}
+        </Show>
+
         <div class="settings-row">
           <span class="settings-label">{t("locale.label")}</span>
           <div class="settings-group" role="group" aria-label={t("locale.label")}>
@@ -133,20 +393,52 @@ export function SettingsDialog(props: {
           </div>
         </div>
 
-        <label class="settings-row">
+        <div class="settings-row">
           <span class="settings-label">{t("settings.fontSize")}</span>
           <div class="settings-range">
+            <button
+              type="button"
+              class="button settings-option settings-zoom-btn"
+              data-setting-zoom-out=""
+              aria-label={t("settings.zoomOut")}
+              disabled={props.settings.fontSize <= MIN_FONT_SIZE}
+              onClick={() =>
+                props.onChange({ fontSize: stepFontSize(props.settings.fontSize, -1) })
+              }
+            >
+              −
+            </button>
             <input
               type="range"
+              aria-label={t("settings.fontSize")}
               min={MIN_FONT_SIZE}
               max={MAX_FONT_SIZE}
               step="1"
               value={props.settings.fontSize}
               onInput={(event) => props.onChange({ fontSize: Number(event.currentTarget.value) })}
             />
-            <span class="settings-value">{props.settings.fontSize}px</span>
+            <button
+              type="button"
+              class="button settings-option settings-zoom-btn"
+              data-setting-zoom-in=""
+              aria-label={t("settings.zoomIn")}
+              disabled={props.settings.fontSize >= MAX_FONT_SIZE}
+              onClick={() => props.onChange({ fontSize: stepFontSize(props.settings.fontSize, 1) })}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              class="button settings-option"
+              data-setting-zoom-reset=""
+              disabled={props.settings.fontSize === DEFAULT_FONT_SIZE}
+              onClick={() => props.onChange({ fontSize: DEFAULT_FONT_SIZE })}
+            >
+              {t("settings.zoomReset")}
+            </button>
+            <span class="settings-value">{formatFontSizeLabel(props.settings.fontSize)}</span>
           </div>
-        </label>
+        </div>
 
         <div class="settings-row">
           <span class="settings-label">{t("settings.lineHeight")}</span>

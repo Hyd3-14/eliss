@@ -753,6 +753,191 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 
 export type GitHubRemote = ReturnType<typeof createGitHubRemote>;
 
+export interface SuggestCommitMessageOptions {
+  readonly promoteMode?: boolean;
+  readonly locale?: "ja" | "en";
+}
+
+function isReviewPath(path: string): boolean {
+  return path.startsWith(".review/");
+}
+
+function isReviewThreadPath(path: string): boolean {
+  return path.startsWith(".review/threads/") && path.endsWith(".json");
+}
+
+function isManuscriptPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return lower.endsWith(".typ") || lower.endsWith(".tex");
+}
+
+function pickLeadPath(paths: readonly string[]): string {
+  return paths.find(isManuscriptPath) ?? paths[0]!;
+}
+
+function sanitizeHeading(raw: string, stripTypstLabel: boolean): string | undefined {
+  let cleaned = raw;
+  if (stripTypstLabel) {
+    cleaned = cleaned.replace(/\s*<[^>\s]+>\s*/g, " ");
+  }
+  // 制御文字（NUL/BEL/改行等）を除去してから空白を畳み、コードポイント単位で切り詰める
+  cleaned = cleaned
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return undefined;
+  return Array.from(cleaned).slice(0, 40).join("").trim() || undefined;
+}
+
+function unwrapLatexFormatting(text: string): string {
+  let current = text;
+  const cmdRe = /\\(?:textbf|emph|textit|textrm|texttt|underline|textsc)\{/;
+  while (true) {
+    const match = cmdRe.exec(current);
+    if (!match) break;
+    const openIdx = match.index + match[0].length - 1;
+    let depth = 0;
+    let closeIdx = -1;
+    for (let i = openIdx; i < current.length; i++) {
+      if (current[i] === "\\" && i + 1 < current.length) {
+        i++;
+        continue;
+      }
+      if (current[i] === "{") depth++;
+      else if (current[i] === "}") {
+        depth--;
+        if (depth === 0) {
+          closeIdx = i;
+          break;
+        }
+      }
+    }
+    if (closeIdx < 0) break;
+    current =
+      current.slice(0, match.index) +
+      current.slice(openIdx + 1, closeIdx) +
+      current.slice(closeIdx + 1);
+  }
+  return current;
+}
+
+function extractLatexHeading(line: string): string | undefined {
+  const match = /^\\(?:chapter|section|subsection)\*?(?:\[[^\]]*\])?\{/.exec(line);
+  if (!match) return undefined;
+  const openIdx = match.index + match[0].length - 1;
+  let depth = 0;
+  let closeIdx = -1;
+  for (let i = openIdx; i < line.length; i++) {
+    if (line[i] === "\\" && i + 1 < line.length) {
+      i++;
+      continue;
+    }
+    if (line[i] === "{") depth++;
+    else if (line[i] === "}") {
+      depth--;
+      if (depth === 0) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+  if (closeIdx < 0) return undefined;
+  const inner = line.slice(openIdx + 1, closeIdx);
+  return sanitizeHeading(unwrapLatexFormatting(inner), false);
+}
+
+function extractFirstHeading(path: string, content: string | undefined): string | undefined {
+  if (!content) return undefined;
+  const lower = path.toLowerCase();
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (lower.endsWith(".typ")) {
+      const match = /^=+\s+(.+?)\s*$/.exec(line);
+      if (match?.[1]) {
+        const heading = sanitizeHeading(match[1], true);
+        if (heading) return heading;
+      }
+    } else if (lower.endsWith(".tex")) {
+      const heading = extractLatexHeading(line);
+      if (heading) return heading;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 変更差分とファイル内容から、オフラインで既定コミットメッセージを機械生成する。
+ */
+export function suggestCheckpointCommitMessage(
+  diff: ShaDiff,
+  files?: Files,
+  options: SuggestCommitMessageOptions = {},
+): string {
+  const loc = options.locale ?? "ja";
+  if (options.promoteMode) {
+    return loc === "en" ? "feat: initial manuscript checkpoint" : "feat: 初回原稿とレビューを保存";
+  }
+
+  const changed = diff.changedPaths;
+  if (changed.length === 0) return "";
+
+  const reviewPaths = changed.filter(isReviewPath);
+  const reviewThreadPaths = changed.filter(isReviewThreadPath);
+  const nonReviewPaths = changed.filter((p) => !isReviewPath(p));
+  const hasThreads = reviewThreadPaths.length > 0;
+  const reviewCount = hasThreads ? reviewThreadPaths.length : reviewPaths.length;
+
+  if (nonReviewPaths.length === 0) {
+    if (hasThreads) {
+      return loc === "en"
+        ? `review: update ${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+        : `review: コメント ${reviewCount} 件を更新`;
+    }
+    return loc === "en"
+      ? `review: update ${reviewCount} review file${reviewCount === 1 ? "" : "s"}`
+      : `review: レビュー設定 ${reviewCount} 件を更新`;
+  }
+
+  if (nonReviewPaths.length === 1 && reviewPaths.length === 0) {
+    const target = nonReviewPaths[0]!;
+    const heading = isManuscriptPath(target)
+      ? extractFirstHeading(target, files?.[target])
+      : undefined;
+    if (heading) {
+      return loc === "en"
+        ? `edit: update ${target} (${heading})`
+        : `edit: ${target}（${heading}）を更新`;
+    }
+    return loc === "en" ? `edit: update ${target}` : `edit: ${target} を更新`;
+  }
+
+  const lead = pickLeadPath(nonReviewPaths);
+  const otherCount = nonReviewPaths.length - 1;
+
+  if (reviewPaths.length === 0) {
+    return loc === "en"
+      ? `edit: update ${lead} and ${otherCount} other file${otherCount === 1 ? "" : "s"}`
+      : `edit: ${lead} ほか ${otherCount} ファイルを更新`;
+  }
+
+  const reviewJa = hasThreads ? `コメント ${reviewCount} 件` : `レビュー設定 ${reviewCount} 件`;
+  const reviewEn = hasThreads
+    ? `${reviewCount} review thread${reviewCount === 1 ? "" : "s"}`
+    : `${reviewCount} review file${reviewCount === 1 ? "" : "s"}`;
+
+  if (nonReviewPaths.length === 1) {
+    return loc === "en"
+      ? `checkpoint: save ${lead} and ${reviewEn}`
+      : `checkpoint: ${lead} と${reviewJa}を保存`;
+  }
+
+  return loc === "en"
+    ? `checkpoint: save ${lead}, ${otherCount} other file${otherCount === 1 ? "" : "s"}, and ${reviewEn}`
+    : `checkpoint: ${lead} ほか ${otherCount} ファイルと${reviewJa}を保存`;
+}
+
 /** 対象リポジトリ（および任意でモノレポの rootPath）用の stdio MCP 設定 JSON スニペットを生成する */
 export function buildMcpConfigSnippet(repoName?: string, rootPath?: string): string {
   const leaf = repoName ? repoName.split("/").pop() || "paper" : "paper";

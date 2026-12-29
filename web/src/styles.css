@@ -925,20 +925,79 @@ button.status-button:hover {
 .settings-range {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .settings-range input[type="range"] {
-  width: 140px;
+  width: 112px;
   accent-color: var(--accent);
 }
 
+.button.settings-zoom-btn {
+  min-width: 26px;
+  padding: 4px 6px;
+  text-align: center;
+}
+
 .settings-value {
-  min-width: 36px;
+  min-width: 78px;
   color: var(--text);
   font-size: var(--font-small);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
+}
+
+.settings-profile-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+}
+
+.settings-profile-input {
+  width: 168px;
+}
+
+.settings-profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-profile-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.settings-profile-item-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-profile-feedback {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-small);
+  text-align: right;
+}
+
+.settings-profile-feedback.is-error {
+  color: var(--danger);
 }
 
 .settings-input {

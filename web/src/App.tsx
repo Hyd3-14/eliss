@@ -24,6 +24,7 @@ import { useReviewActions } from "./hooks/use-review-actions";
 import { useWorkspaceLayout } from "./hooks/use-workspace-layout";
 import type { ProjectRepository } from "./project-repository";
 import { ReviewPanel } from "./review-panel";
+import { DEFAULT_FONT_SIZE, stepFontSize } from "./settings";
 import { GuideDialog } from "./guide-dialog";
 import { SettingsDialog } from "./settings-dialog";
 import { SaveTemplateDialog } from "./template-dialogs";
@@ -266,6 +267,9 @@ export function App(props: AppProps) {
     if (first) selectDiagnostic(first);
   };
 
+  const zoomInEditor = () => updateSettings({ fontSize: stepFontSize(settings().fontSize, 1) });
+  const zoomOutEditor = () => updateSettings({ fontSize: stepFontSize(settings().fontSize, -1) });
+  const resetEditorZoom = () => updateSettings({ fontSize: DEFAULT_FONT_SIZE });
   let downloadLink: HTMLAnchorElement | undefined = undefined;
   const commands = (): Command[] => [
     { label: t("palette.cmd.search"), keys: "Ctrl+Shift+F", run: () => showTreeSidebar(true) },
@@ -320,12 +324,41 @@ export function App(props: AppProps) {
           },
         ]
       : []),
+    { label: t("palette.cmd.zoomIn"), keys: "Ctrl++", run: zoomInEditor },
+    { label: t("palette.cmd.zoomOut"), keys: "Ctrl+-", run: zoomOutEditor },
+    { label: t("palette.cmd.zoomReset"), keys: "Ctrl+0", run: resetEditorZoom },
     { label: t("palette.cmd.manualCompile"), keys: "Ctrl+S", run: runManualCompile },
     { label: t("palette.cmd.projects"), run: openProjectsView },
     { label: t("palette.cmd.openSettings"), keys: "Ctrl+,", run: openSettings },
   ];
+  const isEditorFocused = () => {
+    const active = document.activeElement;
+    return active instanceof Element && active.closest(".cm-editor") !== null;
+  };
   const onShortcut = (event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey)) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (isEditorFocused()) {
+      if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") {
+        zoomInEditor();
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && (event.key === "-" || event.code === "NumpadSubtract")) {
+        zoomOutEditor();
+        event.preventDefault();
+        return;
+      }
+      if (event.key === "_") {
+        zoomOutEditor();
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && (event.key === "0" || event.code === "Numpad0")) {
+        resetEditorZoom();
+        event.preventDefault();
+        return;
+      }
+    }
     if (!event.shiftKey) {
       if (event.key === ",") {
         openSettings();
@@ -684,6 +717,7 @@ export function App(props: AppProps) {
             branch={store.activeProject()?.remote?.branch ?? ""}
             rootPath={store.activeProject()?.remote?.rootPath}
             diff={gitSync.localDiff()}
+            files={store.files()}
             unloadedPaths={store.activeProject()?.remote?.unloadedPaths}
             syncState={gitSync.syncState()}
             error={gitSync.syncError()}
