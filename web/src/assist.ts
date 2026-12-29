@@ -331,7 +331,7 @@ function skipOptionalArgs(text: string, start: number): number {
   }
 }
 
-/** 空白と記法の記号（および LaTeX コマンド）を除き、残した文字が元のどこかを覚えておく */
+/** 空白と記法の記号（および options.tex 時は LaTeX コマンドと % コメント）を除き、残した文字が元のどこかを覚えておく */
 export function normalize(
   text: string,
   options: NormalizeOptions = {},
@@ -346,7 +346,12 @@ export function normalize(
       index = nl < 0 ? text.length : nl + 1;
       continue;
     }
-    if (char === "\\") {
+    if (options.tex && char === "\\") {
+      // \\ は強制改行。2文字まとめて消費し、直後の英単語や % コメントを誤解釈しない
+      if (text[index + 1] === "\\") {
+        index += 2;
+        continue;
+      }
       const cmd = /^\\([a-zA-Z]+)\*?/.exec(text.slice(index));
       if (cmd) {
         let next = index + cmd[0].length;
@@ -357,7 +362,7 @@ export function normalize(
           if (text[cursor] === "{") {
             const end = skipBalanced(text, cursor, "{", "}");
             if (end > cursor) {
-              next = skipOptionalArgs(text, end);
+              next = cmd[1] === "begin" && text[end] === "[" ? skipOptionalArgs(text, end) : end;
             }
           }
         } else if (afterOpts > next && text[skipWhitespace(text, afterOpts)] === "{") {
@@ -368,7 +373,7 @@ export function normalize(
       }
       // \% などのエスケープ文字は \ だけ飛ばし、次の文字を本文として扱う
       index++;
-      if (options.tex && index < text.length && text[index] === "%") {
+      if (index < text.length && text[index] === "%") {
         at.push(index);
         value += "%";
         index++;
@@ -384,6 +389,51 @@ export function normalize(
   return { value, at };
 }
 
+/** .tex 原稿の \footnote{...} / \footnotetext{...} の中身を独立した検索対象として取り出す */
+export function extractTexFootnotes(text: string): { value: string; at: number[] }[] {
+  const footnotes: { value: string; at: number[] }[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === "%") {
+      const nl = text.indexOf("\n", index);
+      index = nl < 0 ? text.length : nl + 1;
+      continue;
+    }
+    if (char === "\\") {
+      if (text[index + 1] === "\\") {
+        index += 2;
+        continue;
+      }
+      const cmd = /^\\(footnote|footnotetext)\b/.exec(text.slice(index));
+      if (cmd) {
+        let cursor = skipOptionalArgs(text, index + cmd[0].length);
+        cursor = skipWhitespace(text, cursor);
+        if (text[cursor] === "{") {
+          const end = skipBalanced(text, cursor, "{", "}");
+          if (end > cursor) {
+            const innerStart = cursor + 1;
+            const inner = text.slice(innerStart, end - 1);
+            const normalized = normalize(inner, { tex: true });
+            if (normalized.value !== "") {
+              footnotes.push({
+                value: normalized.value,
+                at: normalized.at.map((offset) => offset + innerStart),
+              });
+            }
+            index = end;
+            continue;
+          }
+        }
+      }
+      index++;
+      continue;
+    }
+    index++;
+  }
+  return footnotes;
+}
+
 /**
  * PDF の文字列に一致する原稿の位置を、paths の順に探す。
  * PDF の1行は原稿の改行や記法をまたぐことがあるため、見つからなければ短い部分で探し直す。
@@ -394,10 +444,16 @@ export function locateText(
   text: string,
 ): { path: string; from: number; to: number } | undefined {
   const needle = normalize(text).value;
-  const sources = paths.map((path) => ({
+  const bodySources = paths.map((path) => ({
     path,
     ...normalize(files[path] ?? "", { tex: path.endsWith(".tex") }),
   }));
+  const footnoteSources = paths.flatMap((path) =>
+    path.endsWith(".tex")
+      ? extractTexFootnotes(files[path] ?? "").map((note) => ({ path, ...note }))
+      : [],
+  );
+  const sources = [...bodySources, ...footnoteSources];
   const shortest = Math.min(4, needle.length);
   for (let size = needle.length; size >= shortest && size > 0; size = Math.floor(size * 0.7)) {
     for (let start = 0; start + size <= needle.length; start++) {

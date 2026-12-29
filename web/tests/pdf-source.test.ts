@@ -1,6 +1,6 @@
 import * as textglide from "textglide";
 import { describe, expect, it } from "vitest";
-import { normalize } from "../src/assist";
+import { locateText, normalize } from "../src/assist";
 import { highlightRects } from "../src/pdf-highlight";
 import { locateInPdf, locateSelection, type Quote } from "../src/pdf-source";
 
@@ -256,5 +256,94 @@ We use \underline{normalized} features and \citet{smith} with \citep{jones}.
     expect(
       ranges.map(({ page, start, end }) => [page, normalize(pages[page]).value.slice(start, end)]),
     ).toEqual([[0, "この手法は高精度かつ高速に動作する。"]]);
+  });
+
+  it("B1: Typst 原稿と PDF 文字列の \\alpha や Windows パスを壊さない", () => {
+    const typ = "raw の `\\alpha` と `C:\\Users\\name` を含む文。";
+    expect(locateSelection({ "main.typ": typ }, ["main.typ"], quote("\\alpha"))).toMatchObject({
+      path: "main.typ",
+      exact: true,
+    });
+    const pathFound = locateSelection({ "main.typ": typ }, ["main.typ"], quote("C:\\Users\\name"))!;
+    expect(pathFound.exact).toBe(true);
+    expect(typ.slice(pathFound.from, pathFound.to)).toBe("C:\\Users\\name");
+    expect(locateSelection({ "main.typ": typ }, ["main.typ"], quote("Users"))).toMatchObject({
+      path: "main.typ",
+      exact: true,
+    });
+    expect(locateInPdf([typ], quote("`\\alpha`"))).toHaveLength(1);
+  });
+
+  it("B2: \\\\ 強制改行の直後の英単語と % コメントを正しく扱う", () => {
+    expect(normalize(String.raw`First line\\Second line`, { tex: true }).value).toBe(
+      "FirstlineSecondline",
+    );
+    expect(normalize(String.raw`A & B\\Cell & D`, { tex: true }).value).toBe("A&BCell&D");
+    expect(normalize("行末\\\\% comment\n次行", { tex: true }).value).toBe("行末次行");
+
+    const tex = "We propose a method.\\\\Experiments show gains.";
+    const found = locateSelection(
+      { "main.tex": tex },
+      ["main.tex"],
+      quote("Experiments show gains."),
+    )!;
+    expect(found).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(found.from, found.to)).toBe("Experiments show gains.");
+    const jumped = locateText({ "main.tex": tex }, ["main.tex"], "Experiments show gains.")!;
+    expect(tex.slice(jumped.from, jumped.to)).toBe("Experiments show gains.");
+  });
+
+  it("B3: \\footnote{...} 内の文章を PDF で選んでも原稿を特定でき、本文の連続性も保つ", () => {
+    const tex = String.raw`本文です\footnote{脚注に書いた補足説明の文章です}。次の文です。`;
+    const body = locateSelection(
+      { "main.tex": tex },
+      ["main.tex"],
+      quote("本文です。次の文です。"),
+    )!;
+    expect(body).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(body.from, body.to)).toBe(tex);
+
+    const foot = locateSelection(
+      { "main.tex": tex },
+      ["main.tex"],
+      quote("脚注に書いた補足説明の文章です"),
+    )!;
+    expect(foot).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(foot.from, foot.to)).toBe("脚注に書いた補足説明の文章です");
+
+    const jumped = locateText({ "main.tex": tex }, ["main.tex"], "脚注に書いた補足説明の文章です")!;
+    expect(tex.slice(jumped.from, jumped.to)).toBe("脚注に書いた補足説明の文章です");
+  });
+
+  it("B4: \\textbf{...} を跨ぐ選択で波括弧が壊れない範囲へ広げる", () => {
+    const tex = String.raw`これは\textbf{重要な}結果です。`;
+    const left = locateSelection({ "main.tex": tex }, ["main.tex"], quote("これは重要な"))!;
+    expect(left).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(left.from, left.to)).toBe(String.raw`これは\textbf{重要な}`);
+
+    const right = locateSelection({ "main.tex": tex }, ["main.tex"], quote("重要な結果です。"))!;
+    expect(right).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(right.from, right.to)).toBe(String.raw`\textbf{重要な}結果です。`);
+  });
+
+  it("B5: \\end{...} や \\ref{...} の後ろの [...] を本文から消さない", () => {
+    expect(normalize("\\end{itemize}\n\n[重要] 本文", { tex: true }).value).toBe("[重要]本文");
+    expect(normalize(String.raw`\ref{x} [mm]`, { tex: true }).value).toBe("[mm]");
+
+    const tex = "\\end{itemize}\n\n[重要] この点に注意すること。";
+    const found = locateSelection(
+      { "main.tex": tex },
+      ["main.tex"],
+      quote("[重要] この点に注意すること。"),
+    )!;
+    expect(found).toMatchObject({ path: "main.tex", exact: true });
+    expect(tex.slice(found.from, found.to)).toBe("[重要] この点に注意すること。");
+  });
+
+  it("locateText は .tex の装飾コマンドと % コメントを跨いで特定する", () => {
+    const tex = "% コメント\nこれは \\textbf{重要な} 結果です。";
+    const jumped = locateText({ "main.tex": tex }, ["main.tex"], "これは重要な結果です。")!;
+    expect(jumped.path).toBe("main.tex");
+    expect(tex.slice(jumped.from, jumped.to)).toBe(String.raw`これは \textbf{重要な} 結果です。`);
   });
 });

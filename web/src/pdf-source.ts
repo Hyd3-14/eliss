@@ -1,4 +1,4 @@
-import { normalize, type NormalizeOptions } from "./assist";
+import { extractTexFootnotes, normalize, type NormalizeOptions } from "./assist";
 import type { Files } from "./files";
 import { CONTEXT_LEN } from "./review";
 
@@ -120,6 +120,103 @@ function trigrams(text: string): Set<string> {
 }
 
 /**
+ * .tex 範囲内の波括弧 { / } の対応が崩れている場合、対応する外側の括弧（と直前の \command）まで広げる。
+ * 広げても釣り合わない場合は undefined を返す。
+ */
+function balanceTexRange(
+  text: string,
+  from: number,
+  to: number,
+): { from: number; to: number } | undefined {
+  let depth = 0;
+  let minDepth = 0;
+  for (let i = from; i < to; i++) {
+    const char = text[i];
+    if (char === "\\") {
+      i++;
+      continue;
+    }
+    if (char === "%") {
+      const nl = text.indexOf("\n", i);
+      if (nl < 0) break;
+      i = nl;
+      continue;
+    }
+    if (char === "{") depth++;
+    else if (char === "}") {
+      depth--;
+      if (depth < minDepth) minDepth = depth;
+    }
+  }
+  if (depth === 0 && minDepth === 0) return { from, to };
+
+  let nextFrom = from;
+  let nextTo = to;
+
+  // 閉じ括弧が先行している分だけ、左へ対応する開き括弧と直前の \command を探す
+  let needOpen = -minDepth;
+  if (needOpen > 0) {
+    let i = nextFrom - 1;
+    let skipClose = 0;
+    while (i >= 0 && needOpen > 0) {
+      const char = text[i];
+      if (i > 0 && text[i - 1] === "\\") {
+        i -= 2;
+        continue;
+      }
+      if (char === "}") skipClose++;
+      else if (char === "{") {
+        if (skipClose > 0) skipClose--;
+        else needOpen--;
+      }
+      if (needOpen === 0) {
+        nextFrom = i;
+        // 直前が \command*?[opt] ならコマンド名まで含める
+        const before = text.slice(0, nextFrom);
+        const cmdMatch = /\\[a-zA-Z]+\*?(?:\[[^\]]*\])*\s*$/.exec(before);
+        if (cmdMatch) nextFrom = cmdMatch.index;
+        break;
+      }
+      i--;
+    }
+    if (needOpen > 0) return undefined;
+  }
+
+  // 開き括弧が閉じられていない分だけ、右へ対応する閉じ括弧を探す
+  let needClose = depth - minDepth;
+  if (needClose > 0) {
+    let i = nextTo;
+    let skipOpen = 0;
+    while (i < text.length && needClose > 0) {
+      const char = text[i];
+      if (char === "\\") {
+        i += 2;
+        continue;
+      }
+      if (char === "%") {
+        const nl = text.indexOf("\n", i);
+        if (nl < 0) break;
+        i = nl + 1;
+        continue;
+      }
+      if (char === "{") skipOpen++;
+      else if (char === "}") {
+        if (skipOpen > 0) skipOpen--;
+        else needClose--;
+      }
+      if (needClose === 0) {
+        nextTo = i + 1;
+        break;
+      }
+      i++;
+    }
+    if (needClose > 0) return undefined;
+  }
+
+  return { from: nextFrom, to: nextTo };
+}
+
+/**
  * PDF 上の選択に対応する原稿の範囲を、paths から探す。
  * 数式や引用番号を含んで一致しないときは、文字が最も重なる段落か、直前の文に続く段落を指す。
  * 決められないときは undefined を返し、推測で選ばない。
@@ -139,7 +236,37 @@ export function locateSelection(
   const exact = pick(findQuote(values, quote));
   if (exact) {
     const { path, text, at } = sources[exact.source];
-    return { path, ...originalRange(text, at, exact.from, exact.to), exact: true };
+    const range = originalRange(text, at, exact.from, exact.to);
+    if (path.endsWith(".tex")) {
+      const balanced = balanceTexRange(text, range.from, range.to);
+      return balanced ? { path, ...balanced, exact: true } : { path, ...range, exact: false };
+    }
+    return { path, ...range, exact: true };
+  }
+
+  // .tex の \footnote{...} 内は本文ストリームから分離して検索する
+  const footnoteSources = paths.flatMap((path) =>
+    path.endsWith(".tex")
+      ? extractTexFootnotes(files[path] ?? "").map((note) => ({
+          path,
+          text: files[path] ?? "",
+          ...note,
+        }))
+      : [],
+  );
+  if (footnoteSources.length > 0) {
+    const footExact = pick(
+      findQuote(
+        footnoteSources.map(({ value }) => value),
+        quote,
+      ),
+    );
+    if (footExact) {
+      const { path, text, at } = footnoteSources[footExact.source];
+      const range = originalRange(text, at, footExact.from, footExact.to);
+      const balanced = balanceTexRange(text, range.from, range.to);
+      return balanced ? { path, ...balanced, exact: true } : { path, ...range, exact: false };
+    }
   }
 
   const grams = trigrams(quote.exact);
