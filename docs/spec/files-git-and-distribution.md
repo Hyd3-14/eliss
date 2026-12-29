@@ -20,7 +20,7 @@
   - `unloadedPaths`: tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8）。ローカルから同名ファイルを追加して保存しようとした場合は上書きを防ぎエラーで止めます。
   - `crlfPaths`: 元のファイルが純 CRLF のテキストパス。エディタ内部は LF に統一しつつ、SHA 計算と commit 送信時に CRLF へ戻して偽差分を防ぎます。
   - `mixedEolShas`: 改行混在（LF と CRLF が混在する）ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は元の `baseShas` を維持し、編集・commit したパスは以後の比較から外します。
-- 空リポジトリ（コミット 0 件）への初回作成では、`GET /api/repos/:owner/:repo/tree` が `empty: true`・`headCommit: null`・`files: []` を返します（上流 `409` は応答メッセージが空リポを示すときのみ `empty: true` とし、それ以外の `409` はそのままエラーで返します）。`POST /api/repos/:owner/:repo/commits` は `baseCommit: null` の場合のみ Contents API で最初の 1 ファイルを作成してから残りを Git Data API（`force: false`）でコミットします。既に誰かが先に初回 commit を積んでいた場合は上書きせず `409` を返します。ref 確認と最初の PUT の間に先行 commit が入った場合も、PUT 応答の `commit.parents` が空でないことを検知して後続の tree / commit / ref 更新を行わず `409` を返します（このとき最初の 1 ファイルだけは先行 commit の上に残ります）。非空リポジトリへの昇格時は、`tree.truncated` なら安全に拒否し、既存パスと内容が衝突したらエラーで止めます（blob SHA が完全一致するファイルは再試行のため衝突から外し、未読み込みの既存ファイルは `baseShas` に含めず `unloadedPaths` として保持します）。
+- 空リポジトリ（コミット 0 件）への初回作成では、`GET /api/repos/:owner/:repo/tree` が `empty: true`・`headCommit: null`・`files: []` を返します（上流 `409` は応答メッセージが空リポを示すときのみ `empty: true` とし、それ以外の `409` はそのままエラーで返します）。`POST /api/repos/:owner/:repo/commits` は `baseCommit: null` の場合のみ Contents API で最初の 1 ファイルを作成してから残りを Git Data API（`force: false`）でコミットします。既に誰かが先に初回 commit を積んでいた場合は上書きせず `409` を返します。ref 確認と最初の PUT の間に先行 commit が入った場合も、PUT 応答の `commit.parents` が空でないことを検知して後続の tree / commit / ref 更新を行わず `409` を返します（このとき最初の 1 ファイルだけは先行 commit の上に残ります）。非空リポジトリへの昇格時は `tree.truncated` なら安全に拒否し、既存パスと内容が衝突したらエラーで止めます（blob SHA が完全一致するファイルは再試行のため衝突から外し、未読み込みの既存ファイルは `baseShas` に含めず `unloadedPaths` として保持します）。
 - コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
 - TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
 
@@ -49,33 +49,33 @@
 
 - 現行の公開 URL（https://eliss.hyd314.com/）は、Cloudflare Access を置かず、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せる公開デモとして維持します。
 - GitHub 連携（[#9](https://github.com/Hyd3-14/eliss/issues/9)）の導入後も、初回訪問者がスターを付ける前に価値を体験できるよう、ログイン不要のローカル作業コピーと GitHub App による接続を明確に分けます。
-- GitHub App 接続の本番設定では、Callback URL に `https://eliss.hyd314.com/api/auth/callback` を登録し、Worker の環境変数 `GITHUB_APP_SLUG` に App の slug（`^[A-Za-z0-9-]+$`）を設定すると、`GET /api/session` が `installUrl` を返してプロジェクト一覧画面にリポジトリ追加リンクを表示します。
+- GitHub App 接続の本番設定では Callback URL に `https://eliss.hyd314.com/api/auth/callback` を登録し、Worker の環境変数 `GITHUB_APP_SLUG` に App の slug（`^[A-Za-z0-9-]+$`）を設定すると、`GET /api/session` が `installUrl` を返してプロジェクト一覧画面にリポジトリ追加リンクを表示します。
 
 ### OSS / ライセンス境界
 
-- **確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）**: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう **MIT** とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は **AGPL-3.0-or-later** とします。
-- **適用状況（2026-12-29 時点）**: ルート `LICENSE`（GNU AGPL v3.0）、`packages/review-core/LICENSE`（MIT）、`NOTICE`（境界一覧）、各 `package.json` の `"license"` フィールド（ルート・`web/` は `AGPL-3.0-or-later`、`packages/review-core/` は `MIT`）、`THIRD_PARTY_LICENSES.md` を整合済みです。
-- **Copier 更新時の注意**: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み。追跡: [Hyd3-14/repo-template#111](https://github.com/Hyd3-14/repo-template/issues/111)）。本リポジトリ側では `tests/test_license.py`（`mise run validate` で実行）により、`LICENSE` の MIT への意図しない上書きや `package.json` のライセンス不整合を自動検知します。
+- 確定方針（2026-12-27、[#159](https://github.com/Hyd3-14/eliss/issues/159) の `@Hyd3-14` コメントで承認）: ハイブリッドライセンスを採用します。`.review/` 仕様（`docs/review-format.md`）・スキーマ（`schema/`）・共通実装と CLI / MCP サーバー（`packages/review-core/`）・サンプル（`examples/`）は他ツールが自由に採用できるよう MIT とし、Web アプリ本体およびサーバー層（`web/` 等）とリポジトリ既定は AGPL-3.0-or-later とします。
+- 適用状況（2026-12-29 時点）: ルート `LICENSE`（GNU AGPL v3.0）、`packages/review-core/LICENSE`（MIT）、`NOTICE`（境界一覧）、各 `package.json` の `"license"` フィールド（ルート・`web/` は `AGPL-3.0-or-later`、`packages/review-core/` は `MIT`）、`THIRD_PARTY_LICENSES.md` を整合済みです。
+- Copier 更新時の注意: `Hyd3-14/repo-template` の `copier.yml` には 2026-12-29 時点で `_exclude` / `_skip_if_exists` に `LICENSE` が含まれていません（`docs/base-boundary.md` では template 専用と分類済み。追跡: [Hyd3-14/repo-template#111](https://github.com/Hyd3-14/repo-template/issues/111)）。本リポジトリ側では `tests/test_license.py`（`mise run validate` で実行）により、`LICENSE` の MIT への意図しない上書きや `package.json` のライセンス不整合を自動検知します。
 
-## 既存 Open Issue の対応表
+## 既存関連 Issue の対応表
 
-2026-12-28 時点の関連 Issue と、各領域 SSoT の対応関係です。
+2026-12-29 時点の関連 Issue と、各領域 SSoT の対応関係です。
 
 | Issue | タイトル（要約） | 関連 SSoT | 位置づけ・接続 |
 | --- | --- | --- | --- |
-| [#9](https://github.com/Hyd3-14/eliss/issues/9) | Git 連携（Hono 導入と GitHub App ユーザー認可、repo の読み書き） | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Stage 2 本体。最小 3 操作 Git UI と学生オンボーディングの土台 |
+| [#9](https://github.com/Hyd3-14/eliss/issues/9) | Git 連携（Hono 導入と GitHub App ユーザー認可、repo の読み書き） | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Stage 2 本体。Worker API とエディタ UI 統合は [#186](https://github.com/Hyd3-14/eliss/pull/186)・[#189](https://github.com/Hyd3-14/eliss/pull/189) でマージ済み |
 | ~~[#10](https://github.com/Hyd3-14/eliss/issues/10)~~ | ~~Cloudflare Access で eliss-web に認証をかける~~ | `files-git-and-distribution.md` / `ux-and-onboarding.md` | 見送り・Close 済み。本番は Access なし公開デモとし、GitHub App に一本化 |
 | [#11](https://github.com/Hyd3-14/eliss/issues/11) | レビュー待ち横断ダッシュボードを作る | `review-and-quality-gate.md` / `docs/roadmap.md` | Stage 4。`.review/` の再計算のみで集計（文字数・コミット数は出さない） |
 | [#12](https://github.com/Hyd3-14/eliss/issues/12) | テンプレからの配布・回収の流れを作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Stage 3。学生オンボーディングの「テンプレ自動作成」と「共有・提出」 |
 | [#13](https://github.com/Hyd3-14/eliss/issues/13) | Typst から LaTeX への書き出し（提出用の片道変換） | `vision-and-non-goals.md` / `docs/roadmap.md` | LaTeX 提出の逃がし道。レビュー・入力支援は Non-Goal のまま |
 | [#23](https://github.com/Hyd3-14/eliss/issues/23) | E2E フレームワーク e2e の試行 | `docs/bdd-issue.md` / `docs/README.md` | BDD シナリオと E2E テスト名の対応を検証する基盤候補 |
-| [#61](https://github.com/Hyd3-14/eliss/issues/61) | プロジェクト一覧と入り口画面を作る | `ux-and-onboarding.md` / `files-git-and-distribution.md` | 学生・先生の入口。ログイン不要デモと認証済み一覧の分岐 |
+| ~~[#61](https://github.com/Hyd3-14/eliss/issues/61)~~ | ~~プロジェクト一覧と入り口画面を作る~~ | `ux-and-onboarding.md` / `files-git-and-distribution.md` | Close 済み。学生・先生のプロジェクト一覧とログイン不要デモ・GitHub 接続の分岐 |
 | [#64](https://github.com/Hyd3-14/eliss/issues/64) | Git の履歴と差分をブラウザで読めるようにする | `files-git-and-distribution.md` / `review-and-quality-gate.md` | 最小 3 操作のうち「前回 / タグとの比較」を担う（#9 に依存） |
 | [#71](https://github.com/Hyd3-14/eliss/issues/71) | ブラウザで LaTeX 原稿（.tex）をコンパイルして PDF プレビューを表示する | `vision-and-non-goals.md` / `docs/roadmap.md` | 子 Issue はマージ済み、親は open。コンパイルのみ対応（レビューは対象外） |
 | [#81](https://github.com/Hyd3-14/eliss/issues/81) | R2 の無料枠を超えそうになると通知が届き、ミラー配信を止められる | `files-git-and-distribution.md` / `docs/operations/tlnet-mirror.md` | 手動設定が残る運用タスク（ADR 0006） |
-| [#175](https://github.com/Hyd3-14/eliss/issues/175) | カスタムテンプレートの保存・管理と JSON 書き出し／読み込み | `files-git-and-distribution.md` / `ux-and-onboarding.md` | ログイン不要で使える端末ローカルのテンプレート機能（#9 非依存） |
-| [#176](https://github.com/Hyd3-14/eliss/issues/176) | 初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1） | `ux-and-onboarding.md` | 第一印象と PDF 可読性の改善 |
-| [#177](https://github.com/Hyd3-14/eliss/issues/177) | レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2） | `ux-and-onboarding.md` | 執筆・添削時の操作性と状態表示の改善 |
+| ~~[#175](https://github.com/Hyd3-14/eliss/issues/175)~~ | ~~カスタムテンプレートの保存・管理と JSON 書き出し／読み込み~~ | `files-git-and-distribution.md` / `ux-and-onboarding.md` | Close 済み。ログイン不要で使える端末ローカルのテンプレート機能 |
+| ~~[#176](https://github.com/Hyd3-14/eliss/issues/176)~~ | ~~初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1）~~ | `ux-and-onboarding.md` | Close 済み。第一印象と PDF 可読性の改善 |
+| ~~[#177](https://github.com/Hyd3-14/eliss/issues/177)~~ | ~~レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2）~~ | `ux-and-onboarding.md` | Close 済み。執筆・添削時の操作性と状態表示の改善 |
 
 ## 新設すべき BDD Issue 候補
 
@@ -88,7 +88,7 @@ SSoT で明文化した方針のうち、既存 Open Issue にまだ含まれて
 | ファイルツリーの行全体クリック開閉と右クリックメニュー | `ux-and-onboarding.md` | 行クリックで開閉でき、右クリックから新規・改名・複製・削除・パスコピー・メイン指定が完結する |
 | UX モーション・状態遷移と `prefers-reduced-motion` 対応 | `ux-and-onboarding.md` | 開閉・切替・Suggestion 採用の遷移が動き、`reduce` 設定時は移動・透明度遷移が抑えられる |
 | アプリ UI の日英 i18n（`en` / `ja` 切替と辞書分離） | `ux-and-onboarding.md` | ブラウザ言語の自動判定と設定モーダルからの切替ができ、ユーザー向け文言に禁止語が残らない |
-| 公開面の英語ファースト化（`README.md` / `README.ja.md` / OGP） | `vision-and-non-goals.md` | 英語の入口と日本語版が相互リンクされ、デモ URL へ即到達できる |
+| 公開面の英語ファースト化（`README.md` / `README.ja.md` / OGP） | `vision-and-non-goals.md` | 適用済み（[#188](https://github.com/Hyd3-14/eliss/pull/188)・[#190](https://github.com/Hyd3-14/eliss/pull/190) で英語版 README・日本語版・英語 OGP・カスタムドメインへ更新） |
 | 最小 3 操作 Git UI（「チェックポイント保存」「比較」「共有・提出」） | `files-git-and-distribution.md` | #9・#64 と接続し、非対応の高度な Git 操作を出さずに 3 操作だけで往復できる |
 | `preflight` と共通 Linter / 論文 Skill の品質ゲート統合 | `review-and-quality-gate.md` | ページ上限・ブロッカー 0・警告 0 と共通 Linter の結果を CLI / CI / Web から同じ基準で確認できる |
 | 学生最速オンボーディング導線（GitHub 連携→作成→コンパイル→共有） | `ux-and-onboarding.md` | 初回利用の学生が途中で迷わず先生への共有リンク発行まで 1 本の導線で完結できる |

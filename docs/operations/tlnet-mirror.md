@@ -14,9 +14,9 @@
 | バインディング名 | `TLNET_BUCKET` |
 | 停止フラグのキー | `_control/disabled.json` |
 
-日付の根拠: 2026-12-24 に `tools/retex-node/README.md`（Issue #77）で検証した tlnet の取得日です。同じ日に CTAN ミラーから再取得した `tlpkg/texlive.tlpdb.sha512` のハッシュが #77 検証時のもの（`0ae4b592…`）と一致することを確認しています。つまり固定日付の内容は、取得時点の CTAN の tlnet そのものです。
+日付の根拠: 2026-12-24 に `tools/retex-node/README.md`（Issue #77）で検証した tlnet の取得日です。同じ日に CTAN ミラーから再取得した `tlpkg/texlive.tlpdb.sha512` のハッシュが #77 検証時のもの（`0ae4b592…`）と一致することを確認しています。つまり固定日付の内容は取得時点の CTAN の tlnet そのものです。
 
-含める内容は、`tlpkg/` の3ファイル（`texlive.tlpdb.xz`・`texlive.tlpdb.sha512`・`texlive.tlpdb.sha512.asc`）と、`scripts/tlnet-packages.txt` の34パッケージ分の `archive/<package>.tar.xz` です。合計は約 42 MiB（実測 42,944,985 bytes）で、R2 の無料枠（10 GB-month）に十分収まります。パッケージを増やすときは一覧ファイルに名前を足します（全パッケージ名は取得した `tlpkg/texlive.tlpdb.xz` から得られます。方法は一覧ファイルの先頭コメントを参照してください）。
+含める内容は `tlpkg/` の3ファイル（`texlive.tlpdb.xz`・`texlive.tlpdb.sha512`・`texlive.tlpdb.sha512.asc`）と、`scripts/tlnet-packages.txt` の34パッケージ分の `archive/<package>.tar.xz` です。合計は約 42 MiB（実測 42,944,985 bytes）で、R2 の無料枠（10 GB-month）に十分収まります。パッケージを増やすときは一覧ファイルに名前を足します（全パッケージ名は取得した `tlpkg/texlive.tlpdb.xz` から得られます。方法は一覧ファイルの先頭コメントを参照してください）。
 
 日付は `web/worker/constants.ts` の `TLNET_SNAPSHOT_DATE` が配信を許可する唯一の値です。許可されていない日付へのアクセスは 404 になります。日付を切り替えるときは、Worker の定数・本書・`scripts/tlnet-mirror` の既定値を同じ値に更新し、下の手順で新しい TeX Live スナップショットを取り直してください（切り替えは版上げとして扱います）。
 
@@ -52,7 +52,7 @@ scripts/tlnet-mirror create-bucket --dry-run
 scripts/tlnet-mirror create-bucket
 ```
 
-`cf r2 buckets create --name eliss-tlnet` を実行します。`cf` の `--dry-run` では、送信される API リクエストの形だけを確認できます（認証なしで表示できます）。
+`cf r2 buckets create --name eliss-tlnet` を実行します。`cf` の `--dry-run` では送信される API リクエストの形だけを確認できます（認証なしで表示できます）。
 
 ### 3. R2 へ投入する
 
@@ -96,7 +96,7 @@ Worker の origin 経由で `tlpkg/texlive.tlpdb.xz` と先頭のパッケージ
 - パストラバーサル（`..`、バックスラッシュ、エンコードされた区切りを含むセグメント、二重エンコード）は 400 で拒否し、R2 への問い合わせ前に弾きます。
 - `/tlnet/` 以外のパスは既存の静的資産配信へ渡されます（SPA ルーティングは従来どおりです）。
 
-配信停止中は、有効な `/tlnet/` への `GET` / `HEAD` が 503（`Cache-Control: no-store`）と理由を返します。エディタと Typst の表示・コンパイルは影響を受けません。
+配信停止中は有効な `/tlnet/` への `GET` / `HEAD` が 503（`Cache-Control: no-store`）と理由を返します。エディタと Typst の表示・コンパイルは影響を受けません。
 
 ## 配信の停止と再開
 

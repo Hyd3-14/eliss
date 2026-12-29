@@ -102,7 +102,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 ## ペイン配置
 
-デスクトップ幅（761px 以上）は、ファイル一覧・エディタ・プレビュー・コメント欄の順に横へ並べる。左右を入れ替えるとファイル一覧とコメント欄の位置だけが交換され、エディタとプレビューの順は変わらない。幅・左右・開閉・表示モードは `localStorage` の `eliss-web:layout` に保存する。760px 以下は 1 カラムで、下部タブ（ファイル／編集／プレビュー／コメント）で選んだ画面だけを出す。コメントは原稿の下 65% のボトムシートにする。幅の調整、開閉、左右の入れ替え、表示モード切替は出さず、その保存値も効かせない。診断パネルは編集とプレビューのタブで、診断があるときだけ出す。下部タブは `env(safe-area-inset-bottom)` の余白を持つ（`index.html` の `viewport-fit=cover`）。
+デスクトップ幅（761px 以上）ではファイル一覧・エディタ・プレビュー・コメント欄の順に横へ並べる。左右を入れ替えるとファイル一覧とコメント欄の位置だけが交換され、エディタとプレビューの順は変わらない。幅・左右・開閉・表示モードは `localStorage` の `eliss-web:layout` に保存する。760px 以下は 1 カラムで、下部タブ（ファイル／編集／プレビュー／コメント）で選んだ画面だけを出す。コメントは原稿の下 65% のボトムシートにする。幅の調整、開閉、左右の入れ替え、表示モード切替は出さず、その保存値も効かせない。診断パネルは編集とプレビューのタブで、診断があるときだけ出す。下部タブは `env(safe-area-inset-bottom)` の余白を持つ（`index.html` の `viewport-fit=cover`）。
 
 760px 以下では文字サイズのトークンを上げる（caption 12px、small 14px、body 15px、editor 16px、title 18px）。入力欄は iOS の自動拡大を避けて `--font-editor`（16px）にし、押せる部品は 44px 以上にする。
 
@@ -121,7 +121,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（どちらも `--bg`）。診断は0件なら出さない。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea`、`.review-reply textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
 | 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。面は持たず `--text` の文字だけで、幅は選択中の名前に合わせる。枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
-| `engine-badge` | エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。フォーマット識別アイコン（`currentColor`）＋ `--muted` の `--font-caption`。面は付けない |
+| エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。フォーマット識別アイコン（`currentColor`）＋ `--muted` の `--font-caption`。面は付けない |
 | コンパイル状態 | `.status` の `.status-waiting`・`-running`・`-success`・`-error` | アイコン＋短い文言。実行中はアイコンを回転（`no-preference` のみ）、エラーは面 `--error-bg`＋`--accent` |
 | 保存状態 | `.save-state` の `.save-saved`・`-saving`・`-failed` | ヘッダーに常設。アイコン＋短い文言で `--muted`、失敗は面 `--error-bg`＋`--accent`（`role="alert"`） |
 | 未対応コメント数 | `.button.open-comments` | ヘッダーに常設する副ボタン。プロジェクト全体の未対応の件数。押すとレビューパネルを開いてフォーカスを移す |
@@ -166,7 +166,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 ### 状態色の検証記録（2026-12-17、Unit 2）
 
-選択中の一覧背景を診断用の `--error-bg` から専用トークン `--selected-bg` へ分離し、解決と孤児の一覧項目へ左罫の専用色を足したうえで、3テーマとも状態が判別できるかを色値から検証した。検証の方法は、トークンの実値同士のコントラスト比（WCAG の相対輝度）と RGB 距離の計算値に、色以外の手がかり（バッジの文字、塗りと枠の有無、罫の線種）を組み合わせた手動確認である。実画面のスクリーンショットは取っていない。
+選択中の一覧背景を診断用の `--error-bg` から専用トークン `--selected-bg` へ分離し、解決と孤児の一覧項目へ左罫の専用色を足したうえで、3テーマとも状態が判別できるかを色値から検証した。検証の方法はトークンの実値同士のコントラスト比（WCAG の相対輝度）と RGB 距離の計算値に、色以外の手がかり（バッジの文字、塗りと枠の有無、罫の線種）を組み合わせた手動確認である。実画面のスクリーンショットは取っていない。
 
 判別の根拠はテーマ共通で次のとおり。
 
@@ -210,8 +210,8 @@ padding と gap はトークン化していない。置き方は次の規約で�
 
 Overleaf（緑）・Typst（青緑）・VS Code（青）と一目で識別できるよう、ブランドアイコン・ファビコン・OGP は赤基調の案C「二枚の共鳴（Source ↔ PDF）」を採用した。
 
-- 構成: 角丸スクエア土台（`#C92A1E`）、奥に斜め配置した暗赤の原稿カード（`#7A130D`）、手前に和紙白の PDF カード（`#FAF6EE`）を重ね、紙面上の赤い同期ハイライト 2 本バー（`#D93829`）＋墨インクの 1 本バー（`#221F1D`）で頭文字 `E` を形作る。
-- 配信ファイル: `web/public/favicon.svg` を正本とし、ヘッダーロゴ（22px、`aria-hidden="true"`）も同じファイルを参照する。`favicon-16x16.png` は 1px 境界に揃えた高コントラスト版、`favicon-32x32.png` は SVG からのラスタライズ、`apple-touch-icon.png`（180×180）は iOS の角丸マスク向けに角丸なしのフルブリード背景、`og.png`（1200×630）は同アイコンと `#C92A1E` の見出しで構成する。
+- 構成: 角丸スクエアの背景（`#C92A1E`）、奥に斜め配置した暗赤の原稿カード（`#7A130D`）、手前に和紙白の PDF カード（`#FAF6EE`）を重ね、紙面上の赤い同期ハイライト 2 本バー（`#D93829`）＋墨インクの 1 本バー（`#221F1D`）で頭文字 `E` を形作る。
+- 配信ファイル: `web/public/favicon.svg` を元データとし、ヘッダーロゴ（22px、`aria-hidden="true"`）も同じファイルを参照する。`favicon-16x16.png` は 1px 境界に揃えた高コントラスト版、`favicon-32x32.png` は SVG からのラスタライズ、`apple-touch-icon.png`（180×180）は iOS の角丸マスク向けに角丸なしのフルブリード背景、`og.png`（1200×630）は同アイコンと `#C92A1E` の見出しで構成する。
 - テーマとの関係: UI 内の `--accent` や 3 テーマの `--bg` は変更せず、ブランドマークの赤で視認性と差別化を担う。
 - 検討した他 3 案（不採用）: 案A「朱印の E（落款モチーフ）」は王道だが同期レビューの機能が伝わりにくい。案B「朱筆スラッシュ」は添削の躍動感があるが小サイズで斜線が煩雑になりやすい。案D「朱ペン鳥マスコット」は愛着はあるが静謐な執筆 UI と方向性が異なる。
 
@@ -221,6 +221,6 @@ Overleaf（緑）・Typst（青緑）・VS Code（青）と一目で識別でき
 
 ## ハーネス（軽量デザインカタログ）
 
-`web/harness.html` と `web/src/harness.tsx` が、トークン一覧・全部品・状態マトリクス・モーション確認枠を1ページにまとめた撮影用カタログです。外部ライブラリ（Storybook 等）は入れません。部品は実物（`ReviewPanel`、`FileTree`、`DiagnosticsPanel`）をそのまま描画し、状態は上記の静的再現クラスで実セレクタと共有します。テーマは画面上の切り替えボタンか URL の `?theme=light|dark|navy` で切り替えます。
+`web/harness.html` と `web/src/harness.tsx` はトークン一覧・全部品・状態マトリクス・モーション確認枠を1ページにまとめた撮影用カタログである。外部ライブラリ（Storybook 等）は入れない。部品は実物（`ReviewPanel`、`FileTree`、`DiagnosticsPanel`）をそのまま描画し、状態は上記の静的再現クラスで実セレクタと共有する。テーマは画面上の切り替えボタンか URL の `?theme=light|dark|navy` で切り替える。
 
-起動は `web/` で開発サーバーをポート5199で起こし（例: `pnpm exec vp dev --port 5199 --host 127.0.0.1`）、`http://127.0.0.1:5199/harness.html?theme=light` を開きます。3テーマ分の撮影は `web/` で `node capture-harness.mjs <prefix> light,dark,navy` を実行し、結果は `~/eliss-shots/<prefix>-<theme>.png` に出ます（2倍解像度は `capture-harness-2x.mjs` で `<prefix>-<theme>-2x.png`）。撮影前に要素の重なりと表示崩れを目視確認し、結果を PR へ添付します。
+起動は `web/` で開発サーバーをポート5199で起こし（例: `pnpm exec vp dev --port 5199 --host 127.0.0.1`）、`http://127.0.0.1:5199/harness.html?theme=light` を開く。3テーマ分の撮影は `web/` で `node capture-harness.mjs <prefix> light,dark,navy` を実行し、結果は `~/eliss-shots/<prefix>-<theme>.png` に出る（2倍解像度は `capture-harness-2x.mjs` で `<prefix>-<theme>-2x.png`）。撮影前に要素の重なりと表示崩れを目視確認し、結果を PR へ添付する。
