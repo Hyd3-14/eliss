@@ -30,7 +30,7 @@ Prerequisites:
 
 - Node.js 22.18+ (required for zero-build TypeScript execution in `packages/review-core`)
 - `pnpm`
-- `mise` (manages repository checks such as `jactionlint`, `gitleaks`, and `shellcheck`)
+- `mise` (manages repository checks such as `arbitre`, `gitleaks`, and `shellcheck`)
 
 Common commands:
 
