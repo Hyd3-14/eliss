@@ -162,3 +162,99 @@ describe("ハイライトの矩形", () => {
     });
   });
 });
+
+describe("LaTeX 原稿の正規化と照合", () => {
+  const TEX_MAIN = String.raw`\documentclass[lualatex]{jlreq}
+\title{論文タイトル}
+\begin{document}
+\section[短縮]{はじめに}\label{sec:intro}
+% これは行コメントで、PDF には出ない
+この手法は \textbf{高精度} かつ \emph{高速} に動作する\footnote{補足の \textit{注記} です}。
+達成率は 50\% を超える。
+詳細は \cite{tanaka} および図~\ref{fig:arch} と式~\eqref{eq:loss} を参照。
+\begin{figure}[htbp]
+\caption{全体構成の \texttt{pipeline} 図}\label{fig:arch}
+\end{figure}
+\input{sections/method}
+\end{document}
+`;
+  const TEX_METHOD = String.raw`\subsection{提案手法}\label{sec:method}
+\subsubsection{特徴抽出}
+\paragraph{正規化処理}
+We use \underline{normalized} features and \citet{smith} with \citep{jones}.
+同じ文です。手法側の文。
+`;
+
+  it("装飾・見出しコマンド名を除き、本文テキストだけを残す", () => {
+    const input = String.raw`\section[短縮]{見出し}\subsection{小}\subsubsection{細}\paragraph{段}\title{題}\caption{図}\textbf{太}\textit{斜}\emph{強}\underline{下}\texttt{等}`;
+    expect(normalize(input, { tex: true }).value).toBe("見出し小細段題図太斜強下等");
+  });
+
+  it("行コメントとメタコマンドを除き、エスケープされた \\% と PDF の % は残す", () => {
+    const source = String.raw`達成率 50\% です % コメント
+\label{sec:a}\cite[p.~1]{k}\citep{a}\citet{b}\ref{f}\eqref{e}\begin{itemize}[leftmargin=*]\end{itemize}\footnote{ネスト\emph{あり}}次行`;
+    expect(normalize(source, { tex: true }).value).toBe("達成率50%です次行");
+    expect(normalize("達成率 50% です").value).toBe("達成率50%です");
+    expect(normalize(String.raw`\noindent [1] 本文`, { tex: true }).value).toBe("[1]本文");
+  });
+
+  it("PDF テキスト選択から複数 .tex ファイルの正確な範囲を返す", () => {
+    const files = { "main.tex": TEX_MAIN, "sections/method.tex": TEX_METHOD };
+    const foundMain = locateSelection(
+      files,
+      ["main.tex", "sections/method.tex"],
+      quote("この手法は高精度かつ高速に動作する。"),
+    );
+    expect(foundMain).toMatchObject({ path: "main.tex", exact: true });
+    expect(files[foundMain!.path].slice(foundMain!.from, foundMain!.to)).toBe(
+      String.raw`この手法は \textbf{高精度} かつ \emph{高速} に動作する\footnote{補足の \textit{注記} です}。`,
+    );
+
+    const foundPct = locateSelection(
+      files,
+      ["main.tex", "sections/method.tex"],
+      quote("達成率は 50% を超える。"),
+    );
+    expect(foundPct).toMatchObject({ path: "main.tex", exact: true });
+    expect(files[foundPct!.path].slice(foundPct!.from, foundPct!.to)).toBe(
+      String.raw`達成率は 50\% を超える。`,
+    );
+
+    const foundMethod = locateSelection(
+      files,
+      ["main.tex", "sections/method.tex"],
+      quote("We use normalized features"),
+    );
+    expect(foundMethod).toMatchObject({ path: "sections/method.tex", exact: true });
+    expect(files[foundMethod!.path].slice(foundMethod!.from, foundMethod!.to)).toBe(
+      String.raw`We use \underline{normalized} features`,
+    );
+
+    const foundAmbig = locateSelection(
+      files,
+      ["main.tex", "sections/method.tex"],
+      quote("同じ文です。", "with [2].", "手法側の文。"),
+    );
+    expect(foundAmbig).toMatchObject({ path: "sections/method.tex", exact: true });
+  });
+
+  it("サロゲートペアで終わる .tex 範囲を文字の途中で切らない", () => {
+    const files = { "main.tex": String.raw`\textbf{正しくは𠮷野と書く𠮷}。` };
+    const found = locateSelection(files, ["main.tex"], quote("正しくは𠮷野と書く𠮷"));
+    expect(found).toMatchObject({ path: "main.tex", exact: true });
+    expect(files[found!.path].slice(found!.from, found!.to)).toBe("正しくは𠮷野と書く𠮷");
+  });
+
+  it("locateInPdf は LaTeX コメントや装飾コマンドを含む引用を PDF テキストから探せる", () => {
+    const pages = ["1 はじめにこの手法は高精度かつ高速に動作する。達成率は 50% を超える。"];
+    const ranges = locateInPdf(
+      pages,
+      quote(String.raw`% コメント
+この手法は \textbf{高精度} かつ \emph{高速} に動作する\footnote{補足}。`),
+      { tex: true },
+    );
+    expect(
+      ranges.map(({ page, start, end }) => [page, normalize(pages[page]).value.slice(start, end)]),
+    ).toEqual([[0, "この手法は高精度かつ高速に動作する。"]]);
+  });
+});

@@ -1,4 +1,4 @@
-import { normalize } from "./assist";
+import { normalize, type NormalizeOptions } from "./assist";
 import type { Files } from "./files";
 import { CONTEXT_LEN } from "./review";
 
@@ -82,11 +82,11 @@ function findQuote(
     .filter(({ score }) => exact.length >= short || prefix + suffix === "" || score >= MIN_CONTEXT);
 }
 
-function normalizeQuote({ exact, prefix, suffix }: Quote): Quote {
+function normalizeQuote({ exact, prefix, suffix }: Quote, options?: NormalizeOptions): Quote {
   return {
-    exact: normalize(exact).value,
-    prefix: normalize(prefix).value,
-    suffix: normalize(suffix).value,
+    exact: normalize(exact, options).value,
+    prefix: normalize(prefix, options).value,
+    suffix: normalize(suffix, options).value,
   };
 }
 
@@ -132,7 +132,7 @@ export function locateSelection(
   const quote = normalizeQuote(selection);
   const sources = paths.map((path) => {
     const text = files[path] ?? "";
-    return { path, text, ...normalize(text) };
+    return { path, text, ...normalize(text, { tex: path.endsWith(".tex") }) };
   });
   const values = sources.map(({ value }) => value);
 
@@ -143,9 +143,9 @@ export function locateSelection(
   }
 
   const grams = trigrams(quote.exact);
-  const overlapping = sources.flatMap(({ text }, source) =>
+  const overlapping = sources.flatMap(({ path, text }, source) =>
     paragraphsOf(text).flatMap(({ from, to }): Candidate[] => {
-      const own = trigrams(normalize(text.slice(from, to)).value);
+      const own = trigrams(normalize(text.slice(from, to), { tex: path.endsWith(".tex") }).value);
       const score = [...grams].filter((gram) => own.has(gram)).length / grams.size;
       return score >= MIN_OVERLAP ? [{ source, from, to, score }] : [];
     }),
@@ -166,16 +166,21 @@ export function locateSelection(
 }
 
 /** 記法と文の切れ目。数式と命令名は PDF の文字列に現れないため、区切りとして除く */
-const SOURCE_BREAK = /\$[^$]*\$|[#\\][\w.-]+|[[\](){}<>@=\n]|(?<=[。．！？]|[.!?]\s)/;
+const SOURCE_BREAK =
+  /\$[^$]*\$|\\(?:label|cite[a-z]*|ref|eqref|pageref|autoref|[cC]ref|begin|end|footnote|footnotetext|documentclass|usepackage|input|include|bibliography|bibliographystyle|includegraphics)\*?(?:\[[^\]]*\])*\{[^{}]*\}|[#\\][\w.-]+|[[\](){}<>@=\n]|(?<=[。．！？]|[.!?]\s)/;
 
 /**
  * 原稿の引用に対応する PDF の範囲を、ページごとの文字列から探す。
  * 全体が一致しないときは、文や記法で区切った部分ごとに探す。
  */
-export function locateInPdf(pages: string[], anchor: Quote): PdfRange[] {
+export function locateInPdf(
+  pages: string[],
+  anchor: Quote,
+  options?: NormalizeOptions,
+): PdfRange[] {
   const values = pages.map((page) => normalize(page).value);
   const document = values.join("");
-  const quote = normalizeQuote(anchor);
+  const quote = normalizeQuote(anchor, options);
   const whole = pick(findQuote([document], quote));
   let found = whole ? [whole] : [];
   if (!whole) {
@@ -187,11 +192,14 @@ export function locateInPdf(pages: string[], anchor: Quote): PdfRange[] {
       const match = pick(
         findQuote(
           [document],
-          normalizeQuote({
-            exact: part,
-            prefix: (anchor.prefix + anchor.exact.slice(0, from)).slice(-CONTEXT_LEN),
-            suffix: (anchor.exact.slice(to) + anchor.suffix).slice(0, CONTEXT_LEN),
-          }),
+          normalizeQuote(
+            {
+              exact: part,
+              prefix: (anchor.prefix + anchor.exact.slice(0, from)).slice(-CONTEXT_LEN),
+              suffix: (anchor.exact.slice(to) + anchor.suffix).slice(0, CONTEXT_LEN),
+            },
+            options,
+          ),
           SHORT_PART,
         ),
       );

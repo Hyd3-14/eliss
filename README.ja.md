@@ -8,7 +8,7 @@
 
 ![Eliss — Git-native Typst and LaTeX paper editor](web/public/og.png)
 
-> 当面の主な対応対象は **Typst** です。`.tex` は retex WASM によるブラウザ内コンパイルに対応しますが、LaTeX 向けのレビュー対応と入力支援は対象外です（[ロードマップ](docs/roadmap.md)の「対象外」を参照）。
+> 当面の主な対応対象は **Typst** です。`.tex` は retex WASM によるブラウザ内コンパイルに加え、テキストアンカーによる PDF コメント・`.review/` スレッド・AI Suggestion 採用に対応します。複雑な独自マクロ展開や数式内部の厳密な SyncTeX 追従、LaTeX 向けの入力支援は対象外です（[ロードマップ](docs/roadmap.md)の「対象外」を参照）。
 
 論文（Thesis）を、エリート（Elite）のようにサクサク書いて回せるようにする、が名前の表向きの由来。本当の由来は「赤ペン → 赤髪のエリス」である。
 
@@ -44,7 +44,7 @@
 - 自前のアカウント登録・パスキー・独自 DB によるチーム管理
 - フル機能 Git クライアント（UI はチェックポイント保存・比較・共有/提出に絞る）
 - Word（`.docx`）対応
-- LaTeX 向けのレビュー対応と入力支援
+- LaTeX の複雑な独自マクロ展開、数式内部の厳密な SyncTeX 追従、および LaTeX 向けの入力支援
 
 ## レビュー形式と CLI
 

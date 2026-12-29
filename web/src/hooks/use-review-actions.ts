@@ -198,7 +198,7 @@ export function useReviewActions(options: ReviewActionsOptions) {
     const thread = resolvedThreads().find((r) => r.thread.id === selectedThreadId())?.thread;
     if (!thread || engineOf(thread.target) !== engine()) return undefined;
     const { exact, prefix, suffix } = thread.anchor;
-    return { exact, prefix, suffix, reveal: reveal() };
+    return { exact, prefix, suffix, reveal: reveal(), tex: thread.target.endsWith(".tex") };
   };
 
   const updateThread = (resolved: ResolvedThread, next: ReviewThread) => {
