@@ -1,39 +1,56 @@
-# Eliss
+<div align="center">
+  <a href="https://eliss.hyd314.com/">
+    <img src="web/public/favicon.svg" width="72" height="72" alt="Eliss" />
+  </a>
 
-**正式な記録を Git に置く Typst 論文の執筆・レビューコックピット（`.tex` のブラウザ内コンパイルにも対応）— DB レス、`.review/` サイドカー、CLI/MCP 連携、Rebuttal 生成。**
+  <h1>Eliss</h1>
 
-[English](README.md) | **日本語**
+  <p><strong>論文を Git で書き、PDF の上でそのまま添削する。</strong></p>
+  <p>ブラウザ完結の Typst / LaTeX 組版、編集に追従する <code>.review/</code> コメント、GitHub 任意同期、AI エージェント向け CLI / MCP 連携を独自 DB なしで扱う論文執筆・レビュー環境。</p>
 
-**[ログイン不要の公開デモを試す](https://eliss.hyd314.com/)** · [`.review/` 仕様](docs/review-format.md) · [ロードマップ](docs/roadmap.md) · [ライセンス境界（NOTICE）](NOTICE)
+  <p>
+    <a href="https://eliss.hyd314.com/"><strong>公開デモを試す（ログイン不要）</strong></a>
+    &middot;
+    <a href="README.md">English</a>
+    &middot;
+    <a href="docs/review-format.md"><code>.review/</code> 仕様</a>
+    &middot;
+    <a href="NOTICE">ライセンス（MIT + AGPL-3.0）</a>
+  </p>
 
-![Eliss — Git-native Typst and LaTeX paper editor](web/public/og.png)
+  <p>
+    <a href="https://eliss.hyd314.com/">
+      <img src="web/public/og.png" alt="Eliss: 論文を Git で書き、PDF の上でそのまま添削する。" width="840" />
+    </a>
+  </p>
+</div>
 
-> 当面の主な対応対象は **Typst** です。`.tex` は retex WASM によるブラウザ内コンパイルに対応しますが、LaTeX 向けのレビュー対応と入力支援は対象外です（[ロードマップ](docs/roadmap.md)の「対象外」を参照）。
+> 当面の主な対応対象は Typst である。`.tex` は retex WASM によるブラウザ内コンパイルに対応するが、LaTeX 向けのレビュー対応と入力支援は対象外とする（[ロードマップ](docs/roadmap.md)の「対象外」を参照）。
 
-論文（Thesis）を、エリート（Elite）のようにサクサク書いて回せるようにする、が名前の表向きの由来。本当の由来は「赤ペン → 赤髪のエリス」である。
+論文（Thesis）をエリート（Elite）のように軽快に書いて回せるようにする、というのが名前の表向きの由来である。本当の由来は「赤ペン → 赤髪のエリス」である。
 
 ## 特徴
 
-- **正式な記録は Git リポジトリのみ（DB レス）**: 原稿・素材・コメント（`.review/threads/*.json`）をリポジトリ内に置く。独自 DB やサービス側への閉じ込めを持たない。
-- **ブラウザ完結コンパイル（原稿の外部送信ゼロ）**: Typst（`typst.ts`）と LaTeX（`retex` WASM）をブラウザ内でコンパイルして右ペインに PDF を表示する。
-- **編集に追従するアンカー付きレビュー**: エディタまたは PDF 上で範囲選択してコメントできる。引用文と前後文脈のアンカー（`.review/`）で本文編集に追従し、孤児になったスレッドには再アンカー候補を出す。
-- **AI エージェント連携（CLI + MCP）**: チャット UI は内蔵せず、`--json` CLI と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）で Claude Code / Codex / Antigravity などと疎結合に連携する。
-- **修正対照表（Rebuttal）と提出前検査**: `report --since <tag>` で修正対照表を作り、`preflight` でページ数やサイズ制約を検査できる。
-- **ログイン不要デモと GitHub App 任意同期（Stage 2・エディタ UI 統合済み、本番デモ接続は環境変数設定後）**: 公開 URL は Cloudflare Access なしのログイン不要デモとして動作する（IndexedDB / `localStorage` 保存）。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）向けの Worker API（`web/worker/api.ts`、`/api/*`）およびエディタ UI 統合（チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定 1 クリックコピー）は実装済み。公開デモで実リポジトリへ接続するには GitHub App 登録と環境変数設定（`GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`）が必要。
+- 正式な記録は Git リポジトリのみ（DB レス）: 原稿・素材・コメント（`.review/threads/*.json`）をリポジトリ内に置く。独自 DB やサービス側への閉じ込めを持たない。
+- ブラウザ完結コンパイル（原稿の外部送信ゼロ）: Typst（`typst.ts`）と LaTeX（`retex` WASM）をブラウザ内でコンパイルし、右ペインに PDF を表示する。
+- 編集に追従するアンカー付きレビュー: エディタまたは PDF 上で範囲選択してコメントできる。引用文と前後文脈のアンカー（`.review/`）で本文編集に追従し、孤児になったスレッドには再アンカー候補を出す。
+- AI エージェント連携（CLI + MCP）: チャット UI は内蔵せず、`--json` CLI と stdio MCP サーバー（`packages/review-core/src/mcp.ts`）で Claude Code / Codex / Antigravity などと疎結合に連携する。
+- 修正対照表（Rebuttal）と提出前検査: `report --since <tag>` で修正対照表を作り、`preflight` でページ数や容量、しおり・注釈の制約を検査できる。
+- 公開デモと GitHub App 任意同期（Stage 2）: [公開デモ（`https://eliss.hyd314.com/`）](https://eliss.hyd314.com/)は Cloudflare Access なしで稼働しており、ログイン不要のままブラウザのローカル保存（IndexedDB / `localStorage`）で試せる。最小権限の GitHub App（1 リポジトリ選択、`Contents: Read and write`・`Metadata: Read-only`）による任意同期も Worker API（`web/worker/api.ts`、`/api/*`）とエディタ UI（チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定 1 クリックコピー）まで統合済みである。セルフホストで GitHub 連携を有効にする場合は環境変数（`GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`、およびリポジトリ追加リンク用の任意変数 `GITHUB_APP_SLUG`）を設定する。
 
 ## 現在動く主な機能
 
 | 領域 | 内容 |
 | --- | --- |
-| **エディタ・PDF プレビュー** | Typst / LaTeX ブラウザ内コンパイル、PDF.js ビューワ（段落単位の選択・コピー対応）、CodeMirror 5 言語シンタックスハイライト、軽量 Markdown プレビュー、モバイル 1 カラム画面 |
-| **テンプレート・素材** | 複数ファイル管理、画像（PNG / JPEG / SVG / GIF / WebP）・`.bib` 取り込み、カスタムテンプレート保存・管理と JSON 書き出し／読み込み |
-| **レビュー形式（`.review/`）** | 1 スレッド 1 JSON、返信・解決・再オープン、指摘種別・ブロッカー属性、修正案（Suggestion）の差分表示と 1 クリック採用、孤児コメントの再アンカー候補 |
-| **CLI・MCP サーバー** | ビルド不要の TypeScript（Node.js 22.18+）: `export`、`context --json`、`report --since`、`preflight`、`reanchor`、stdio MCP |
-| **GitHub App 任意同期（Stage 2）** | Worker API・エディタ UI 統合済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション、チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー）。実本番公開デモへの接続は GitHub App 環境変数設定後 |
+| エディタ・PDF プレビュー | Typst / LaTeX ブラウザ内コンパイル、PDF.js ビューワ（段落単位の選択・コピー対応）、CodeMirror 5 言語シンタックスハイライト、軽量 Markdown プレビュー、モバイル 1 カラム画面 |
+| テンプレート・素材 | 複数ファイル管理、画像（PNG / JPEG / SVG / GIF / WebP）・`.bib` 取り込み、カスタムテンプレート保存・管理と JSON 書き出し／読み込み |
+| レビュー形式（`.review/`） | 1 スレッド 1 JSON、返信・解決・再オープン、指摘種別・ブロッカー属性、修正案（Suggestion）の差分表示と 1 クリック採用、孤児コメントの再アンカー候補 |
+| CLI・MCP サーバー | ビルド不要の TypeScript（Node.js 22.18+）: `export`、`context --json`、`report --since`、`preflight`、`reanchor`、stdio MCP |
+| GitHub App 任意同期（Stage 2） | Worker API・エディタ UI 統合済み（`/api/*`: Hono + GitHub App ユーザー認可 PKCE・AES-GCM 暗号化 Cookie セッション、チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー）。セルフホスト時は `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`SESSION_KEY`（およびリポジトリ追加リンク用の任意変数 `GITHUB_APP_SLUG`）を設定する |
 
 ## 設計の要点
 
-- コアは仕様と CLI、Web UI は薄い皮。正式な記録は repo だけに置き、独自 DB を持たない。
+- コアは仕様と CLI、Web UI は薄い皮とする。正式な記録は repo だけに置き、独自 DB を持たない。
 - コメントは repo 内の sidecar（`.review/` に 1 スレッド 1 JSON）で持ち、アンカーは対象ファイル・引用文・前後文脈とする。他ツールからの採用を許すため MIT で公開する。
 - 段階（Stage 0〜4）ごとの内容と完了判定は [ロードマップ](docs/roadmap.md) を基準とする。初期設計メモは [設計メモ（2026-12-07）](docs/2026-12-07-design.md) にあるが、LaTeX 前提の記述は 2026-12-09 の決定で置き換えられている。
 
@@ -50,7 +67,7 @@
 
 コメントを repo 内の sidecar（`.review/`）に持つ形式の仕様は [レビュー形式の仕様](docs/review-format.md) に置く。実装は TypeScript の共通パッケージ `packages/review-core` に 1 つだけあり、Web エディタ、CLI、MCP サーバーが同じ関数を呼ぶ。サンプル原稿は `examples/` にある。
 
-CLI と MCP サーバーは **Node.js 22.18 以上** で、ビルドも追加の依存もなく動く（Node.js の型除去で `.ts` をそのまま実行する）。別の場所から使うときは、`packages/review-core/src/cli.ts` を絶対パスで指定する。
+CLI と MCP サーバーは Node.js 22.18 以上で、ビルドも追加の依存もなく動く（Node.js の型除去で `.ts` をそのまま実行する）。別の場所から使うときは、`packages/review-core/src/cli.ts` を絶対パスで指定する。
 
 ```sh
 # .review/ から Markdown を書き出す
@@ -104,7 +121,7 @@ pnpm install
 pnpm --dir web dev
 ```
 
-検証コマンド:
+検証には次のコマンドを実行する。
 
 ```sh
 mise run validate
@@ -119,8 +136,8 @@ Eliss はハイブリッドライセンスを採用している。
 
 | 対象 | ライセンス | ファイル |
 | --- | --- | --- |
-| `packages/review-core/`、`schema/`、`docs/review-format.md`、`examples/` | **MIT** | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
-| `web/` およびその他のリポジトリ既定 | **AGPL-3.0-or-later** | [`LICENSE`](LICENSE) |
+| `packages/review-core/`、`schema/`、`docs/review-format.md`、`examples/` | MIT | [`packages/review-core/LICENSE`](packages/review-core/LICENSE) |
+| `web/` およびその他のリポジトリ既定 | AGPL-3.0-or-later | [`LICENSE`](LICENSE) |
 | 同梱フォント・アイコン | 各サードパーティライセンス | [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) |
 
 適用境界の詳細は [`NOTICE`](NOTICE) を参照する。
