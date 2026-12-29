@@ -47,7 +47,7 @@
 
 ### 公開デモ（ログイン不要）
 
-- 現行の公開 URL（https://eliss-web.hyd3-14.workers.dev/）は、Cloudflare Access を置かず、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せる公開デモとして維持します。
+- 現行の公開 URL（https://eliss.hyd314.com/）は、Cloudflare Access を置かず、ログイン不要で Typst（および `.tex`）をブラウザ内コンパイルして試せる公開デモとして維持します。
 - GitHub 連携（[#9](https://github.com/Hyd3-14/eliss/issues/9)）の導入後も、初回訪問者がスターを付ける前に価値を体験できるよう、ログイン不要のローカル作業コピーと GitHub App による接続を明確に分けます。
 
 ### OSS / ライセンス境界

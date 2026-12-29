@@ -250,6 +250,7 @@ describe("Worker Auth API (/api/auth/*, /api/session)", () => {
       login: "Hyd3-14",
       userId: 12345,
       expiresAt: nowMs + 28_800 * 1000,
+      installUrl: "https://github.com/apps/eliss-dev/installations/new",
     });
     expect(sessionBody).not.toHaveProperty("accessToken");
 
@@ -340,6 +341,43 @@ describe("Worker Auth API (/api/auth/*, /api/session)", () => {
     );
     expect(badCookieRes.status).toBe(401);
     expectApiSecurityHeaders(badCookieRes);
+  });
+
+  it("GET /api/session は GITHUB_APP_SLUG が有効なときだけ installUrl を返す", async () => {
+    const nowMs = Date.UTC(2026, 11, 29, 0, 0, 0);
+    const app = createApiApp({ now: () => nowMs });
+    const sessionKey = await importSessionKey(TEST_SESSION_KEY);
+    expect(sessionKey).not.toBeNull();
+    const encrypted = await encryptSession(
+      {
+        accessToken: "ghu_slug_test",
+        login: "Hyd3-14",
+        userId: 12345,
+        expiresAt: nowMs + 60_000,
+      },
+      sessionKey!,
+    );
+    const headers = { Cookie: `${SESSION_COOKIE_NAME_SECURE}=${encrypted}` };
+
+    for (const slug of [undefined, "", "   ", "eliss/evil", "eliss app", "../admin", "eliss?x=1"]) {
+      const res = await app.request(
+        `${ORIGIN}/api/session`,
+        { headers },
+        makeApiEnv({ GITHUB_APP_SLUG: slug }),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).not.toHaveProperty("installUrl");
+    }
+
+    const validRes = await app.request(
+      `${ORIGIN}/api/session`,
+      { headers },
+      makeApiEnv({ GITHUB_APP_SLUG: "  My-Eliss-App-1  " }),
+    );
+    expect(validRes.status).toBe(200);
+    const validBody = (await validRes.json()) as Record<string, unknown>;
+    expect(validBody.installUrl).toBe("https://github.com/apps/My-Eliss-App-1/installations/new");
   });
 
   it("POST /api/auth/logout は CSRF 検証を行い、他オリジン・ヘッダ欠落を 403 で拒否する", async () => {

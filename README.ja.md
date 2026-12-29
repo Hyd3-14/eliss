@@ -4,7 +4,7 @@
 
 [English](README.md) | **日本語**
 
-**[ログイン不要の公開デモを試す](https://eliss-web.hyd3-14.workers.dev/)** · [`.review/` 仕様](docs/review-format.md) · [ロードマップ](docs/roadmap.md) · [ライセンス境界（NOTICE）](NOTICE)
+**[ログイン不要の公開デモを試す](https://eliss.hyd314.com/)** · [`.review/` 仕様](docs/review-format.md) · [ロードマップ](docs/roadmap.md) · [ライセンス境界（NOTICE）](NOTICE)
 
 ![Eliss — Git-native Typst and LaTeX paper editor](web/public/og.png)
 

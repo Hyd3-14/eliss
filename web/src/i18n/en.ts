@@ -349,6 +349,7 @@ export const en: Messages = {
     "Access is granted to all repositories. We recommend selecting only one paper repository in GitHub App settings.",
   "gitSync.reposLoading": "Loading repositories",
   "gitSync.reposEmpty": "No accessible repositories found.",
+  "gitSync.installApp": "Install or configure GitHub App",
   "gitSync.refreshRepos": "Reload",
   "gitSync.openRepo": "Open",
   "gitSync.openingRepo": "Loading",

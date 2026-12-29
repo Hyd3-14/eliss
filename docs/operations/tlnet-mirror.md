@@ -78,7 +78,7 @@ pnpm exec cf deploy
 ### 5. 疎通確認をする
 
 ```sh
-scripts/tlnet-mirror verify --origin https://eliss-web.<account>.workers.dev
+scripts/tlnet-mirror verify --origin https://eliss.hyd314.com
 ```
 
 Worker の origin 経由で `tlpkg/texlive.tlpdb.xz` と先頭のパッケージを取得し、次を確認します。手作業で確認する場合は同じ内容を curl で行えます。

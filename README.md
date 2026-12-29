@@ -4,7 +4,7 @@
 
 **English** | [日本語](README.ja.md)
 
-**[Try the Live Demo (no login required)](https://eliss-web.hyd3-14.workers.dev/)** · [`.review/` Specification](docs/review-format.md) · [Roadmap](docs/roadmap.md) · [License Notice](NOTICE)
+**[Try the Live Demo (no login required)](https://eliss.hyd314.com/)** · [`.review/` Specification](docs/review-format.md) · [Roadmap](docs/roadmap.md) · [License Notice](NOTICE)
 
 ![Eliss — Git-native Typst and LaTeX paper editor](web/public/og.png)
 

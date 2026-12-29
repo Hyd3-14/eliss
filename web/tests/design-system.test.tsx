@@ -276,4 +276,80 @@ describe("デザインシステムの部品（#58）", () => {
       host.remove();
     }
   });
+
+  it("GitHub App の installUrl がある場合だけリポジトリ追加リンクを安全な属性で表示する", () => {
+    const installUrl = "https://github.com/apps/eliss-dev/installations/new";
+    const renderWith = (
+      session: { login: string; userId: number; expiresAt: number; installUrl?: string },
+      repos: {
+        id: number;
+        owner: string;
+        name: string;
+        fullName: string;
+        defaultBranch: string;
+        private: boolean;
+        installationId: number;
+        repositorySelection: string;
+      }[],
+    ) => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const dispose = render(
+        () => (
+          <ProjectsView
+            projects={[]}
+            locale="ja"
+            githubSession={session}
+            githubRepos={repos}
+            onGitHubConnect={() => {}}
+            onOpen={() => {}}
+            onCreate={() => {}}
+            onRename={() => {}}
+            onDelete={() => {}}
+          />
+        ),
+        host,
+      );
+      const link = host.querySelector<HTMLAnchorElement>("a.projects-github-install");
+      const result = link
+        ? {
+            href: link.getAttribute("href"),
+            target: link.getAttribute("target"),
+            rel: link.getAttribute("rel"),
+            text: link.textContent?.trim(),
+          }
+        : null;
+      dispose();
+      host.remove();
+      return result;
+    };
+
+    const baseSession = { login: "Hyd3-14", userId: 1, expiresAt: Date.now() + 60_000 };
+    expect(renderWith(baseSession, [])).toBeNull();
+    expect(renderWith({ ...baseSession, installUrl }, [])).toEqual({
+      href: installUrl,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "GitHub App でリポジトリを追加",
+    });
+    expect(
+      renderWith({ ...baseSession, installUrl }, [
+        {
+          id: 10,
+          owner: "Hyd3-14",
+          name: "paper",
+          fullName: "Hyd3-14/paper",
+          defaultBranch: "main",
+          private: true,
+          installationId: 1,
+          repositorySelection: "selected",
+        },
+      ]),
+    ).toEqual({
+      href: installUrl,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: "GitHub App でリポジトリを追加",
+    });
+  });
 });

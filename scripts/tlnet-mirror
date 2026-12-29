@@ -39,7 +39,7 @@ Options:
   --dir PATH                 ローカルの取得先（既定: .tlnet-snapshot/<日付>）
   --packages-file PATH       パッケージ一覧（既定: scripts/tlnet-packages.txt）
   --reason TEXT              disable で停止フラグに残す理由（既定: manual）
-  --origin URL               verify の取得元 origin（例: https://eliss-web.<account>.workers.dev）
+  --origin URL               verify の取得元 origin（例: https://eliss.hyd314.com）
   -h, --help                 この表示
 
 環境変数 TLNET_DATE / TLNET_BUCKET / TLNET_SNAPSHOT_DIR / TLNET_PACKAGES_FILE /

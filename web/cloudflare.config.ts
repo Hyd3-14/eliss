@@ -6,6 +6,7 @@ export default defineConfig({
     name: "eliss-web",
     compatibilityDate: "2026-12-09",
     entrypoint,
+    domains: ["eliss.hyd314.com"],
     assets: {
       notFoundHandling: "single-page-application",
       // /tlnet/* は R2 の TeX Live スナップショット、/api/* は Hono ベースの認証・GitHub 中継を Worker で処理する。

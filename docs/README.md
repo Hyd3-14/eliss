@@ -39,6 +39,8 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | [`docs/operations/manual-tasks.md`](operations/manual-tasks.md) | baseline の手動設定項目 |
 | [`docs/base-boundary.md`](base-boundary.md) | `repo-template` の base / overlay 境界の記録 |
 | [`NOTICE`](../NOTICE) | ハイブリッドライセンス境界（MIT と AGPL-3.0-or-later の適用範囲） |
+| [`CONTRIBUTING.md`](../CONTRIBUTING.md) | 外部コントリビュータ向けの貢献方針、ライセンス境界、ローカル開発手順（英語） |
+| [`SECURITY.md`](../SECURITY.md) | 脆弱性の非公開報告手順（GitHub Security Advisories、英語） |
 
 ## 更新の進め方
 
