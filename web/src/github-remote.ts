@@ -15,6 +15,7 @@ export interface SessionInfo {
   readonly login: string;
   readonly userId: number;
   readonly expiresAt: number;
+  readonly installUrl?: string;
 }
 
 export interface RemoteRepoSummary {

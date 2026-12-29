@@ -624,7 +624,24 @@ export function ProjectsView(props: ProjectsViewProps) {
               >
                 <Show
                   when={(props.githubRepos?.length ?? 0) > 0}
-                  fallback={<p class="projects-github-empty">{t("gitSync.reposEmpty")}</p>}
+                  fallback={
+                    <div class="projects-github-empty">
+                      <span>{t("gitSync.reposEmpty")}</span>
+                      <Show when={props.githubSession?.installUrl}>
+                        {(url) => (
+                          <a
+                            class="button theme-toggle projects-github-install"
+                            href={url()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Icon name="plus" />
+                            <span>{t("gitSync.installApp")}</span>
+                          </a>
+                        )}
+                      </Show>
+                    </div>
+                  }
                 >
                   <ul class="projects-repo-list">
                     <For each={props.githubRepos ?? []}>
@@ -647,6 +664,21 @@ export function ProjectsView(props: ProjectsViewProps) {
                       )}
                     </For>
                   </ul>
+                  <Show when={props.githubSession?.installUrl}>
+                    {(url) => (
+                      <div class="projects-github-install-row">
+                        <a
+                          class="button theme-toggle projects-github-install"
+                          href={url()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Icon name="plus" />
+                          <span>{t("gitSync.installApp")}</span>
+                        </a>
+                      </div>
+                    )}
+                  </Show>
                 </Show>
               </Show>
             </Show>

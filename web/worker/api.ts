@@ -40,6 +40,15 @@ const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_API_BASE = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
 const USER_AGENT = "eliss-web";
+const GITHUB_APP_SLUG_RE = /^[A-Za-z0-9-]+$/;
+
+function resolveGitHubAppInstallUrl(rawSlug: string | undefined): string | undefined {
+  const slug = rawSlug?.trim() ?? "";
+  if (slug.length === 0 || !GITHUB_APP_SLUG_RE.test(slug)) {
+    return undefined;
+  }
+  return `https://github.com/apps/${encodeURIComponent(slug)}/installations/new`;
+}
 
 export interface ApiEnv {
   readonly GITHUB_CLIENT_ID?: string;
@@ -578,11 +587,13 @@ export function createApiApp(
       return c.json({ error: "unauthenticated" }, 401);
     }
 
+    const installUrl = resolveGitHubAppInstallUrl(c.env.GITHUB_APP_SLUG);
     return c.json(
       {
         login: session.login,
         userId: session.userId,
         expiresAt: session.expiresAt,
+        ...(installUrl ? { installUrl } : {}),
       },
       200,
     );

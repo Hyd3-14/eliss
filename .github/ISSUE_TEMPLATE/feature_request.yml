@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a new feature or improvement for Eliss.
+labels:
+  - "area: app"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For open-ended questions, early ideas, or design discussions, please start a thread in [GitHub Discussions](https://github.com/Hyd3-14/eliss/discussions) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem or workflow gap are you running into?
+      placeholder: Describe the problem clearly
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How would you like this to work?
+      placeholder: Describe your proposed solution or behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Are there workarounds or alternative approaches you considered?
+      placeholder: Optional notes on alternatives
+    validations:
+      required: false

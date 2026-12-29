@@ -3359,12 +3359,28 @@ button.preflight-item:hover {
 }
 
 .projects-github-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin: 0;
   padding: 16px;
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--muted);
   font-size: var(--font-small);
+}
+
+.projects-github-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.projects-github-install-row {
+  margin-top: 10px;
 }
 
 .projects-repo-list {

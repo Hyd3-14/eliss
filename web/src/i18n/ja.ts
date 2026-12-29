@@ -353,6 +353,7 @@ export const ja = {
     "全リポジトリへのアクセスが許可されています。GitHub App の設定で論文リポジトリ 1 つだけを選ぶことを推奨します。",
   "gitSync.reposLoading": "リポジトリを取得中",
   "gitSync.reposEmpty": "利用可能なリポジトリがありません。",
+  "gitSync.installApp": "GitHub App でリポジトリを追加",
   "gitSync.refreshRepos": "再読み込み",
   "gitSync.openRepo": "開く",
   "gitSync.openingRepo": "読み込み中",
