@@ -15,6 +15,8 @@ export class FileSystem {
   remove(path: string): void;
   files(path: string): Iterable<[path: string, file: File]>;
   read(path: string): Uint8Array<ArrayBuffer> | undefined;
+  /** File か、フォルダ。missing は呼ばない */
+  lookup(path: string): unknown;
 }
 
 export class Wasi {
@@ -29,6 +31,9 @@ export class Wasi {
   /** 実行を始めるまでは null */
   memory: WebAssembly.Memory | null;
   nextFd: number;
+  fds: Map<number, { node?: unknown; path?: string }>;
+  /** モジュールのメモリから文字列を読む */
+  string(ptr: number, len: number): string;
   start(instance: WebAssembly.Instance): number;
   resume(instance: WebAssembly.Instance, image: Uint8Array, nextFd: number): number;
 }

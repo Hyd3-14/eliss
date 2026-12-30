@@ -165,7 +165,7 @@ export const ja = {
   "tree.error.importImageBelow": "画像と PDF は下のボタンから取り込んでください",
   "tree.error.importImageRight": "画像と PDF は右のボタンから取り込んでください",
   "tree.error.unsupportedFile": "{name} は画像・PDF・.bib・.bst のいずれでもありません",
-  "tree.error.pdfTooLarge": "{name} は 5 MB を超えるため追加できません",
+  "tree.error.fileTooLarge": "{name} は 5 MB を超えるため追加できません",
   "tree.error.readFailed": "{name} を読み込めませんでした",
   "tree.error.separator": "、",
 

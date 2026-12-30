@@ -167,7 +167,7 @@ export const en: Messages = {
   "tree.error.importImageBelow": "Import images and PDFs using the button below",
   "tree.error.importImageRight": "Import images and PDFs using the button on the right",
   "tree.error.unsupportedFile": "{name} is not an image, PDF, .bib, or .bst file",
-  "tree.error.pdfTooLarge": "{name} is larger than 5 MB",
+  "tree.error.fileTooLarge": "{name} is larger than 5 MB",
   "tree.error.readFailed": "Failed to read {name}",
   "tree.error.separator": ", ",
 

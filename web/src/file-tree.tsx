@@ -7,7 +7,6 @@ import {
   imageTypeOf,
   MAIN_FILE,
   normalizePath,
-  PDF_TYPE,
   TEX_MAIN_FILE,
   toDataUrl,
   validateNewPath,
@@ -785,9 +784,9 @@ export function FileTree(props: {
         problems.push(t("tree.error.unsupportedFile", { name: file.name }));
         continue;
       }
-      // 超える PDF は GitHub へ保存できず、次の取り込みでも読み込まれない
-      if (type === PDF_TYPE && file.size > MAX_REMOTE_FILE_BYTES) {
-        problems.push(t("tree.error.pdfTooLarge", { name: file.name }));
+      // 超える PDF と画像は GitHub へ保存できず、次の取り込みでも読み込まれない
+      if (type && file.size > MAX_REMOTE_FILE_BYTES) {
+        problems.push(t("tree.error.fileTooLarge", { name: file.name }));
         continue;
       }
       try {

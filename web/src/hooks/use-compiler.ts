@@ -8,6 +8,7 @@ import { compileToPdf, type CompileOutcome } from "../typst";
 export interface CompileInput {
   files: Files;
   entry: Entry;
+  projectId?: string;
 }
 
 /** コンパイルの要求・実行・結果。Typst と TeX は別々のコンパイラとして、同じエンジンの同時実行だけを避ける */
@@ -54,14 +55,20 @@ export function useCompiler(initial: CompileInput) {
   };
 
   const triggerCompile = (project: CompileInput) => {
-    if (project.files === requested.files && project.entry === requested.entry) return;
+    if (
+      project.files === requested.files &&
+      project.entry === requested.entry &&
+      project.projectId === requested.projectId
+    ) {
+      return;
+    }
     if (project.entry !== requested.entry) {
       // もう一方の原稿の PDF と診断を、切り替え後の結果に見せない
       setResult(undefined);
       setProgress(undefined);
       setPdf(undefined);
     }
-    requested = { files: project.files, entry: project.entry };
+    requested = { files: project.files, entry: project.entry, projectId: project.projectId };
     setCompiling(true);
     startLatest();
   };
@@ -77,6 +84,7 @@ export function useCompiler(initial: CompileInput) {
           target === "tex"
             ? await compileTex(input.files, {
                 entry: input.entry,
+                projectId: input.projectId,
                 onProgress: (next) => {
                   if (requested.entry === input.entry) setProgress(next);
                 },

@@ -6,6 +6,23 @@
  * 共有メモリの配置: [状態 i32][HTTP ステータス i32][全体のバイト数 i32][予備 i32][チャンク]
  */
 
+import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
+
+export const REPOSITORY = `${TLNET_PATH_PREFIX}${TLNET_SNAPSHOT_DATE}`;
+
+// worker/index.ts の SAFE_SEGMENT と同じ許可リスト。`%`・`\`・`?`・`#`・制御文字・`.`・`..` も弾く
+const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function isSafeMirrorPath(path: string, repository: string): boolean {
+  return (
+    path.startsWith(`${repository}/`) &&
+    path
+      .slice(repository.length + 1)
+      .split("/")
+      .every((segment) => SAFE_SEGMENT.test(segment))
+  );
+}
+
 const HEADER_BYTES = 16;
 const CHUNK_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 180_000;
@@ -32,8 +49,9 @@ export function createFetchBuffer(): SharedArrayBuffer {
 }
 
 export async function fetchMirror(path: string): Promise<MirrorFile> {
+  if (!isSafeMirrorPath(path, REPOSITORY)) return { status: 404, bytes: new Uint8Array() };
   try {
-    const response = await fetch(path);
+    const response = await fetch(path, { credentials: "omit", redirect: "error" });
     return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) };
   } catch {
     return { status: 0, bytes: new Uint8Array() };
@@ -84,6 +102,7 @@ export function fetchViaSab(
 
 /** Worker 側: SharedArrayBuffer が使えないページでのフォールバック */
 export function fetchViaXhr(path: string): Uint8Array | null {
+  if (!isSafeMirrorPath(path, REPOSITORY)) return null;
   const xhr = new XMLHttpRequest();
   xhr.open("GET", path, false);
   xhr.responseType = "arraybuffer";
@@ -91,6 +110,13 @@ export function fetchViaXhr(path: string): Uint8Array | null {
     xhr.send();
   } catch {
     return bytesOrMissing(path, { status: 0, bytes: new Uint8Array() });
+  }
+  // 同期 XHR はリダイレクトを止められないので、着いた先を確かめる
+  if (xhr.responseURL) {
+    const url = new URL(xhr.responseURL);
+    if (url.origin !== self.location.origin || !isSafeMirrorPath(url.pathname, REPOSITORY)) {
+      return null;
+    }
   }
   return bytesOrMissing(path, {
     status: xhr.status,

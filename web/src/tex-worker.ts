@@ -1,8 +1,22 @@
-import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
+import { TLNET_PATH_PREFIX } from "../worker/constants.ts";
 import { dirOf, fileBytes, type Files } from "./files";
 import { imageKey, matchingImage, runWithImage, type PreambleImage } from "./preamble-image";
 import { loadCache, sameCache, saveCache, type CacheEntry } from "./tex-cache";
-import { fetchViaSab, fetchViaXhr, type FetchRequest } from "./tex-fetch";
+import {
+  fetchViaSab,
+  fetchViaXhr,
+  isSafeMirrorPath,
+  REPOSITORY,
+  type FetchRequest,
+} from "./tex-fetch";
+import {
+  entryArgument,
+  isCacheIntact,
+  protectFiles,
+  readPdf,
+  resetProject,
+  snapshotCache,
+} from "./tex-guard";
 import { FileSystem, Wasi } from "./vendor/retex/wasi.js";
 
 /**
@@ -14,6 +28,7 @@ import { FileSystem, Wasi } from "./vendor/retex/wasi.js";
 export interface CompileRequest {
   files: Files;
   entry: string;
+  projectId?: string;
   /** cross-origin isolated なページでだけ渡る。無ければ同期 XHR で取得する */
   fetchBuffer?: SharedArrayBuffer;
 }
@@ -30,7 +45,6 @@ export type WorkerReply =
   | ({ kind: "fetch" } & FetchRequest)
   | { kind: "result"; pdf?: Uint8Array; error?: string };
 
-const REPOSITORY = `${TLNET_PATH_PREFIX}${TLNET_SNAPSHOT_DATE}`;
 const PROJECT_DIR = "/work";
 const CACHE_DIR = "/cache";
 /** 再開した実行が次の再開のために残すファイル。消すのはホストの役目（ABI.md） */
@@ -41,6 +55,7 @@ let cache: CacheEntry[] = [];
 /** 再開には前回の補助ファイルと更新時刻が要るため、実行をまたいで持ち続ける */
 let fs: FileSystem | undefined;
 let project: Files = {};
+let lastProjectId: string | undefined;
 let image: PreambleImage | undefined;
 
 /** 実行中に画面へ出すレコード。残り（診断と結果）は、やり直しに備えて実行後に送る */
@@ -85,7 +100,12 @@ function syncProject(target: FileSystem, files: Files): void {
   project = files;
 }
 
-async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<WorkerReply> {
+async function compile({
+  files,
+  entry,
+  projectId,
+  fetchBuffer,
+}: CompileRequest): Promise<WorkerReply> {
   if (!fs || !modulePromise) reply({ kind: "engine" });
   const module = await getModule();
   if (!fs) {
@@ -95,11 +115,18 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
     for (const { path, data, mtime } of cache) fs.add(path, data, undefined, undefined, mtime);
   }
   const host = fs;
+  if (projectId !== lastProjectId) {
+    resetProject(host);
+    project = {};
+    image = undefined;
+    lastProjectId = projectId;
+  }
+  const kept = snapshotCache(host);
   syncProject(host, files);
 
   let fetchError: string | undefined;
   host.missing = (path) => {
-    if (!path.startsWith(`${REPOSITORY}/`)) return false;
+    if (!isSafeMirrorPath(path, REPOSITORY)) return false;
     reply({ kind: "download", file: path.slice(REPOSITORY.length + 1) });
     try {
       const bytes = fetchBuffer
@@ -117,12 +144,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
   // retex は相対パスを実行ディレクトリから解決するので、latexmk -cd と同じく entry の場所で回す
   const dir = dirOf(entry);
   const cwd = dir ? `${PROJECT_DIR}/${dir}` : PROJECT_DIR;
-  const args = [
-    "retex",
-    "--color=never",
-    "--message-format=json",
-    entry.slice(entry.lastIndexOf("/") + 1),
-  ];
+  const args = ["retex", "--color=never", "--message-format=json", entryArgument(entry)];
   const env = {
     HOME: "/home",
     PWD: cwd,
@@ -189,7 +211,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
       reply({ kind: "image", phase: "saved" });
     };
     try {
-      const imports = { ...wasi.imports(), retex: { snapshot } };
+      const imports = { ...protectFiles(wasi.imports(), wasi, host, kept), retex: { snapshot } };
       const instance = await WebAssembly.instantiate(module, imports);
       result.code = from ? wasi.resume(instance, from.memory, from.nextFd) : wasi.start(instance);
       if (result.output === undefined) {
@@ -208,7 +230,13 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
   );
   // やり直しになった実行の診断は、最後の実行と重なるので送らない
   for (const record of records) reply({ kind: "record", record });
-  const pdf = output === undefined ? undefined : host.read(`${cwd}/${output}`);
+  let pdf: Uint8Array | undefined;
+  let outputError: string | undefined;
+  try {
+    if (output !== undefined) pdf = readPdf(host, cwd, output);
+  } catch (cause) {
+    outputError = (cause as Error).message;
+  }
 
   host.remove(RESUME_STATE);
   host.remove(TLNET_PATH_PREFIX);
@@ -216,6 +244,14 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
     // 異常終了で壊れたかもしれない補助ファイルを、次の実行へ持ち越さない
     host.remove(PROJECT_DIR);
     project = {};
+  }
+
+  // ガードを抜けて既存のキャッシュが変わっていたら保存せず、次回は保存済みから読み直す
+  if (!isCacheIntact(host, kept)) {
+    fs = undefined;
+    project = {};
+    image = undefined;
+    return { kind: "result", pdf, error: outputError ?? error };
   }
 
   // 途中で失敗しても、入ったパッケージは次の実行で続きから使える（ABI.md）
@@ -227,7 +263,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
   }));
   if (!sameCache(saved, cache)) await saveCache(cache, REPOSITORY);
 
-  return { kind: "result", pdf, error };
+  return { kind: "result", pdf, error: outputError ?? error };
 }
 
 self.onmessage = async (event: MessageEvent<CompileRequest>) => {
