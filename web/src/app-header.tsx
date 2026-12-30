@@ -96,7 +96,9 @@ export function AppHeader(props: AppHeaderProps) {
   };
   // 手で開いた一覧は次の実行でも開いたまま。閉じた指定は、その実行の間だけ自動で開くのを止める
   const [panelChoice, setPanelChoice] = createSignal<{ open: boolean; run: number }>();
-  const panelProgress = () => (props.pdfUrl === undefined ? undefined : props.progress);
+  // エラーのときは状態表示が診断への移動になり、閉じる操作がなくなるのでパネルも出さない
+  const panelProgress = () =>
+    props.pdfUrl === undefined || props.compileState === "error" ? undefined : props.progress;
   const panelState = (): "click" | "auto" | undefined => {
     const progress = panelProgress();
     if (!progress) return undefined;

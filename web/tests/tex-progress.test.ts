@@ -73,13 +73,8 @@ describe("LaTeX の進捗の積み方", () => {
       image("restore"),
       typesetting({ pass: 2 }),
     ]);
-    expect(kinds(progress)).toEqual([
-      "imageRestore",
-      "typeset 1",
-      "typeset 2",
-      "imageRestore",
-      "typeset 2",
-    ]);
+    // retex は次の回の pass レコードを出してから終了するが、空の「2回目」は残さない
+    expect(kinds(progress)).toEqual(["imageRestore", "typeset 1", "imageRestore", "typeset 2"]);
   });
 
   it("再開を諦めてやり直すときは、段階とパッケージを消して経過時間は引き継ぐ", () => {

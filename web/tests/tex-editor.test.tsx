@@ -171,6 +171,34 @@ describe("LaTeX 原稿の編集", () => {
     await vi.waitFor(() => expect(panel()!.dataset.open).toBeUndefined());
   });
 
+  it("手で開いたパネルは、失敗したら出さない", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    progressSender(mocks.texCalls[0].options);
+    mocks.texCalls[0].finish({ pdf: PDF });
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    host.querySelector<HTMLButtonElement>(".status-toggle")!.click();
+
+    write("second");
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(2));
+    progressSender(mocks.texCalls[1].options);
+    mocks.texCalls[1].finish({ hasError: true });
+    await vi.waitFor(() => expect(status()).toBe("エラーがあります"));
+    expect(host.querySelector(".progress-panel")).toBeNull();
+  });
+
+  it("一覧を出したまま Typst へ切り替えても壊れない", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    progressSender(mocks.texCalls[0].options)({ kind: "engine" });
+    await vi.waitFor(() => expect(host.querySelector(".compile-progress")).not.toBeNull());
+
+    switchTo("main.typ");
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    expect(host.querySelector(".compile-progress")).toBeNull();
+    mocks.texCalls[0].finish({ pdf: PDF });
+  });
+
   it("実行中の編集は最新の1つだけを後から実行し、終わった分の PDF は先に表示する", async () => {
     mount(TEX_PROJECT);
     await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));

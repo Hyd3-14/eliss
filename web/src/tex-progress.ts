@@ -86,6 +86,15 @@ function enter(progress: TexProgress, step: TexStep): TexProgress {
   return { ...progress, fetching, steps };
 }
 
+/** 終了コード 76 の再開は、次の回の pass レコードの後にイメージを戻すので、空の行が残る */
+function dropEmptyPass(progress: TexProgress): TexProgress {
+  const last = progress.steps.at(-1);
+  if (last?.kind !== "typeset" || last.pages !== undefined || last.file !== undefined) {
+    return progress;
+  }
+  return { ...progress, steps: progress.steps.slice(0, -1) };
+}
+
 function fromRecord(progress: TexProgress, record: Record<string, unknown>): TexProgress {
   const current = progress.steps[currentStepIndex(progress.steps)];
   switch (record.type) {
@@ -156,7 +165,8 @@ export function reduceProgress(progress: TexProgress, event: WorkerReply): TexPr
       return initialProgress(progress.startedAt);
     case "image":
       if (event.phase === "save") return enter(progress, { kind: "imageSave" });
-      if (event.phase === "restore") return enter(progress, { kind: "imageRestore" });
+      if (event.phase === "restore")
+        return enter(dropEmptyPass(progress), { kind: "imageRestore" });
       return enter(progress, { kind: "typeset", pass: 1 });
     case "download":
       return {

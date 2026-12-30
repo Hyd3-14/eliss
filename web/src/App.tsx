@@ -602,7 +602,7 @@ export function App(props: AppProps) {
                             : null
                       }
                     >
-                      <CompileProgress progress={progress()!} title={statusText()} />
+                      {(current) => <CompileProgress progress={current()} title={statusText()} />}
                     </Show>
                   </div>
                 }

@@ -2767,12 +2767,18 @@ button.preflight-item:hover {
     padding: 6px 8px;
   }
 
-  .overflow-menu,
-  .progress-panel {
+  .overflow-menu {
     position: fixed;
     top: 48px;
     right: 8px;
     max-width: calc(100vw - 16px);
+  }
+
+  /* 状態の行が2段目に折り返すため、固定位置にすると開閉ボタンに被る */
+  .progress-panel {
+    right: auto;
+    left: 0;
+    max-height: calc(100dvh - 200px);
   }
 
   .button,
