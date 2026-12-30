@@ -2363,8 +2363,16 @@ button.preflight-item:hover {
   font-size: var(--font-body);
 }
 
+.diagnostics-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
 .diagnostics h2 {
-  margin: 4px 0 8px;
+  margin: 0 8px 0 0;
   font-size: var(--font-small);
   color: var(--muted);
   font-weight: 700;
@@ -2377,6 +2385,9 @@ button.preflight-item:hover {
 }
 
 .diagnostics li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 5px 8px;
   border-left: 3px solid var(--border);
   margin-bottom: 4px;
@@ -2390,17 +2401,24 @@ button.preflight-item:hover {
   background: var(--error-bg);
 }
 
-.diagnostics li button {
+.diagnostics .diag-main {
   all: unset;
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
-.diagnostics-toggle {
+.diagnostics .diag-copy {
+  flex: none;
+  font-size: var(--font-body);
+}
+
+.diagnostics-toggle,
+.diagnostics-action {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 24px;
-  margin-top: 2px;
   padding: 2px 8px;
   border: 0;
   border-radius: var(--radius);
@@ -2410,15 +2428,20 @@ button.preflight-item:hover {
   font-size: var(--font-small);
 }
 
-.diagnostics-toggle:hover {
+.diagnostics-toggle {
+  margin-top: 2px;
+}
+
+.diagnostics-toggle:hover,
+.diagnostics-action:hover {
   background: var(--surface);
   color: var(--accent);
 }
 
 .review-item-head:hover,
 .review-item-head.state-hover,
-.diagnostics li button:hover,
-.diagnostics li button.state-hover {
+.diagnostics .diag-main:hover,
+.diagnostics .diag-main.state-hover {
   text-decoration: underline;
 }
 
@@ -2626,7 +2649,9 @@ button.preflight-item:hover {
   .review-select,
   .review-check,
   .review-item-head,
-  .diagnostics li button,
+  .diagnostics .diag-main,
+  .diagnostics .diag-copy,
+  .diagnostics-action,
   button.preflight-item,
   .preflight-limit input {
     min-height: 44px;

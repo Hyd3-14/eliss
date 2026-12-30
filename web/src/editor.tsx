@@ -12,14 +12,17 @@ import { basicSetup } from "codemirror";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { completionsFor, foldRange } from "./assist";
 import { commentComposer } from "./comment-composer";
+import { formatDiagnostics } from "./diagnostics-format";
+import { triggerDownload } from "./download";
 import {
   commentTokenForPath,
   editorSyntaxHighlighting,
   languageExtensionForPath,
 } from "./editor-syntax";
 import { t } from "./i18n";
+import { Icon } from "./icons";
 import type { ReviewTags } from "./review";
-import type { Files } from "./files";
+import type { Entry, Files } from "./files";
 import type { ReviewStatus } from "./review";
 import type { TabWidth } from "./settings";
 import { isDarkTheme, type Theme } from "./theme";
@@ -373,19 +376,65 @@ export function useEditorJump() {
 export function DiagnosticsPanel(props: {
   diagnostics: Diagnostic[];
   onSelect: (diagnostic: Diagnostic) => void;
+  /** コンパイル対象。保存する Markdown の先頭に書く */
+  entry?: Entry;
 }) {
   const [expanded, setExpanded] = createSignal(false);
   const visible = () => (expanded() ? props.diagnostics : props.diagnostics.slice(0, 1));
   const hiddenCount = () => Math.max(0, props.diagnostics.length - 1);
+  // 直近にコピーしたもの。押したボタンの表示で成否を知らせる
+  const [copied, setCopied] = createSignal<{ target: Diagnostic | "all"; ok: boolean }>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const copy = async (target: Diagnostic | "all") => {
+    const list = target === "all" ? props.diagnostics : [target];
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(formatDiagnostics(list, "text"));
+    } catch {
+      ok = false;
+    }
+    setCopied({ target, ok });
+    clearTimeout(timer);
+    timer = setTimeout(() => setCopied(undefined), 2000);
+  };
+  const copyIcon = (target: Diagnostic | "all") => {
+    const done = copied();
+    if (done?.target !== target) return "copy";
+    return done.ok ? "circle-check" : "alert-triangle";
+  };
+  const copyLabel = (
+    target: Diagnostic | "all",
+    idle: "diagnostics.copy" | "diagnostics.copyAll",
+  ) => {
+    const done = copied();
+    if (done?.target !== target) return t(idle);
+    return t(done.ok ? "diagnostics.copied" : "diagnostics.copyFailed");
+  };
+  const save = () =>
+    triggerDownload(
+      "diagnostics.md",
+      formatDiagnostics(props.diagnostics, "markdown", props.entry),
+      "text/markdown",
+    );
   return (
     <Show when={props.diagnostics.length > 0}>
       <section class="diagnostics" aria-label={t("diagnostics.ariaLabel")}>
-        <h2>{t("diagnostics.heading", { count: props.diagnostics.length })}</h2>
+        <div class="diagnostics-head">
+          <h2>{t("diagnostics.heading", { count: props.diagnostics.length })}</h2>
+          <button type="button" class="diagnostics-action" onClick={() => void copy("all")}>
+            <Icon name={copyIcon("all")} />
+            <span role="status">{copyLabel("all", "diagnostics.copyAll")}</span>
+          </button>
+          <button type="button" class="diagnostics-action" onClick={save}>
+            <Icon name="download" />
+            {t("diagnostics.save")}
+          </button>
+        </div>
         <ul>
           <For each={visible()}>
             {(d) => (
               <li class={`severity-${d.severity}`}>
-                <button type="button" onClick={() => props.onSelect(d)}>
+                <button type="button" class="diag-main" onClick={() => props.onSelect(d)}>
                   <span class="diag-pos">
                     {d.line !== undefined
                       ? t("diagnostics.pos", {
@@ -396,6 +445,15 @@ export function DiagnosticsPanel(props: {
                       : d.path || t("diagnostics.noPos")}
                   </span>
                   {`: ${d.severity}: ${d.message}`}
+                </button>
+                <button
+                  type="button"
+                  class="icon-button diag-copy"
+                  aria-label={copyLabel(d, "diagnostics.copy")}
+                  title={copyLabel(d, "diagnostics.copy")}
+                  onClick={() => void copy(d)}
+                >
+                  <Icon name={copyIcon(d)} />
                 </button>
               </li>
             )}

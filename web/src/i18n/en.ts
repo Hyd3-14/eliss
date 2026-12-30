@@ -222,6 +222,11 @@ export const en: Messages = {
   "diagnostics.previewError": "{count} errors. Check diagnostics below",
   "diagnostics.showMore": "Show {count} more",
   "diagnostics.collapse": "Collapse",
+  "diagnostics.copy": "Copy this diagnostic",
+  "diagnostics.copyAll": "Copy all",
+  "diagnostics.save": "Save (.md)",
+  "diagnostics.copied": "Copied",
+  "diagnostics.copyFailed": "Could not copy",
 
   // PDF viewer
   "pdf.toolbarAria": "PDF view",

@@ -225,6 +225,11 @@ export const ja = {
   "diagnostics.previewError": "エラー {count}件。下の診断を確認",
   "diagnostics.showMore": "他 {count}件を表示",
   "diagnostics.collapse": "折りたたむ",
+  "diagnostics.copy": "この診断をコピー",
+  "diagnostics.copyAll": "すべてコピー",
+  "diagnostics.save": "保存（.md）",
+  "diagnostics.copied": "コピーしました",
+  "diagnostics.copyFailed": "コピーできませんでした",
 
   // PDF ビューワ
   "pdf.toolbarAria": "PDFの表示",

@@ -598,7 +598,7 @@ function Catalog() {
             />
           </div>
         </div>
-        <DiagnosticsPanel diagnostics={diagnostics} onSelect={() => {}} />
+        <DiagnosticsPanel diagnostics={diagnostics} entry="main.typ" onSelect={() => {}} />
       </section>
 
       <section class="harness-section" aria-label="モーション確認枠">

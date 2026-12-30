@@ -660,7 +660,11 @@ export function App(props: AppProps) {
               />
             </div>
           </main>
-          <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
+          <DiagnosticsPanel
+            diagnostics={diagnostics()}
+            entry={entry()}
+            onSelect={selectDiagnostic}
+          />
           <TabBar tab={tab()} onChange={setTab} />
           <Show when={preflightOpen()}>
             <PreflightDialog
