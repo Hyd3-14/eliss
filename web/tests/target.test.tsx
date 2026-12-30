@@ -161,7 +161,13 @@ describe("コンパイル対象の切替（#98）", () => {
       ["alpha", "main.tex"],
     ] as const) {
       await open(id);
-      await vi.waitFor(() => expect(select()?.value).toBe(entry));
+      await vi.waitFor(() => {
+        expect(select()?.value).toBe(entry);
+        const compiled = entry.endsWith(".tex")
+          ? mocks.tex.mock.lastCall?.[1].entry
+          : lastTypstEntry();
+        expect(compiled).toBe(entry);
+      });
       back();
     }
     window.history.replaceState({}, "", "/");
