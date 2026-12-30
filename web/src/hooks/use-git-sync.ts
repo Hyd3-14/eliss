@@ -15,6 +15,7 @@ import {
   diffShas,
   findRootPathFileConflict,
   GitHubApiError,
+  hasLoadablePdf,
   listMonorepoSubdirs,
   scopeTreeToRootPath,
   supportedTreeShas,
@@ -290,12 +291,13 @@ export function useGitSync(options: UseGitSyncOptions) {
         });
       }
 
-      if (rawTree.headCommit === remote.baseCommit) {
+      const tree = scopeTreeToRootPath(rawTree, remote.rootPath);
+      // HEAD が同じでも、まだ読み込んでいない PDF があれば通常の取り込みで拾う
+      if (rawTree.headCommit === remote.baseCommit && !hasLoadablePdf(tree, remote.unloadedPaths)) {
         setSyncState("idle");
         return { outcome: "up-to-date", remote };
       }
 
-      const tree = scopeTreeToRootPath(rawTree, remote.rootPath);
       const trackedPaths = new Set(Object.keys(remote.baseShas));
       const remoteShas = supportedTreeShas(tree, remote.baseShas);
       const initialRemoteDiff = diffShas(remoteShas, remote.baseShas);

@@ -128,7 +128,7 @@ export function App(props: AppProps) {
     paths,
     targets,
     pdfName,
-    activeIsImage,
+    activeIsBinary,
     editorText,
     runManualCompile,
     openProjectsView,
@@ -540,10 +540,10 @@ export function App(props: AppProps) {
               />
             </Show>
             <div
-              class={`editor-column${activeIsImage() ? " showing-image" : ""}`}
+              class={`editor-column${activeIsBinary() ? " showing-image" : ""}`}
               ref={editorColumn}
             >
-              <Show when={activeIsImage()}>
+              <Show when={activeIsBinary()}>
                 <ImagePreview path={active()} content={files()[active()] ?? ""} />
               </Show>
               <Editor

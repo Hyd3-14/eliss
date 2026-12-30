@@ -130,7 +130,7 @@ export const en: Messages = {
   "tree.ariaLabel": "Files",
   "tree.addTarget": "Target: {path}/",
   "tree.newFileAria": "New file path",
-  "tree.importAria": "Import image or .bib",
+  "tree.importAria": "Import image, PDF, or .bib",
   "tree.entryMark": "Compile target",
   "tree.setEntry": "Set as compile target",
   "tree.setEntryAria": "Set {path} as compile target",
@@ -152,10 +152,11 @@ export const en: Messages = {
   "tree.confirmDeleteFile": "Delete {path}?",
   "tree.confirmDeleteFolder": "Delete {path}/ ({count} files)?",
   "tree.error.moveIntoSelf": "Cannot move a folder into itself",
-  "tree.error.swapImageExt": "Cannot change between image and non-image extensions",
-  "tree.error.importImageBelow": "Import images using the button below",
-  "tree.error.importImageRight": "Import images using the button on the right",
-  "tree.error.unsupportedFile": "{name} is not an image or .bib file",
+  "tree.error.swapImageExt": "Cannot change extensions between image, PDF, and text",
+  "tree.error.importImageBelow": "Import images and PDFs using the button below",
+  "tree.error.importImageRight": "Import images and PDFs using the button on the right",
+  "tree.error.unsupportedFile": "{name} is not an image, PDF, or .bib file",
+  "tree.error.pdfTooLarge": "{name} is larger than 5 MB",
   "tree.error.readFailed": "Failed to read {name}",
   "tree.error.separator": ", ",
 
@@ -361,7 +362,7 @@ export const en: Messages = {
   "templates.importError.too-many-files": "Too many files (max {detail})",
   "templates.importError.file-too-large": "File exceeds size limit ({detail})",
   "templates.importError.total-too-large": "Total size exceeds 10 MB limit",
-  "templates.importError.invalid-image": "Invalid image data ({detail})",
+  "templates.importError.invalid-image": "Invalid image or PDF data ({detail})",
   "templates.importError.invalid-main-file": "Main file is invalid or missing ({detail})",
 
   // Markdown preview

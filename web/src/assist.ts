@@ -5,7 +5,7 @@
 
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { EditorState } from "@codemirror/state";
-import { dirOf, engineOf, imageTypeOf, relativePath, type Files } from "./files";
+import { binaryTypeOf, dirOf, engineOf, PDF_TYPE, relativePath, type Files } from "./files";
 
 export interface Heading {
   level: number;
@@ -53,7 +53,7 @@ export function outlineOf(path: string, text: string): Heading[] {
 }
 
 const textFiles = (files: Files) =>
-  Object.entries(files).filter(([path]) => !imageTypeOf(path) && !path.startsWith(".review/"));
+  Object.entries(files).filter(([path]) => !binaryTypeOf(path) && !path.startsWith(".review/"));
 
 function collect(files: Files, extension: string, pattern: RegExp): string[] {
   const found = textFiles(files)
@@ -140,10 +140,11 @@ export function completionsFor(path: string, files: Files, entry?: string) {
           paths((p) => p.endsWith(".tex")),
         );
       }
-      if ((match = /\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)$/.exec(before))) {
+      if ((match = /\\include(graphics|pdf)(?:\[[^\]]*\])?\{([^{}]*)$/.exec(before))) {
+        const pdfOnly = match[1] === "pdf";
         return result(
-          match[1],
-          paths((p) => imageTypeOf(p) !== undefined),
+          match[2],
+          paths((p) => (pdfOnly ? binaryTypeOf(p) === PDF_TYPE : binaryTypeOf(p) !== undefined)),
         );
       }
       if ((match = /\\(?:sub)*section\*?\{([^{}]*)$/.exec(before))) {

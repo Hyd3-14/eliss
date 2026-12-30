@@ -301,7 +301,7 @@ function Catalog() {
             <button
               type="button"
               class="file-import"
-              aria-label="画像・bibを取り込む（フォーム例）"
+              aria-label="画像・PDF・bibを取り込む（フォーム例）"
             >
               <Icon name="image-plus" />
             </button>

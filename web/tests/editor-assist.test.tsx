@@ -11,7 +11,7 @@ import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { completionsFor, locateText } from "../src/assist";
+import { completionsFor, locateText, searchFiles } from "../src/assist";
 import { STORAGE_KEY } from "../src/files";
 
 const mocks = vi.hoisted(() => ({ typst: vi.fn(), tex: vi.fn() }));
@@ -214,5 +214,27 @@ describe("LaTeX のパス補完", () => {
   it("章ファイルを編集中でも、コンパイル対象のディレクトリを基準にする", () => {
     expect(labels("thesis/chapters/a.tex", "\\input{")).toEqual(["main.tex", "../shared/y.tex"]);
     expect(labels("thesis/chapters/a.tex", "\\includegraphics{")).toEqual(["fig/x.png"]);
+  });
+});
+
+describe("PDF の検索と補完", () => {
+  const files = {
+    "main.tex": "",
+    "a.pdf": "data:application/pdf;base64,abc",
+    "b.png": "data:image/png;base64,abc",
+  };
+
+  it("横断検索は data URL を対象にしない", () => {
+    expect(searchFiles(files, "base64")).toEqual([]);
+  });
+
+  it("\\includepdf には PDF を、\\includegraphics には画像と PDF を出す", () => {
+    const labels = (text: string) => {
+      const state = EditorState.create({ doc: text });
+      const context = new CompletionContext(state, text.length, true);
+      return completionsFor("main.tex", files, "main.tex")(context)?.options.map((o) => o.label);
+    };
+    expect(labels("\\includepdf[pages=-]{")).toEqual(["a.pdf"]);
+    expect(labels("\\includegraphics{")).toEqual(["a.pdf", "b.png"]);
   });
 });

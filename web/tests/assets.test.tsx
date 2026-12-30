@@ -123,4 +123,44 @@ describe("素材の取り込みと表示（#63）", () => {
     await vi.waitFor(() => expect(saved().files["plot.png"]).toBe(toDataUrl("image/png", BYTES)));
     expect(saved().files["chart.png"]).toBeUndefined();
   });
+
+  it("PDF は名前とサイズだけを出し、本文や画像としては表示しない", async () => {
+    importFiles(new File([BYTES], "paper.pdf"));
+    await vi.waitFor(() =>
+      expect(host.querySelector(".image-preview figcaption")?.textContent).toBe("paper.pdf・6 B"),
+    );
+    expect(host.querySelector(".image-preview img")).toBeNull();
+    expect(host.querySelector(".cm-content")?.textContent).toBe("");
+    await vi.waitFor(() =>
+      expect(saved().files["paper.pdf"]).toBe(toDataUrl("application/pdf", BYTES)),
+    );
+  });
+
+  it("PDF の拡張子はテキストや画像へ変えられず、空の PDF と 5MB 超は足さない", async () => {
+    importFiles(new File([BYTES], "paper.pdf"));
+    await vi.waitFor(() => expect(host.querySelector(".image-preview")).not.toBeNull());
+
+    for (const to of ["paper.tex", "paper.png"]) {
+      button("paper.pdf の名前を変更").click();
+      await vi.waitFor(() => expect(host.querySelector(".file-rename input")).not.toBeNull());
+      const field = host.querySelector<HTMLInputElement>(".file-rename input")!;
+      field.value = to;
+      field.form!.requestSubmit();
+      await vi.waitFor(() => expect(host.querySelector(".file-rename .file-error")).not.toBeNull());
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(button("paper.pdf の名前を変更")).not.toBeNull());
+    }
+
+    const input = host.querySelector<HTMLInputElement>(".file-add input[type=text]")!;
+    input.value = "empty.pdf";
+    input.form!.requestSubmit();
+    await vi.waitFor(() => expect(host.querySelector(".file-error")?.textContent).toContain("PDF"));
+
+    importFiles(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.pdf"));
+    await vi.waitFor(() =>
+      expect(host.querySelector(".file-error")?.textContent).toContain("huge.pdf"),
+    );
+    expect(Object.keys(saved().files)).not.toContain("empty.pdf");
+    expect(Object.keys(saved().files)).not.toContain("huge.pdf");
+  });
 });

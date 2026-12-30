@@ -1,18 +1,27 @@
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show } from "solid-js";
 import {
+  binaryTypeOf,
   buildTree,
   duplicatePath,
   engineOf,
   imageTypeOf,
   MAIN_FILE,
   normalizePath,
+  PDF_TYPE,
   TEX_MAIN_FILE,
   toDataUrl,
   validateNewPath,
   type TreeNode,
 } from "./files";
+import { MAX_REMOTE_FILE_BYTES } from "./github-remote";
 import { t } from "./i18n";
 import { FileIcon, Icon, type IconName } from "./icons";
+
+/** 改名で越えられない区分。中身の持ち方と開き方が違う */
+function kindOf(path: string): "image" | "pdf" | "text" {
+  if (imageTypeOf(path)) return "image";
+  return binaryTypeOf(path) ? "pdf" : "text";
+}
 
 type ContextMenuState = {
   kind: "file" | "folder";
@@ -287,7 +296,7 @@ export function FileTree(props: {
 
     const problem =
       validateNewPath(to, props.paths, existingFolders) ??
-      (!imageTypeOf(from) !== !imageTypeOf(to) ? t("tree.error.swapImageExt") : undefined);
+      (kindOf(from) !== kindOf(to) ? t("tree.error.swapImageExt") : undefined);
     setRenameError(problem);
     if (problem) return;
     // 移動先のフォルダが閉じていると、変更後の行が見えなくなる
@@ -333,7 +342,7 @@ export function FileTree(props: {
 
     const problem =
       validateNewPath(fullPath, props.paths, existingFolders) ??
-      (imageTypeOf(fullPath) ? t("tree.error.importImageBelow") : undefined);
+      (binaryTypeOf(fullPath) ? t("tree.error.importImageBelow") : undefined);
     setCreateError(problem);
     if (problem) return;
     openAncestors(fullPath);
@@ -771,9 +780,14 @@ export function FileTree(props: {
     // 読み込み中に追加先を変えても、選んだ時点のフォルダへ入れる
     const sources = picked.map((file) => ({ file, path: inTarget(file.name) }));
     for (const { file, path } of sources) {
-      const type = imageTypeOf(path);
+      const type = binaryTypeOf(path);
       if (!type && !path.endsWith(".bib")) {
         problems.push(t("tree.error.unsupportedFile", { name: file.name }));
+        continue;
+      }
+      // 超える PDF は GitHub へ保存できず、次の取り込みでも読み込まれない
+      if (type === PDF_TYPE && file.size > MAX_REMOTE_FILE_BYTES) {
+        problems.push(t("tree.error.pdfTooLarge", { name: file.name }));
         continue;
       }
       try {
@@ -796,7 +810,7 @@ export function FileTree(props: {
     const path = inTarget(normalizePath(input.value));
     const problem =
       validateNewPath(path, props.paths, [...collectFolderPaths(tree())]) ??
-      (imageTypeOf(path) ? t("tree.error.importImageRight") : undefined);
+      (binaryTypeOf(path) ? t("tree.error.importImageRight") : undefined);
     setError(problem);
     if (problem) return;
     input.value = "";
@@ -842,7 +856,7 @@ export function FileTree(props: {
           type="file"
           hidden
           multiple
-          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.bib"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,application/pdf,.pdf,.bib"
           onChange={(event) => void importFiles(event.currentTarget)}
         />
       </form>

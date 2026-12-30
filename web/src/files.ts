@@ -40,7 +40,17 @@ export function imageTypeOf(path: string): string | undefined {
   return Object.hasOwn(IMAGE_TYPES, extension) ? IMAGE_TYPES[extension] : undefined;
 }
 
-/** 画像は Files の中では data URL の文字列で持つ（保存形式を増やさないため） */
+export const PDF_TYPE = "application/pdf";
+
+/**
+ * テキストとして扱えないファイル（画像と PDF）なら MIME 型。それ以外は undefined。
+ * <img> に出せるかの判定には imageTypeOf を使う
+ */
+export function binaryTypeOf(path: string): string | undefined {
+  return imageTypeOf(path) ?? (path.toLowerCase().endsWith(".pdf") ? PDF_TYPE : undefined);
+}
+
+/** バイナリは Files の中では data URL の文字列で持つ（保存形式を増やさないため） */
 export function toDataUrl(type: string, bytes: Uint8Array): string {
   let binary = "";
   // 引数の数に上限があるため、分けて文字列にする
@@ -50,14 +60,14 @@ export function toDataUrl(type: string, bytes: Uint8Array): string {
   return `data:${type};base64,${btoa(binary)}`;
 }
 
-/** コンパイラへ渡すバイト列。画像の data URL は復号し、他は UTF-8 にする */
+/** コンパイラへ渡すバイト列。バイナリの data URL は復号し、他は UTF-8 にする */
 export function fileBytes(path: string, content: string): Uint8Array {
-  const base64 = imageTypeOf(path) && /^data:[^,]*;base64,/.exec(content);
+  const base64 = binaryTypeOf(path) && /^data:[^,]*;base64,/.exec(content);
   if (!base64) return new TextEncoder().encode(content);
   return Uint8Array.from(atob(content.slice(base64[0].length)), (c) => c.charCodeAt(0));
 }
 
-/** パス → ソース文字列（画像は data URL）。原稿の状態はこの1つの値に集める */
+/** パス → ソース文字列（画像と PDF は data URL）。原稿の状態はこの1つの値に集める */
 export type Files = Record<string, string>;
 
 export interface Project {
