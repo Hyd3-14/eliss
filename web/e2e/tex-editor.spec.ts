@@ -56,9 +56,9 @@ test("LaTeX に切り替えると main.tex ができ、進捗のあとに PDF �
   await expect(page.getByRole("combobox", { name: "コンパイル対象" })).toHaveValue("main.tex");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 
-  // Typst の原稿は残っていて、切り替えるとそのまま動く
+  // Typst の原稿は残っていて、対象に指定するとそのまま動く
   await page.getByRole("button", { name: "main.typ", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "コンパイル対象" })).toHaveValue("main.typ");
+  await page.getByRole("combobox", { name: "コンパイル対象" }).selectOption("main.typ");
   await expect(page.locator(".cm-content")).toContainText("#set document");
   await expect(page.locator(PDF_PAGE)).toContainText("おわりに");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
