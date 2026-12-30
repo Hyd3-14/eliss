@@ -96,9 +96,11 @@ describe("compileTex", () => {
     const progress: TexProgress[] = [];
     const compile = createTexCompiler(() => worker as unknown as Worker);
     const outcome = await compile({ "main.tex": "" }, { onProgress: (p) => progress.push(p) });
+    // 開始の通知が先に1回届き、経過秒数をすぐ数え始められる
     expect(progress).toEqual([
-      { stage: "download", file: "archive/jlreq.tar.xz" },
-      { stage: "compile", pass: 1, pages: 0, file: "main.tex" },
+      expect.objectContaining({ steps: [], packages: [] }),
+      expect.objectContaining({ stage: "download", file: "archive/jlreq.tar.xz" }),
+      expect.objectContaining({ stage: "compile", pass: 1, pages: 0, file: "main.tex" }),
     ]);
     expect(outcome).toEqual({ pdf: PDF, diagnostics: [], hasError: false });
   });

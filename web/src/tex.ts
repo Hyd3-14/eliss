@@ -1,35 +1,17 @@
 import { normalizePath, type Files } from "./files";
 import { createFetchBuffer, fetchMirror, replyChunk, type MirrorFile } from "./tex-fetch";
+import { count, initialProgress, reduceProgress, text, type TexProgress } from "./tex-progress";
 import type { CompileRequest, WorkerReply } from "./tex-worker";
 import type { CompileOutcome, Diagnostic } from "./typst";
+
+export type { TexProgress };
 
 /**
  * ブラウザ内の Web Worker で .tex をコンパイルする層。
  * 実行は tex-worker.ts が持ち、ここは呼び出し口とレコードの解釈を持つ。
  */
 
-export interface TexProgress {
-  /** パッケージの取得中（download）か、組版中（compile）か */
-  stage: "download" | "compile";
-  /** 取得中または読み込み中のファイル */
-  file?: string;
-  /** 何回目の組版か */
-  pass?: number;
-  /** この回で組み終えたページ数 */
-  pages?: number;
-  /** format の作成中など、retex からの補足 */
-  note?: string;
-}
-
 type RetexRecord = Record<string, unknown>;
-
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-function count(value: unknown): number | undefined {
-  return typeof value === "number" ? value : undefined;
-}
 
 function texts(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
@@ -44,16 +26,6 @@ export function diagnosticFromRecord(record: RetexRecord): Diagnostic {
     column: count(record.column),
     endColumn: count(record.end_column),
     message: [text(record.message) ?? "", ...texts(record.notes), ...texts(record.help)].join("\n"),
-  };
-}
-
-export function progressFromRecord(record: RetexRecord): TexProgress {
-  return {
-    stage: "compile",
-    file: text(record.file),
-    pass: count(record.pass),
-    pages: count(record.pages),
-    note: text(record.note),
   };
 }
 
@@ -97,14 +69,15 @@ function run(
     const records: RetexRecord[] = [];
     let current: { path: string; file: Promise<MirrorFile> } | undefined;
 
+    let progress = initialProgress(Date.now());
+    onProgress?.(progress);
+
     worker.onmessage = async ({ data }: MessageEvent<WorkerReply>) => {
+      const next = reduceProgress(progress, data);
+      if (next !== progress) onProgress?.((progress = next));
       switch (data.kind) {
         case "record":
           records.push(data.record);
-          if (data.record.type === "progress") onProgress?.(progressFromRecord(data.record));
-          break;
-        case "download":
-          onProgress?.({ stage: "download", file: data.file });
           break;
         case "fetch":
           // 2チャンク目以降の要求では、取得済みの内容を使い回す

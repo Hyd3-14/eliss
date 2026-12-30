@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { Files } from "../src/files";
 import type { TexCompileOptions } from "../src/tex";
+import { initialProgress, reduceProgress } from "../src/tex-progress";
+import type { WorkerReply } from "../src/tex-worker";
 import type { CompileOutcome } from "../src/typst";
 
 interface TexCall {
@@ -58,6 +60,18 @@ function write(text: string) {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 }
 
+/** 実際の compileTex と同じく、開始を知らせてから Worker の通知を積んで渡す */
+function progressSender(options: TexCompileOptions) {
+  let progress = initialProgress(Date.now());
+  options.onProgress?.(progress);
+  return (event: WorkerReply) => options.onProgress?.((progress = reduceProgress(progress, event)));
+}
+
+const download = (name: string, bytes: number): WorkerReply => ({
+  kind: "record",
+  record: { type: "package-download", package: name, bytes, file: `${name}.sty` },
+});
+
 describe("LaTeX 原稿の編集", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -84,10 +98,11 @@ describe("LaTeX 原稿の編集", () => {
     expect(saved()).toMatchObject({ active: "main.tex", entry: "main.tex" });
     expect(saved().files["main.typ"]).toContain("サンプル原稿");
 
-    options.onProgress?.({ stage: "download", file: "archive/jlreq.tar.xz" });
+    const send = progressSender(options);
+    send({ kind: "download", file: "archive/jlreq.tar.xz" });
     await vi.waitFor(() => expect(status()).toBe("パッケージを取得中…"));
     expect(host.querySelector(".status-detail")?.textContent).toBe("jlreq.tar.xz");
-    options.onProgress?.({ stage: "compile", pass: 2, pages: 3 });
+    send({ kind: "record", record: { type: "progress", pass: 2, pages: 3 } });
     await vi.waitFor(() => expect(status()).toBe("コンパイル中…"));
     expect(host.querySelector(".status-detail")?.textContent).toBe("2回目 3ページ");
 
@@ -100,6 +115,88 @@ describe("LaTeX 原稿の編集", () => {
     expect(preview()).not.toBeNull();
     expect(host.querySelector(".diagnostics li")?.textContent).toContain("main.tex 3行 1列");
     expect(host.querySelector(".status-detail")).toBeNull();
+  });
+
+  it("PDF が無い間は空き領域に段階を並べ、開いたパッケージ一覧は後の通知でも閉じない", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    const send = progressSender(mocks.texCalls[0].options);
+    send({ kind: "engine" });
+    send(download("jlreq", 40_000));
+    const tree = () => host.querySelector<HTMLElement>(".preview-empty .compile-progress");
+    await vi.waitFor(() => expect(tree()?.textContent).toContain("1件・40 KB"));
+    tree()!.querySelector("details")!.open = true;
+
+    send(download("pgf", 1_960_000));
+    send({ kind: "record", record: { type: "progress", pass: 1, pages: 0, file: "main.tex" } });
+    await vi.waitFor(() => expect(tree()?.textContent).toContain("プリアンブル"));
+    expect(tree()!.textContent).toContain("2件・2.0 MB");
+    expect(tree()!.querySelector("details")!.open).toBe(true);
+    expect(
+      [...tree()!.querySelectorAll<HTMLElement>(".compile-step")].map((li) => li.dataset.kind),
+    ).toEqual(["engine", "packages", "preamble"]);
+    // 読み上げが続かないよう、live region の中には置かない
+    expect(tree()!.closest('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it("PDF がある間は、パッケージを取得する実行だけ自動で開き、状態を押すと開閉できる", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    mocks.texCalls[0].finish({ pdf: PDF });
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    const panel = () => host.querySelector<HTMLElement>(".progress-panel");
+    const toggle = () => host.querySelector<HTMLButtonElement>(".status-toggle")!;
+
+    write("second");
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(2));
+    const send = progressSender(mocks.texCalls[1].options);
+    send({ kind: "record", record: { type: "progress", pass: 1, pages: 1 } });
+    await vi.waitFor(() => expect(panel()?.textContent).toContain("組版 1回目"));
+    expect(panel()!.dataset.open).toBeUndefined();
+
+    send(download("pgf", 1_000_000));
+    await vi.waitFor(() => expect(panel()!.dataset.open).toBe("auto"));
+    toggle().click();
+    await vi.waitFor(() => expect(panel()!.dataset.open).toBeUndefined());
+    send(download("xcolor", 1000));
+    await vi.waitFor(() => expect(panel()!.textContent).toContain("2件"));
+    expect(panel()!.dataset.open).toBeUndefined();
+
+    mocks.texCalls[1].finish({ pdf: PDF });
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    toggle().click();
+    await vi.waitFor(() => expect(panel()!.dataset.open).toBe("click"));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await vi.waitFor(() => expect(panel()!.dataset.open).toBeUndefined());
+  });
+
+  it("手で開いたパネルは、失敗したら出さない", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    progressSender(mocks.texCalls[0].options);
+    mocks.texCalls[0].finish({ pdf: PDF });
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    host.querySelector<HTMLButtonElement>(".status-toggle")!.click();
+
+    write("second");
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(2));
+    progressSender(mocks.texCalls[1].options);
+    mocks.texCalls[1].finish({ hasError: true });
+    await vi.waitFor(() => expect(status()).toBe("エラーがあります"));
+    expect(host.querySelector(".progress-panel")).toBeNull();
+  });
+
+  it("一覧を出したまま Typst へ切り替えても壊れない", async () => {
+    mount(TEX_PROJECT);
+    await vi.waitFor(() => expect(mocks.texCalls).toHaveLength(1));
+    progressSender(mocks.texCalls[0].options)({ kind: "engine" });
+    await vi.waitFor(() => expect(host.querySelector(".compile-progress")).not.toBeNull());
+
+    switchTo("main.typ");
+    await vi.waitFor(() => expect(status()).toBe("コンパイル成功"));
+    expect(host.querySelector(".compile-progress")).toBeNull();
+    mocks.texCalls[0].finish({ pdf: PDF });
   });
 
   it("実行中の編集は最新の1つだけを後から実行し、終わった分の PDF は先に表示する", async () => {

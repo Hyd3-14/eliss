@@ -1,6 +1,7 @@
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { locateText, outlineOf, replaceInFiles, searchFiles, type Hit } from "./assist";
 import { CommandPalette, Outline, SearchPanel, type Command } from "./assist-panels";
+import { CompileProgress } from "./compile-progress";
 import { AppHeader, THEME_KEY } from "./app-header";
 import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
 import { FileTree } from "./file-tree";
@@ -586,16 +587,23 @@ export function App(props: AppProps) {
                     class="preview-empty"
                     data-state={!compiling() && compileState() === "error" ? "error" : undefined}
                   >
-                    {compiling()
-                      ? compileStage()
-                      : compileState() === "error"
-                        ? t("diagnostics.previewError", {
-                            count: Math.max(
-                              diagnostics().filter((d) => d.severity === "error").length,
-                              1,
-                            ),
-                          })
-                        : null}
+                    <Show
+                      when={compiling() && progress()}
+                      fallback={
+                        compiling()
+                          ? compileStage()
+                          : compileState() === "error"
+                            ? t("diagnostics.previewError", {
+                                count: Math.max(
+                                  diagnostics().filter((d) => d.severity === "error").length,
+                                  1,
+                                ),
+                              })
+                            : null
+                      }
+                    >
+                      {(current) => <CompileProgress progress={current()} title={statusText()} />}
+                    </Show>
                   </div>
                 }
               >

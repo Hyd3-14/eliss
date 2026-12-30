@@ -58,6 +58,8 @@ export function CompileStatus(props: {
   text: string;
   detail?: string;
   onErrorClick?: () => void;
+  /** 進捗の一覧を開閉できるときだけ渡す。エラーのときは診断への移動を優先する */
+  progressToggle?: { open: boolean; onToggle: () => void };
 }) {
   return (
     <>
@@ -65,8 +67,29 @@ export function CompileStatus(props: {
         when={props.state === "error" && props.onErrorClick}
         fallback={
           <div class={`status status-${props.state}`} role="status">
-            <Icon name={STATE_ICON[props.state]} />
-            {props.text}
+            <Show
+              when={props.progressToggle}
+              fallback={
+                <>
+                  <Icon name={STATE_ICON[props.state]} />
+                  {props.text}
+                </>
+              }
+            >
+              {(toggle) => (
+                <button
+                  type="button"
+                  class="status-toggle"
+                  title={t("compile.progressToggle")}
+                  aria-expanded={toggle().open ? "true" : "false"}
+                  aria-controls="compile-progress-panel"
+                  onClick={() => toggle().onToggle()}
+                >
+                  <Icon name={STATE_ICON[props.state]} />
+                  {props.text}
+                </button>
+              )}
+            </Show>
           </div>
         }
       >

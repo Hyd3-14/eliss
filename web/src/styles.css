@@ -259,6 +259,172 @@ button.status-button:hover {
   }
 }
 
+.status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.status-toggle:hover {
+  text-decoration: underline;
+}
+
+.header-status {
+  position: relative;
+}
+
+/* 手で開くときは瞬時に出し、閉じるときだけフェードする */
+.progress-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: none;
+  width: min(340px, calc(100vw - 16px));
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  opacity: 0;
+}
+
+.progress-panel[data-open] {
+  display: block;
+  opacity: 1;
+}
+
+.compile-progress {
+  width: min(360px, 100%);
+  color: var(--muted);
+  font-size: var(--font-small);
+  text-align: left;
+}
+
+.preview-empty .compile-progress {
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.compile-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.compile-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.compile-progress ol,
+.compile-packages ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compile-step-row,
+.compile-packages > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.compile-packages > summary {
+  list-style: none;
+}
+
+.compile-packages > summary::-webkit-details-marker {
+  display: none;
+}
+
+.compile-step-mark {
+  display: inline-flex;
+}
+
+.compile-step-mark[data-active="true"] {
+  color: var(--accent);
+}
+
+.compile-step-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.compile-packages[open] > summary > .icon {
+  rotate: 90deg;
+}
+
+.compile-packages ul {
+  max-height: 180px;
+  overflow-y: auto;
+  padding-left: 22px;
+}
+
+.compile-packages li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress-panel {
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      display var(--duration-fast) allow-discrete;
+  }
+
+  .progress-panel[data-open="click"] {
+    transition-duration: 0s;
+  }
+
+  /* 自動で現れるときは、急に被らないようフェードする */
+  .progress-panel[data-open="auto"] {
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .compile-step {
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      translate var(--duration-base) var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -2px;
+    }
+  }
+
+  /* 手で開き直したときは、行もまとめて瞬時に出す */
+  .progress-panel[data-open="click"] .compile-step {
+    transition: none;
+  }
+
+  .compile-packages > summary > .icon {
+    transition: rotate var(--duration-fast) var(--ease-out);
+  }
+
+  .compile-step-mark[data-active="true"] .icon {
+    animation: spin 1s linear infinite;
+  }
+}
+
 @keyframes spin {
   to {
     rotate: 360deg;
@@ -2606,6 +2772,13 @@ button.preflight-item:hover {
     top: 48px;
     right: 8px;
     max-width: calc(100vw - 16px);
+  }
+
+  /* 状態の行が2段目に折り返すため、固定位置にすると開閉ボタンに被る */
+  .progress-panel {
+    right: auto;
+    left: 0;
+    max-height: calc(100dvh - 200px);
   }
 
   .button,

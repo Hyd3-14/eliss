@@ -130,6 +130,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 画像プレビュー | `.image-preview` | 画像を開いている間、エディタの代わりに `--surface` の面へ画像と「ファイル名・サイズ」を出す |
 | Markdown プレビュー | `.markdown-preview` | `.md` を開いている間のみ右ペインへ読み取り専用で出すサニタイズ済みプレビュー。紙面として `--surface` を `--preview-bg` の上に置く |
 | 進捗の詳細 | `.status-detail` | 状態表示（`role="status"`）の隣に `--muted` で出す。更新が多いため読み上げの対象にしない（`aria-hidden`） |
+| LaTeX の進捗ツリー | `.compile-progress`、`.progress-panel`、`.status-toggle` | 経過秒数と、起きた順の段階を縦に並べる。総数が分からないため割合と進捗バーは出さない。パッケージ取得は件数と合計サイズを示し、開くと名前とサイズの一覧（`<details>`）。PDF が無い間はプレビューの空き領域、PDF がある間はコンパイル状態を押して開くパネル（面 `--surface`＋`--border`）。パネルが自動で開くのはパッケージを取得する実行だけ。読み上げの対象にしない。手で開くときは瞬時、閉じるときと自動で開くときはフェード |
 | 表示モード切替 | `.layout-switch` の `.button.layout-option` | ヘッダーの「エディタのみ／分割／PDFのみ」。副ボタンの見た目で、選択中は `aria-pressed="true"`（面 `--surface`＋`--accent` の下線） |
 | 目的別モード切替 | `.layout-switch` の `.button.layout-option[data-purpose]` | ヘッダーの「執筆／添削／比較」。見た目は表示モード切替と同じで、アイコン＋名前。幅 1100px 以下では選択中のモードだけラベルを表示し、非選択モードはアイコンだけ |
 | レビュー操作 | `.review-reply`、`.button.review-status`、`.button.review-filter` | 返信欄と解決／再オープンは選択中のスレッドだけに出す。解決／再オープンは選択中の面に載るため面 `--bg`＋`--border` の枠、「未対応のみ」は副ボタンの見た目で、絞り込み中は `aria-pressed="true"`（表示モード切替と同じ） |
