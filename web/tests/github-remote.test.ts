@@ -53,6 +53,7 @@ describe("Git blob SHA 計算と差分算出", () => {
     expect(isElissSupportedPath("main.typ")).toBe(true);
     expect(isElissSupportedPath("paper.tex")).toBe(true);
     expect(isElissSupportedPath("refs.bib")).toBe(true);
+    expect(isElissSupportedPath("styles/jsai.bst")).toBe(true);
     expect(isElissSupportedPath("style.sty")).toBe(true);
     expect(isElissSupportedPath("cls.cls")).toBe(true);
     expect(isElissSupportedPath("README.md")).toBe(true);

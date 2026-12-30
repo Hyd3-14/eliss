@@ -9,7 +9,7 @@ import { binaryTypeOf, fileBytes, PDF_TYPE, toDataUrl, type Files } from "./file
 
 export const MAX_REMOTE_FILE_BYTES = 5 * 1024 * 1024;
 
-const TEXT_EXTENSIONS = [".typ", ".tex", ".bib", ".sty", ".cls", ".md", ".json"] as const;
+const TEXT_EXTENSIONS = [".typ", ".tex", ".bib", ".bst", ".sty", ".cls", ".md", ".json"] as const;
 
 export interface SessionInfo {
   readonly login: string;
@@ -292,15 +292,16 @@ export function classifyUnloadedTreePaths(
 }
 
 /**
- * .pdf を取り込まない版で開いたプロジェクトに、今なら読み込める PDF が残っているかを返す。
+ * .pdf / .bst を取り込まない版で開いたプロジェクトに、今なら読み込めるファイルが残っているかを返す。
  * tree と unloadedPaths は、どちらも rootPath からの相対パスで渡す
  */
-export function hasLoadablePdf(tree: RemoteTreeData, unloadedPaths?: readonly string[]): boolean {
+export function hasNewlyLoadable(tree: RemoteTreeData, unloadedPaths?: readonly string[]): boolean {
   const unloaded = new Set(unloadedPaths);
   return tree.files.some(
     (entry) =>
       unloaded.has(entry.path) &&
-      binaryTypeOf(entry.path) === PDF_TYPE &&
+      // shortcut: 非 UTF-8 の .bst は未読み込みのままなので開くたびに再取得する。気になれば失敗済みの SHA を記録する
+      (binaryTypeOf(entry.path) === PDF_TYPE || entry.path.toLowerCase().endsWith(".bst")) &&
       entry.size !== undefined &&
       entry.size <= MAX_REMOTE_FILE_BYTES,
   );
