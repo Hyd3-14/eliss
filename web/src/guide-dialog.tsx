@@ -243,6 +243,16 @@ export function GuideDialog(props: GuideDialogProps) {
           </div>
         </Show>
       </div>
+
+      <p class="guide-roadmap">
+        <a
+          href="https://github.com/Hyd3-14/eliss/milestones"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("guide.roadmap")}
+        </a>
+      </p>
     </dialog>
   );
 }

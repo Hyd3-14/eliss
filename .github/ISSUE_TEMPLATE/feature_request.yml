@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        Eliss is maintained by one person on a best-effort basis. Requests may stay open for a long time, and out-of-scope ones will be closed (see [Non-Goals](https://github.com/Hyd3-14/eliss#non-goals)). Please don't start a large implementation before we've agreed on it.
+
         For open-ended questions, early ideas, or design discussions, please start a thread in [GitHub Discussions](https://github.com/Hyd3-14/eliss/discussions) first.
   - type: textarea
     id: problem

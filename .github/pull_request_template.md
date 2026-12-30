@@ -25,3 +25,4 @@
 - [ ] No secrets, tokens, or personal paths are committed.
 - [ ] License boundaries (`NOTICE`) are respected (MIT under `packages/review-core/`, `schema/`, `examples/`, `docs/review-format.md`; AGPL-3.0-or-later elsewhere).
 - [ ] Documentation and tests are updated where behavior changed.
+- [ ] For features or large changes, the scope was agreed in an Issue or Discussion first.

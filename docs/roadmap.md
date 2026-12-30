@@ -8,7 +8,7 @@ Eliss の開発の段階分けと、各段階の完了判定をまとめる。�
 
 2026-12-29 時点。
 
-- Stage 0（Web エディタ）は完成し、公開デモとして稼働している（https://eliss.hyd314.com/）。コンパイルはブラウザ内で閉じ、原稿はサーバーへ送らない。
+- Stage 0（Web エディタ）は完成し、公開デモとして稼働している（https://eliss.hyd314.com/）。組版はブラウザ内で行い、Eliss のサーバーに原稿を保存しない。
 - Stage 1（ブラウザ内レビュー表示と複数ファイル）の完了判定はすべて満たした。レビュー形式 v0（[#19](https://github.com/Hyd3-14/eliss/issues/19)）の表示と追加はブラウザに接続済みである（[#52](https://github.com/Hyd3-14/eliss/issues/52)）。
 - Stage 2（Git 連携）は Worker API（`/api/*`）およびエディタ UI 統合（GitHub App 認可・チェックポイント保存・409 衝突退避・ローカル下書き昇格・空リポ初回作成・MCP 設定コピー、[#186](https://github.com/Hyd3-14/eliss/pull/186)・[#189](https://github.com/Hyd3-14/eliss/pull/189)）まで main にマージ済みである。公開面も英語ファースト化・ハイブリッドライセンス境界確定・カスタムドメインと英語 OGP 切替を反映した（[#188](https://github.com/Hyd3-14/eliss/pull/188)・[#190](https://github.com/Hyd3-14/eliss/pull/190)）。
 - 直近のリリースは `v0.2.0` である。それ以降の変更は main にマージ済みで、未リリースである。
@@ -118,6 +118,7 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 - 同時編集（リアルタイム同期）の自作。個人開発の範囲を超えるため、ゴールに入れない
 - アカウント基盤の自作
 - Word 対応
+- キーマップ・ショートカット設定を超えるエディタの多機能化
 - 世の中の研究室への一般提供を、Stage 4 までの完了条件には入れない
 
 ## その先
@@ -138,27 +139,4 @@ repo の読み書きを Web から行う段階。サーバー側の最初の仕�
 
 ## 次の一手
 
-open の Issue は次のとおり（2026-12-29 時点）。実施順と依存は各 Issue を参照する。
-
-### Git 連携・認証・配布
-
-- [#9](https://github.com/Hyd3-14/eliss/issues/9): Git 連携（Stage 2 の本体、GitHub App ユーザー認可と Hono API。Worker API とエディタ UI 統合は [#186](https://github.com/Hyd3-14/eliss/pull/186)・[#189](https://github.com/Hyd3-14/eliss/pull/189) でマージ済み）
-- ~~[#10](https://github.com/Hyd3-14/eliss/issues/10): Cloudflare Access による認証~~（見送り・Close 済み。本番は Access なしの公開デモとし、GitHub App に一本化）
-- ~~[#61](https://github.com/Hyd3-14/eliss/issues/61): プロジェクト一覧と入り口画面~~（Close 済み）
-- [#64](https://github.com/Hyd3-14/eliss/issues/64): Git の履歴と差分の閲覧（#9 に依存）
-- [#12](https://github.com/Hyd3-14/eliss/issues/12): テンプレからの配布・回収（Stage 3）
-- [#11](https://github.com/Hyd3-14/eliss/issues/11): レビュー待ち横断ダッシュボード（Stage 4）
-- ~~[#175](https://github.com/Hyd3-14/eliss/issues/175): カスタムテンプレート MVP~~（Close 済み）
-
-### 差別化の機能（Close 済み）
-
-- ~~[#108](https://github.com/Hyd3-14/eliss/issues/108): 画面の磨き上げ~~（Close 済み）
-- ~~[#176](https://github.com/Hyd3-14/eliss/issues/176): 初回レイアウト既定・`.review/` 既定非表示・モバイルヘッダー整理（UI Polish PR1）~~（Close 済み）
-- ~~[#177](https://github.com/Hyd3-14/eliss/issues/177): レビュー一覧クリック領域・状態表示・操作ターゲット改善（UI Polish PR2）~~（Close 済み）
-
-### そのほか
-
-- [#13](https://github.com/Hyd3-14/eliss/issues/13): Typst から LaTeX への書き出し
-- [#23](https://github.com/Hyd3-14/eliss/issues/23): e2e フレームワークの試行
-- [#71](https://github.com/Hyd3-14/eliss/issues/71): LaTeX 原稿のコンパイル（子 Issue はマージ済みで、親は open）
-- [#81](https://github.com/Hyd3-14/eliss/issues/81): R2 の無料枠超過の通知と配信停止（手動設定が残る）
+残作業と進捗は [GitHub Milestones](https://github.com/Hyd3-14/eliss/milestones) で管理する。この文書には open の Issue 一覧を置かない。

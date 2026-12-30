@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        Eliss is maintained by one person on a best-effort basis, so a reply may take a few weeks. A minimal reproduction helps a lot.
+
         Thanks for reporting a bug! For security vulnerabilities, please use [GitHub Security Advisories](https://github.com/Hyd3-14/eliss/security/advisories) instead of opening a public issue.
   - type: textarea
     id: summary

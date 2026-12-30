@@ -16,7 +16,7 @@
 
 日付の根拠: 2026-12-24 に `tools/retex-node/README.md`（Issue #77）で検証した tlnet の取得日です。同じ日に CTAN ミラーから再取得した `tlpkg/texlive.tlpdb.sha512` のハッシュが #77 検証時のもの（`0ae4b592…`）と一致することを確認しています。つまり固定日付の内容は取得時点の CTAN の tlnet そのものです。
 
-含める内容は `tlpkg/` の3ファイル（`texlive.tlpdb.xz`・`texlive.tlpdb.sha512`・`texlive.tlpdb.sha512.asc`）と、`scripts/tlnet-packages.txt` の34パッケージ分の `archive/<package>.tar.xz` です。合計は約 42 MiB（実測 42,944,985 bytes）で、R2 の無料枠（10 GB-month）に十分収まります。パッケージを増やすときは一覧ファイルに名前を足します（全パッケージ名は取得した `tlpkg/texlive.tlpdb.xz` から得られます。方法は一覧ファイルの先頭コメントを参照してください）。
+含める内容は `tlpkg/` の3ファイル（`texlive.tlpdb.xz`・`texlive.tlpdb.sha512`・`texlive.tlpdb.sha512.asc`）と、`scripts/tlnet-packages.txt` の109パッケージ分の `archive/<package>.tar.xz` です。合計は約 49.6 MB（2026-12-30 に配信中のファイルを実測して 49,562,596 bytes）で、R2 の無料枠（10 GB-month）に十分収まります。パッケージを増やすときは一覧ファイルに名前を足します（全パッケージ名は取得した `tlpkg/texlive.tlpdb.xz` から得られます。方法は一覧ファイルの先頭コメントを参照してください）。
 
 日付は `web/worker/constants.ts` の `TLNET_SNAPSHOT_DATE` が配信を許可する唯一の値です。許可されていない日付へのアクセスは 404 になります。日付を切り替えるときは、Worker の定数・本書・`scripts/tlnet-mirror` の既定値を同じ値に更新し、下の手順で新しい TeX Live スナップショットを取り直してください（切り替えは版上げとして扱います）。
 
@@ -37,13 +37,15 @@ scripts/tlnet-mirror fetch --dry-run   # コマンドの確認だけならこち
 scripts/tlnet-mirror fetch
 ```
 
+**注意**: `fetch` は実行時点の CTAN の tlnet を取得するので、固定日付 `2026-12-24` の内容とは一致しません。取得したまま `upload` すると、配信中の `tlpkg/` を上書きします。配信は `immutable` で1年キャッシュされるため、利用者ごとに新旧が混ざります。固定日付のままパッケージを足すときは `tlpkg/` を投入せず、配信中の `texlive.tlpdb` の `containerchecksum`（SHA-512）と一致する `archive/` だけを `cf r2 objects put` で投入してください。
+
 CTAN ミラー（`https://mirror.ctan.org/systems/texlive/tlnet/`）から `.tlnet-snapshot/2026-12-24/` へ取得します（取得先は `--dir` で変更できます）。取得後に次を検証します。
 
 - 展開した `texlive.tlpdb` の SHA-512 が `tlpkg/texlive.tlpdb.sha512` と一致すること
 - 全ファイルの SHA-512 を `SHA512SUMS` マニフェストに記録すること
 - 合計サイズの表示（10 GiB を超えた場合は無料枠の警告を出すこと）
 
-tlpdb 内の `containerchecksum` は `archive/*.tar.xz` の SHA-256 と一致しないため、パッケージの照合には使っていません（2026-12-24 の実データで確認済みです）。
+tlpdb 内の `containerchecksum` は `archive/*.tar.xz` の SHA-512 です（SHA-256 とは一致しません）。`scripts/tlnet-mirror` はこの値との照合をまだ行いません。
 
 ### 2. R2 バケットを作成する
 
@@ -61,7 +63,7 @@ scripts/tlnet-mirror upload --dry-run
 scripts/tlnet-mirror upload
 ```
 
-`tlpkg/` と `archive/` の全37件を `2026-12-24/<path>` のキーで投入します（`cf r2 objects put <key> --bucket-name eliss-tlnet --file <path>`）。再実行した場合は同じ内容で上書きします。
+`tlpkg/` と `archive/` の全112件を `2026-12-24/<path>` のキーで投入します（`cf r2 objects put <key> --bucket-name eliss-tlnet --file <path>`）。再実行した場合は同じ内容で上書きします。
 
 注意: `cf r2 objects put` が使う API の1オブジェクト上限は 300 MB です。現在の一覧の最大パッケージはこの上限に触れませんが、上限を超えるパッケージを一覧に足す場合は、分割投入か S3 互換 API への切り替えが必要です。
 

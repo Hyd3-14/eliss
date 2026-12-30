@@ -144,8 +144,7 @@ fetch_snapshot() {
   echo "tlpdb の SHA-512 が一致しました"
 
   # 各パッケージの完全性は SHA512SUMS マニフェストに記録する。
-  # tlpdb の containerchecksum は .tar.xz の SHA-256 と一致しないため照合には使わない
-  # （2026-12-24 の実データで containersize は一致するが SHA-256 は一致しないことを確認済み）。
+  # tlpdb の containerchecksum は SHA-512（SHA-256 とは一致しない）。このスクリプトはまだ照合しない。
   (cd "$SNAPSHOT_DIR" && sha512sum tlpkg/* archive/*.tar.xz > SHA512SUMS)
   echo "SHA512SUMS を生成しました"
   local total_bytes

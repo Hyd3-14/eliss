@@ -43,6 +43,13 @@ describe("GuideDialog", () => {
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
     expect(container.querySelector("#guide-panel-quickstart")?.hasAttribute("hidden")).toBe(false);
 
+    const roadmap = container.querySelector<HTMLAnchorElement>(
+      'a[href="https://github.com/Hyd3-14/eliss/milestones"]',
+    );
+    expect(roadmap?.textContent).toBe("ロードマップ（GitHub）");
+    expect(roadmap?.target).toBe("_blank");
+    expect(roadmap?.rel).toBe("noopener noreferrer");
+
     // GitHub 連携タブへ切替
     tabs[1]!.click();
     flush();

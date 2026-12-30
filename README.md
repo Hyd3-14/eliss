@@ -25,12 +25,15 @@
   </p>
 </div>
 
-> Eliss focuses on **Typst**. `.tex` files compile in the browser via `retex` WASM and support text-anchored PDF comments, `.review/` threads, and AI Suggestion acceptance. Complex custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance remain out of scope (see the [Roadmap](docs/roadmap.md)).
+> Eliss focuses on **Typst**. `.tex` files compile in the browser via `retex` WASM and support text-anchored PDF comments, `.review/` threads, and AI Suggestion acceptance. Complex custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance remain out of scope (see the [Roadmap](docs/roadmap.md)). Common scientific packages such as `amsmath`, `graphicx`, `siunitx`, `mhchem`, and `tikz` are served from a same-origin mirror of 109 TeX Live packages; packages outside that set, including XeTeX-only (`xeCJK`) and pLaTeX-only ones, are not supported. Typst Universe packages (`@preview/*`) are not supported in the browser yet.
+
+> [!NOTE]
+> **Maintenance status:** Eliss is a one-person project, and I'm currently busy writing a thesis. Issues and pull requests are handled on a best-effort basis, so replies may take several weeks. Security reports come first ([`SECURITY.md`](SECURITY.md)). You don't need to wait for me: try the live demo, or fork it under the [license terms](NOTICE) (MIT + AGPL-3.0).
 
 ## Why Eliss
 
 - **Git is the sole record.** Manuscripts, figures, and review threads (`.review/threads/*.json`) live directly inside your repository. There is no proprietary database or vendor lock-in.
-- **In-browser compilation with zero uploads.** Edit Typst (`typst.ts`) or LaTeX (`retex` WASM) directly in the browser with live PDF preview. Drafts stay on your device during compilation.
+- **Compiles in your browser.** No database, no stored copies on our side: your paper lives on your device and in your own GitHub repo. Edit Typst (`typst.ts`) or LaTeX (`retex` WASM) with live PDF preview.
 - **Anchored comments that survive edits.** Select text in the editor or directly on the rendered PDF to leave comments, and accept inline suggestions added via CLI or MCP with one click. Quote-and-context anchors (`.review/`) follow manuscript edits and surface candidate re-anchor matches when text changes significantly.
 - **CLI and MCP for external AI agents.** Rather than embedding a chat sidebar, Eliss exposes `--json` CLI commands and a stdio MCP server so agents such as Claude Code, Codex, and Antigravity can read threads, inspect surrounding context, and propose revisions.
 - **Rebuttal tables and submission preflight.** Generate revision tables (`report --since <tag>`) and verify page, file-size, and outline/annotation constraints (`preflight`) from the same CLI.
@@ -112,6 +115,14 @@ pnpm --dir web test:mount
 pnpm --dir web build
 ```
 
+## Roadmap
+
+- **Focus:** no-setup writing and PDF review in the browser. Your paper stays on your device and in your own GitHub repo.
+- **One loop for everyone:** local Vim / VS Code users, advisors and co-authors in the browser, and AI agents all share `.review/` through Git.
+- **Editor:** Keymap settings (Vim / Emacs) are the furthest we plan to go; we won't compete on editor features.
+- Progress and open work: [Milestones](https://github.com/Hyd3-14/eliss/milestones)
+- Stages and completion criteria (Japanese): [`docs/roadmap.md`](docs/roadmap.md)
+
 ## Documentation
 
 Contributor guidelines ([`CONTRIBUTING.md`](CONTRIBUTING.md)) and security reporting ([`SECURITY.md`](SECURITY.md)) are in English.
@@ -131,6 +142,7 @@ Project specifications and development documentation are maintained in Japanese:
 - Self-hosted accounts, passkeys, or a proprietary database
 - Full-featured Git client (the UI stays focused on checkpoint save, compare, and share/submit)
 - Word (`.docx`) support
+- Competing on editor features beyond keymap and shortcut settings
 - Complex LaTeX custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance
 
 ## License

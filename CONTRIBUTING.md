@@ -4,8 +4,10 @@ Contributions to Eliss are welcome. Before opening a pull request, please review
 
 ## Scope and Workflow
 
-- Small, focused pull requests — bug fixes, documentation updates, typo corrections, and targeted tests — can be submitted directly.
-- For larger features or architectural changes, open an [Issue](https://github.com/Hyd3-14/eliss/issues) or start a thread in [GitHub Discussions](https://github.com/Hyd3-14/eliss/discussions) first to align on scope and design.
+- **Welcome directly:** typo fixes, documentation updates, small bug fixes, and targeted tests.
+- **Discuss first:** new features, refactors, new dependencies, or large changes. Open an [Issue](https://github.com/Hyd3-14/eliss/issues) or a [Discussion](https://github.com/Hyd3-14/eliss/discussions) and wait for a go-ahead before writing code. Replies may take several weeks.
+- Large pull requests that weren't discussed first may be closed without a detailed review. This is about maintainer time, not the quality of your work, and you're free to keep it in your fork.
+- Out of scope: see [Non-Goals](README.md#non-goals).
 - Eliss focuses on **Typst**. `.tex` files support in-browser compilation via `retex` WASM as well as text-anchored PDF comments, `.review/` threads, and AI Suggestion acceptance. Complex custom macro expansion, strict SyncTeX tracking inside math formulas, and LaTeX-specific editing assistance remain out of scope (see [`docs/roadmap.md`](docs/roadmap.md)).
 
 ## License Boundaries
