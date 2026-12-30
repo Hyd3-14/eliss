@@ -1,11 +1,17 @@
-import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import {
+  acceptCompletion,
+  CompletionContext,
+  currentCompletions,
+  startCompletion,
+} from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
 import { foldable } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { locateText } from "../src/assist";
+import { completionsFor, locateText } from "../src/assist";
 import { STORAGE_KEY } from "../src/files";
 
 const mocks = vi.hoisted(() => ({ typst: vi.fn(), tex: vi.fn() }));
@@ -189,5 +195,24 @@ describe("編集支援（#62）", () => {
     const found = locateText(files, ["a.typ"], "これは 強調 された長い")!;
     expect(files["a.typ"].slice(found.from, found.to)).toBe("これは *強調* された長い");
     expect(locateText(files, ["a.typ"], "どこにもない語句")).toBeUndefined();
+  });
+});
+
+describe("LaTeX のパス補完", () => {
+  const files = {
+    "thesis/main.tex": "",
+    "thesis/chapters/a.tex": "",
+    "thesis/fig/x.png": "data:image/png;base64,",
+    "shared/y.tex": "",
+  };
+  const labels = (path: string, text: string) => {
+    const state = EditorState.create({ doc: text });
+    const context = new CompletionContext(state, text.length, true);
+    return completionsFor(path, files, "thesis/main.tex")(context)?.options.map((o) => o.label);
+  };
+
+  it("章ファイルを編集中でも、コンパイル対象のディレクトリを基準にする", () => {
+    expect(labels("thesis/chapters/a.tex", "\\input{")).toEqual(["main.tex", "../shared/y.tex"]);
+    expect(labels("thesis/chapters/a.tex", "\\includegraphics{")).toEqual(["fig/x.png"]);
   });
 });

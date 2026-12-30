@@ -3,6 +3,8 @@ import {
   LEGACY_STORAGE_KEY,
   loadProject,
   normalizePath,
+  relativePath,
+  resolvePath,
   saveProject,
   STORAGE_KEY,
   validateNewPath,
@@ -83,5 +85,22 @@ describe("normalizePath", () => {
     expect(normalizePath("/main.typ")).toBe("main.typ");
     expect(normalizePath("./chapters/intro.typ")).toBe("chapters/intro.typ");
     expect(normalizePath("chapters/intro.typ")).toBe("chapters/intro.typ");
+  });
+});
+
+describe("resolvePath / relativePath", () => {
+  it("dir を基準に . と .. を解決し、ルートの外と絶対パスは undefined にする", () => {
+    expect(resolvePath("a/b", "./c/d.tex")).toBe("a/b/c/d.tex");
+    expect(resolvePath("a/b", "../x.tex")).toBe("a/x.tex");
+    expect(resolvePath("", "x.tex")).toBe("x.tex");
+    expect(resolvePath("a", "../../x.tex")).toBeUndefined();
+    expect(resolvePath("a", "/cache/x.sty")).toBeUndefined();
+  });
+
+  it("dir から見た相対指定にする", () => {
+    expect(relativePath("", "a/b.png")).toBe("a/b.png");
+    expect(relativePath("thesis", "thesis/fig/x.pdf")).toBe("fig/x.pdf");
+    expect(relativePath("thesis", "shared/x.tex")).toBe("../shared/x.tex");
+    expect(relativePath("a/b", "a/b.tex")).toBe("../b.tex");
   });
 });

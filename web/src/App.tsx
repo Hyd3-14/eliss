@@ -549,6 +549,7 @@ export function App(props: AppProps) {
               <Editor
                 path={active()}
                 files={files()}
+                entry={entry()}
                 initialValue={editorText()}
                 diagnostics={activeDiagnostics()}
                 reviewRanges={review.reviewRanges()}

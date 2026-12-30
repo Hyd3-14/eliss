@@ -77,6 +77,35 @@ export function normalizePath(path: string): string {
   return path.trim().replace(/^(\.?\/)+/, "");
 }
 
+/** path の親ディレクトリ。直下なら "" */
+export function dirOf(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+}
+
+/**
+ * dir を基準にした相対パスの "." と ".." を解決する。
+ * 絶対パスと、原稿ルートより上へ出るパスは undefined
+ */
+export function resolvePath(dir: string, path: string): string | undefined {
+  if (path.startsWith("/")) return undefined;
+  const resolved: string[] = dir ? dir.split("/") : [];
+  for (const segment of path.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment !== "..") resolved.push(segment);
+    else if (resolved.pop() === undefined) return undefined;
+  }
+  return resolved.join("/");
+}
+
+/** dir から見た path の相対指定。dir の外は "../" でたどる */
+export function relativePath(dir: string, path: string): string {
+  const from = dir ? dir.split("/") : [];
+  const to = path.split("/");
+  let common = 0;
+  while (common < from.length && common < to.length - 1 && from[common] === to[common]) common++;
+  return [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
+}
+
 /**
  * 追加するファイルのパスを検査する。問題があれば理由を返す。
  * ".." を許すと原稿ルートの外を指せてしまい、相対 import の解決と食い違うため拒否する

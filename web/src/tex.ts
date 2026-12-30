@@ -1,4 +1,4 @@
-import { normalizePath, type Files } from "./files";
+import { dirOf, normalizePath, resolvePath, type Files } from "./files";
 import { createFetchBuffer, fetchMirror, replyChunk, type MirrorFile } from "./tex-fetch";
 import type { CompileRequest, WorkerReply } from "./tex-worker";
 import type { CompileOutcome, Diagnostic } from "./typst";
@@ -35,11 +35,27 @@ function texts(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 }
 
+/** コンパイルした原稿の場所。診断のパスを Files のキーへ戻すのに使う */
+export interface SourceLocation {
+  entry: string;
+  files: Files;
+}
+
+/**
+ * retex は entry のディレクトリからの相対パスを返す。
+ * プロジェクトにあるファイルだけを戻し、パッケージ内のファイル名はそのまま残す
+ */
+function projectPath(file: string, location?: SourceLocation): string {
+  const resolved = location && resolvePath(dirOf(location.entry), file);
+  if (resolved !== undefined && Object.hasOwn(location!.files, resolved)) return resolved;
+  return normalizePath(file);
+}
+
 /** retex の diagnostic レコードを読み替える。知らないフィールドは捨てる */
-export function diagnosticFromRecord(record: RetexRecord): Diagnostic {
+export function diagnosticFromRecord(record: RetexRecord, location?: SourceLocation): Diagnostic {
   return {
     severity: text(record.severity) ?? "error",
-    path: normalizePath(text(record.file) ?? ""),
+    path: projectPath(text(record.file) ?? "", location),
     line: count(record.line),
     column: count(record.column),
     endColumn: count(record.end_column),
@@ -66,8 +82,11 @@ export function outcomeFromRecords(
   records: readonly RetexRecord[],
   pdf?: Uint8Array,
   error?: string,
+  location?: SourceLocation,
 ): CompileOutcome {
-  const diagnostics = records.filter((r) => r.type === "diagnostic").map(diagnosticFromRecord);
+  const diagnostics = records
+    .filter((r) => r.type === "diagnostic")
+    .map((r) => diagnosticFromRecord(r, location));
   if (error !== undefined) {
     diagnostics.push(errorDiagnostic(`コンパイルの実行に失敗しました: ${error}`));
   }
@@ -114,7 +133,7 @@ function run(
           replyChunk(fetchBuffer!, await current.file, data.offset);
           break;
         case "result":
-          resolve(outcomeFromRecords(records, data.pdf, data.error));
+          resolve(outcomeFromRecords(records, data.pdf, data.error, { entry, files }));
       }
     };
     worker.onerror = (event) => reject(new Error(event.message || "Worker が停止しました"));

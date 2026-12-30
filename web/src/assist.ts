@@ -5,7 +5,7 @@
 
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { EditorState } from "@codemirror/state";
-import { engineOf, imageTypeOf, type Files } from "./files";
+import { dirOf, engineOf, imageTypeOf, relativePath, type Files } from "./files";
 
 export interface Heading {
   level: number;
@@ -94,13 +94,13 @@ const TYPST_FUNCTIONS = [
 ];
 
 /** from のファイルから見た path。同じフォルダの下なら相対、それ以外はルートからの指定 */
-function pathFrom(from: string, path: string): string {
+function typstPathFrom(from: string, path: string): string {
   const dir = from.slice(0, from.lastIndexOf("/") + 1);
-  if (path.startsWith(dir)) return path.slice(dir.length);
-  return from.endsWith(".typ") ? `/${path}` : path;
+  return path.startsWith(dir) ? path.slice(dir.length) : `/${path}`;
 }
 
-export function completionsFor(path: string, files: Files) {
+/** entry はコンパイル対象。LaTeX はそのディレクトリで実行するので、パスの基準にする */
+export function completionsFor(path: string, files: Files, entry?: string) {
   return (context: CompletionContext): CompletionResult | null => {
     const tex = path.endsWith(".tex");
     if (!engineOf(path)) return null;
@@ -116,7 +116,11 @@ export function completionsFor(path: string, files: Files) {
       entries(
         Object.keys(files)
           .filter((p) => p !== path && !p.startsWith(".review/") && accept(p))
-          .map((p) => pathFrom(path, p)),
+          .map((p) =>
+            tex
+              ? relativePath(dirOf(entry?.endsWith(".tex") ? entry : path), p)
+              : typstPathFrom(path, p),
+          ),
         "text",
       );
     const headings = () =>

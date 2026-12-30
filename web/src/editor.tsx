@@ -141,6 +141,8 @@ export function Editor(props: {
   path?: string;
   /** 補完の候補を集めるプロジェクト全体 */
   files?: Files;
+  /** コンパイル対象。LaTeX のパス補完はこのディレクトリを基準にする */
+  entry?: string;
   initialValue: string;
   diagnostics: Diagnostic[];
   /** レビューコメントのハイライト範囲。診断とは別のレイヤで重ねる */
@@ -171,7 +173,7 @@ export function Editor(props: {
   // ファイル切り替えで状態を作り直しても、切り替え後のテーマを維持するため
   // 補完は関数の同一性で候補の問い合わせを追うため、同じ関数を返し続ける
   const complete = (context: CompletionContext) =>
-    completionsFor(props.path ?? "", props.files ?? {})(context);
+    completionsFor(props.path ?? "", props.files ?? {}, props.entry)(context);
   const makeExtensions = () => [
     basicSetup,
     // source に null を渡すと lint の表示基盤だけが有効になり、
