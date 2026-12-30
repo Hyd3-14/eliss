@@ -443,3 +443,22 @@ test("初回アクセス時に1280pxと900pxでPDFプレビューの判読幅が
   await expect(page.locator(".sidebar-review")).not.toHaveClass(/collapsed/);
   await expect(page.locator(".panes")).toHaveClass(/swapped/);
 });
+
+test("どのテーマでも選択欄の候補は面と文字の色が指定されている", async ({ page }) => {
+  await page.goto("/");
+  const select = page.getByRole("combobox", { name: "コンパイル対象" });
+  // 値は styles.css の --surface と --text。両者の比は design:check が検査する
+  for (const [theme, surface, text] of [
+    ["light", "rgb(254, 254, 251)", "rgb(23, 23, 18)"],
+    ["dark", "rgb(35, 35, 29)", "rgb(236, 236, 226)"],
+    ["navy", "rgb(19, 32, 58)", "rgb(233, 238, 248)"],
+  ]) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+    }, theme!);
+    const option = select.locator("option").first();
+    await expect(option).toHaveCSS("background-color", surface!);
+    await expect(option).toHaveCSS("color", text!);
+    await expect(select).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+});
