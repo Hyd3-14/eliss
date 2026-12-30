@@ -101,6 +101,13 @@ describe("素材の取り込みと表示（#63）", () => {
     );
   });
 
+  it(".bst はテキストとして取り込んで開ける", async () => {
+    importFiles(new File(["ENTRY {} {} {}"], "lab.bst"));
+    await vi.waitFor(() =>
+      expect(host.querySelector(".cm-content")?.textContent).toBe("ENTRY {} {} {}"),
+    );
+  });
+
   it("画像の名前を変えても内容が残り、原稿の拡張子へは変えられない", async () => {
     importFiles(png());
     await vi.waitFor(() => expect(host.querySelector(".image-preview")).not.toBeNull());

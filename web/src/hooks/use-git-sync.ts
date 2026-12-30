@@ -15,7 +15,7 @@ import {
   diffShas,
   findRootPathFileConflict,
   GitHubApiError,
-  hasLoadablePdf,
+  hasNewlyLoadable,
   listMonorepoSubdirs,
   scopeTreeToRootPath,
   supportedTreeShas,
@@ -292,8 +292,11 @@ export function useGitSync(options: UseGitSyncOptions) {
       }
 
       const tree = scopeTreeToRootPath(rawTree, remote.rootPath);
-      // HEAD が同じでも、まだ読み込んでいない PDF があれば通常の取り込みで拾う
-      if (rawTree.headCommit === remote.baseCommit && !hasLoadablePdf(tree, remote.unloadedPaths)) {
+      // HEAD が同じでも、まだ読み込んでいない PDF / .bst があれば通常の取り込みで拾う
+      if (
+        rawTree.headCommit === remote.baseCommit &&
+        !hasNewlyLoadable(tree, remote.unloadedPaths)
+      ) {
         setSyncState("idle");
         return { outcome: "up-to-date", remote };
       }

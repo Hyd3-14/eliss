@@ -781,7 +781,7 @@ export function FileTree(props: {
     const sources = picked.map((file) => ({ file, path: inTarget(file.name) }));
     for (const { file, path } of sources) {
       const type = binaryTypeOf(path);
-      if (!type && !path.endsWith(".bib")) {
+      if (!type && !path.endsWith(".bib") && !path.endsWith(".bst")) {
         problems.push(t("tree.error.unsupportedFile", { name: file.name }));
         continue;
       }
@@ -856,7 +856,7 @@ export function FileTree(props: {
           type="file"
           hidden
           multiple
-          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,application/pdf,.pdf,.bib"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,application/pdf,.pdf,.bib,.bst"
           onChange={(event) => void importFiles(event.currentTarget)}
         />
       </form>

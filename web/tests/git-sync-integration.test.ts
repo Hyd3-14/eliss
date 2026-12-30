@@ -351,6 +351,61 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     h.dispose();
   });
 
+  it(".bst を取り込んで編集を commit し、旧版で未読み込みの .bst は同じ HEAD でも取り込む", async () => {
+    const fakeGh = makeFakeGitHub();
+    await fakeGh.putFile("main.tex", "hello\n");
+    await fakeGh.putFile("lab.bst", "v1\n");
+    const sjisSha = await fakeGh.putFile("sjis.bst", new Uint8Array([0x93, 0xfa, 0x96, 0x7b]));
+    const repository = new IndexedDbProjectRepository({
+      store: createStorageFallbackStore(localStorage),
+    });
+
+    const h = createHarness(repository, fakeGh);
+    await waitTicks();
+    await h.gitSync.openRemoteRepo({
+      id: 1,
+      owner: "octocat",
+      name: "paper",
+      fullName: "octocat/paper",
+      defaultBranch: "main",
+      private: false,
+      installationId: 10,
+      repositorySelection: "selected",
+    });
+    await waitTicks();
+    expect(h.store.files()["lab.bst"]).toBe("v1\n");
+    expect(h.store.activeProject()?.remote?.unloadedPaths).toEqual(["sjis.bst"]);
+
+    // 旧版の状態（.bst は未読み込み）に戻す
+    const opened = h.store.activeProject()!;
+    const baseShas = { ...opened.remote!.baseShas };
+    delete baseShas["lab.bst"];
+    h.store.setFiles((prev) => {
+      const { "lab.bst": _, ...rest } = prev;
+      return rest;
+    });
+    flush();
+    await h.store.flushSave();
+    await h.store.updateProjectRemoteOnly(opened.id, {
+      ...opened.remote!,
+      baseShas,
+      unloadedPaths: ["lab.bst", "sjis.bst"],
+    });
+    await waitTicks();
+
+    const pulled = await h.gitSync.pullUpdatesIfNeeded(h.store.activeProject()!);
+    await waitTicks();
+    expect(pulled.outcome).toBe("updated");
+    expect(h.store.files()["lab.bst"]).toBe("v1\n");
+
+    h.store.setFiles((prev) => ({ ...prev, "lab.bst": "v2\n" }));
+    flush();
+    expect(await h.gitSync.checkpointSave("edit bst")).toBe(true);
+    expect(fakeGh.files.get("lab.bst")).toBe(await computeFileBlobSha("lab.bst", "v2\n"));
+    expect(fakeGh.files.get("sjis.bst")).toBe(sjisSha);
+    h.dispose();
+  });
+
   it("P1-1: 衝突キャンセル後の再保存で 409→304 でも無反応にならず衝突ダイアログへ戻る", async () => {
     const fakeGh = makeFakeGitHub();
     await fakeGh.putFile("main.typ", "v1\n");
