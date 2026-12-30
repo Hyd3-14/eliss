@@ -73,6 +73,8 @@ export function outcomeFromRecords(
 export interface TexCompileOptions {
   /** 最初に読む原稿（既定: main.tex） */
   entry?: string;
+  /** 変わると Worker が前のプロジェクトの作業領域を消す */
+  projectId?: string;
   onProgress?: (progress: TexProgress) => void;
 }
 
@@ -81,7 +83,7 @@ export type CompileTex = (files: Files, options?: TexCompileOptions) => Promise<
 function run(
   worker: Worker,
   files: Files,
-  { entry = "main.tex", onProgress }: TexCompileOptions,
+  { entry = "main.tex", projectId, onProgress }: TexCompileOptions,
 ): Promise<CompileOutcome> {
   return new Promise((resolve, reject) => {
     const fetchBuffer = globalThis.crossOriginIsolated ? createFetchBuffer() : undefined;
@@ -110,7 +112,7 @@ function run(
       }
     };
     worker.onerror = (event) => reject(new Error(event.message || "Worker が停止しました"));
-    worker.postMessage({ files, entry, fetchBuffer } satisfies CompileRequest);
+    worker.postMessage({ files, entry, projectId, fetchBuffer } satisfies CompileRequest);
   });
 }
 

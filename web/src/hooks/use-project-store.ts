@@ -215,7 +215,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     setFiles({ ...record.project.files });
     setActive(record.project.active);
     setEntry(nextEntry);
-    triggerCompile({ files: record.project.files, entry: nextEntry });
+    triggerCompile({ files: record.project.files, entry: nextEntry, projectId: record.id });
     if (notifyOpened) {
       for (const listener of recordOpenedListeners) listener(record);
     }
@@ -256,7 +256,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
       setFiles({ ...mergedFiles });
       if (nextProject.active !== active()) setActive(nextProject.active);
       if (nextEntry !== entry()) setEntry(nextEntry);
-      triggerCompile({ files: mergedFiles, entry: nextEntry });
+      triggerCompile({ files: mergedFiles, entry: nextEntry, projectId: id });
       setSaveState("saved");
     };
     const appliedBeforeSave = applyToEditor && id === activeProjectId();
@@ -534,7 +534,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
         setSaveState(repoOk && localOk ? "saved" : "failed");
       });
     }
-    triggerCompile({ files: project.files, entry: project.entry });
+    triggerCompile({ files: project.files, entry: project.entry, projectId: activeProjectId() });
   };
 
   // 入力を debounce して保存（IndexedDB / localStorage）と（自動モードなら）再コンパイルへ流す
@@ -568,7 +568,11 @@ export function useProjectStore(options: ProjectStoreOptions) {
         if (project.files === requested.files && project.entry === requested.entry) return;
         // 手動モードでは編集中に自動コンパイルしない（対象ファイル切り替えのみ再コンパイル）
         if (settings().compileMode === "manual" && project.entry === requested.entry) return;
-        triggerCompile({ files: project.files, entry: project.entry });
+        triggerCompile({
+          files: project.files,
+          entry: project.entry,
+          projectId: activeProjectId(),
+        });
       }, DEBOUNCE_MS);
       debounceTimer = timer;
       return () => {

@@ -143,7 +143,7 @@ describe("素材の取り込みと表示（#63）", () => {
     );
   });
 
-  it("PDF の拡張子はテキストや画像へ変えられず、空の PDF と 5MB 超は足さない", async () => {
+  it("PDF の拡張子はテキストや画像へ変えられず、空の PDF と 5MB 超の PDF・画像は足さない", async () => {
     importFiles(new File([BYTES], "paper.pdf"));
     await vi.waitFor(() => expect(host.querySelector(".image-preview")).not.toBeNull());
 
@@ -163,11 +163,14 @@ describe("素材の取り込みと表示（#63）", () => {
     input.form!.requestSubmit();
     await vi.waitFor(() => expect(host.querySelector(".file-error")?.textContent).toContain("PDF"));
 
-    importFiles(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "huge.pdf"));
+    const huge = new Uint8Array(5 * 1024 * 1024 + 1);
+    importFiles(new File([huge], "huge.pdf"), new File([huge], "huge.png"));
     await vi.waitFor(() =>
       expect(host.querySelector(".file-error")?.textContent).toContain("huge.pdf"),
     );
+    expect(host.querySelector(".file-error")?.textContent).toContain("huge.png");
     expect(Object.keys(saved().files)).not.toContain("empty.pdf");
     expect(Object.keys(saved().files)).not.toContain("huge.pdf");
+    expect(Object.keys(saved().files)).not.toContain("huge.png");
   });
 });

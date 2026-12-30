@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTexCompiler, outcomeFromRecords, type TexProgress } from "../src/tex";
 import { loadCache, packCache, sameCache, saveCache, unpackCache } from "../src/tex-cache";
-import { createFetchBuffer, fetchViaSab, fetchViaXhr, replyChunk } from "../src/tex-fetch";
+import {
+  createFetchBuffer,
+  fetchViaSab,
+  fetchViaXhr,
+  replyChunk,
+  REPOSITORY,
+} from "../src/tex-fetch";
 import type { WorkerReply } from "../src/tex-worker";
 
 const PDF = new TextEncoder().encode("%PDF-1.7");
@@ -175,7 +181,7 @@ describe("RETEX_CACHE の保存", () => {
 describe("ミラーからの同期取得", () => {
   const viaSab = (status: number, bytes: Uint8Array) => {
     const buffer = createFetchBuffer();
-    return fetchViaSab(buffer, "/tlnet/x", ({ offset }) =>
+    return fetchViaSab(buffer, `${REPOSITORY}/x`, ({ offset }) =>
       replyChunk(buffer, { status, bytes }, offset),
     );
   };
@@ -189,7 +195,7 @@ describe("ミラーからの同期取得", () => {
         send() {}
       },
     );
-    return fetchViaXhr("/tlnet/x");
+    return fetchViaXhr(`${REPOSITORY}/x`);
   };
 
   it.each([
