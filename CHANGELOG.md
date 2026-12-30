@@ -1,6 +1,6 @@
 # Changelog
 
-このプロジェクトの変更点を記録する。`v0.2.0` 以前（旧 SemVer）の記録をここに残す。CalVer（`2026.12.0` 以降）のリリースノートは [GitHub Releases](https://github.com/Hyd3-14/eliss/releases) を正本とし、この file には追記しない。
+このプロジェクトの変更点を記録する。`v0.2.0` 以前（旧 SemVer）の記録をここに残す。CalVer（`2026.12.0` 以降）のリリースノートは [GitHub Releases](https://github.com/Hyd3-14/eliss/releases) を管理元とし、この file には追記しない。
 
 ## [0.2.0](https://github.com/Hyd3-14/eliss/compare/v0.1.0...v0.2.0) (2026-12-23)
 

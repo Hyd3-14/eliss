@@ -46,7 +46,7 @@ function resolvedThread(id: string, status: ReviewStatus): ResolvedThread {
       comments: [
         {
           id: "cmt-000000000001",
-          author: "tantan",
+          author: "alice",
           created_at: "2026-12-17T00:00:00.000Z",
           body: "本文",
         },
