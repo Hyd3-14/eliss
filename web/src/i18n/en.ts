@@ -472,4 +472,5 @@ export const en: Messages = {
   "guide.ai.mcpHeading": "stdio MCP config",
   "guide.ai.copyMcp": "Copy config JSON",
   "guide.ai.copyFailed": "Copy failed",
+  "guide.roadmap": "Roadmap on GitHub",
 };
