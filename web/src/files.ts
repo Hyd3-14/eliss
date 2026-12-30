@@ -40,7 +40,17 @@ export function imageTypeOf(path: string): string | undefined {
   return Object.hasOwn(IMAGE_TYPES, extension) ? IMAGE_TYPES[extension] : undefined;
 }
 
-/** 画像は Files の中では data URL の文字列で持つ（保存形式を増やさないため） */
+export const PDF_TYPE = "application/pdf";
+
+/**
+ * テキストとして扱えないファイル（画像と PDF）なら MIME 型。それ以外は undefined。
+ * <img> に出せるかの判定には imageTypeOf を使う
+ */
+export function binaryTypeOf(path: string): string | undefined {
+  return imageTypeOf(path) ?? (path.toLowerCase().endsWith(".pdf") ? PDF_TYPE : undefined);
+}
+
+/** バイナリは Files の中では data URL の文字列で持つ（保存形式を増やさないため） */
 export function toDataUrl(type: string, bytes: Uint8Array): string {
   let binary = "";
   // 引数の数に上限があるため、分けて文字列にする
@@ -50,14 +60,14 @@ export function toDataUrl(type: string, bytes: Uint8Array): string {
   return `data:${type};base64,${btoa(binary)}`;
 }
 
-/** コンパイラへ渡すバイト列。画像の data URL は復号し、他は UTF-8 にする */
+/** コンパイラへ渡すバイト列。バイナリの data URL は復号し、他は UTF-8 にする */
 export function fileBytes(path: string, content: string): Uint8Array {
-  const base64 = imageTypeOf(path) && /^data:[^,]*;base64,/.exec(content);
+  const base64 = binaryTypeOf(path) && /^data:[^,]*;base64,/.exec(content);
   if (!base64) return new TextEncoder().encode(content);
   return Uint8Array.from(atob(content.slice(base64[0].length)), (c) => c.charCodeAt(0));
 }
 
-/** パス → ソース文字列（画像は data URL）。原稿の状態はこの1つの値に集める */
+/** パス → ソース文字列（画像と PDF は data URL）。原稿の状態はこの1つの値に集める */
 export type Files = Record<string, string>;
 
 export interface Project {
@@ -75,6 +85,35 @@ export const LEGACY_STORAGE_KEY = "eliss-web:main.typ";
 /** 診断などのパス（"/main.typ" や "main.typ"）を、Files のキーの形にそろえる */
 export function normalizePath(path: string): string {
   return path.trim().replace(/^(\.?\/)+/, "");
+}
+
+/** path の親ディレクトリ。直下なら "" */
+export function dirOf(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+}
+
+/**
+ * dir を基準にした相対パスの "." と ".." を解決する。
+ * 絶対パスと、原稿ルートより上へ出るパスは undefined
+ */
+export function resolvePath(dir: string, path: string): string | undefined {
+  if (path.startsWith("/")) return undefined;
+  const resolved: string[] = dir ? dir.split("/") : [];
+  for (const segment of path.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment !== "..") resolved.push(segment);
+    else if (resolved.pop() === undefined) return undefined;
+  }
+  return resolved.join("/");
+}
+
+/** dir から見た path の相対指定。dir の外は "../" でたどる */
+export function relativePath(dir: string, path: string): string {
+  const from = dir ? dir.split("/") : [];
+  const to = path.split("/");
+  let common = 0;
+  while (common < from.length && common < to.length - 1 && from[common] === to[common]) common++;
+  return [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
 }
 
 /**

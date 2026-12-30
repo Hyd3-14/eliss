@@ -18,17 +18,21 @@
 - チェックポイント保存時に `baseCommit` が先頭と一致しない場合はサーバー側でマージせず `409` を返します。クライアントは開いたときと同じ取り込み処理で GitHub 側の変更を取り込み、変更パスが重ならなければ自動再試行、重なれば「GitHub の版を取り込み、自分の変更は新しいローカルプロジェクトへ退避する」か「キャンセル」の 2 択を提示します。`.review/threads/*.json` と `.review/authors.json` も原稿と同じ 1 つの commit に含めます。
 - リモート取り込み時は `ProjectRemote` に次の補助メタデータを保持します。
   - `rootPath`: 複数論文を含むモノレポで紐づけるサブディレクトリ（先頭/末尾スラッシュなし、`..`・`.`・`.git`・絶対パス・バックスラッシュ・制御文字を拒否）。指定時は `rootPath + "/"` で始まるパスだけを相対パスへ変換して読み込み、`rootPath` 外のファイルは `baseShas`・`unloadedPaths`・`delete` の対象に混ぜません。既存ファイルや親パスと衝突する指定および「開く」時の 0 件指定はエラーで拒否します。
-  - `unloadedPaths`: tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8）。ローカルから同名ファイルを追加して保存しようとした場合は上書きを防ぎエラーで止めます。
+  - `unloadedPaths`: tree に存在するが未読み込みのパス（対象外拡張子・5MB 超・非 UTF-8）。ローカルから同名ファイルを追加して保存しようとした場合は上書きを防ぎエラーで止めます。`.pdf` を取り込まない版で開いたプロジェクトのために、5MB 以下の `.pdf` が `unloadedPaths` にある間は、リモートの HEAD が `baseCommit` と同じでも再同期で取り込みます。
   - `crlfPaths`: 元のファイルが純 CRLF のテキストパス。エディタ内部は LF に統一しつつ、SHA 計算と commit 送信時に CRLF へ戻して偽差分を防ぎます。
   - `mixedEolShas`: 改行混在（LF と CRLF が混在する）ファイルの「取り込み時 LF 正規化後 SHA」。未編集の間は元の `baseShas` を維持し、編集・commit したパスは以後の比較から外します。
 - 空リポジトリ（コミット 0 件）への初回作成では、`GET /api/repos/:owner/:repo/tree` が `empty: true`・`headCommit: null`・`files: []` を返します（上流 `409` は応答メッセージが空リポを示すときのみ `empty: true` とし、それ以外の `409` はそのままエラーで返します）。`POST /api/repos/:owner/:repo/commits` は `baseCommit: null` の場合のみ Contents API で最初の 1 ファイルを作成してから残りを Git Data API（`force: false`）でコミットします。既に誰かが先に初回 commit を積んでいた場合は上書きせず `409` を返します。ref 確認と最初の PUT の間に先行 commit が入った場合も、PUT 応答の `commit.parents` が空でないことを検知して後続の tree / commit / ref 更新を行わず `409` を返します（このとき最初の 1 ファイルだけは先行 commit の上に残ります）。非空リポジトリへの昇格時は `tree.truncated` なら安全に拒否し、既存パスと内容が衝突したらエラーで止めます（blob SHA が完全一致するファイルは再試行のため衝突から外し、未読み込みの既存ファイルは `baseShas` に含めず `unloadedPaths` として保持します）。
 - コンパイルはブラウザ内で閉じ、原稿を外部の組版サーバーへ送りません。
+- LaTeX はコンパイル対象のあるディレクトリで実行します（`latexmk -cd` と同じ）。`\input`・`\include`・`\includegraphics`・`\includepdf` の相対パスはそのディレクトリ基準で解決し、リポジトリ直下からの書き方（対象がサブディレクトリにある場合の `\input{projects/.../chapters/a.tex}`）は解決しません。診断のパスはプロジェクトのパスへ戻し、入力補完のパスも同じ基準にします。
 - TeX Live スナップショットの配信境界は ADR 0004〜0006 と [`docs/operations/tlnet-mirror.md`](../operations/tlnet-mirror.md) に従います。
 
 ## 素材ファイル
 
 - 画像（PNG / JPEG / SVG など）や文献データベース（`.bib`）は、原稿ファイルと同様にプロジェクト内の相対パスで扱います（[#63](https://github.com/Hyd3-14/eliss/issues/63) で Web 取り込み対応済み）。
 - 画像を開いたときはエディタ面（`--surface`）にプレビューとファイル名・サイズを表示します。
+- PDF（`.pdf`）は画像と同じくバイナリとして data URL で保持し、`\includepdf` / `\includegraphics` で読めます。GitHub との間は blob として取り込み・コミットします。開いたときは本文を出さず、ファイル名とサイズだけを表示します。
+- PDF の上限は 1 ファイル 5MB です。超えるものは追加を拒否し、GitHub からの取り込みでは `unloadedPaths` に残します。取り込み範囲にある 5MB 以下の PDF はすべて取得します。
+- バイナリとテキストの間、PDF と画像の間の拡張子の変更はできません。空の `.pdf` は新規作成できません。横断検索の対象にはしません。
 - `.review/` 配下はレビュー専用領域とし、素材ファイルやビルド成果物を混ぜません。
 - CLI と MCP は `--project` ルート外を指すパス（`..`、絶対パス、ルート外への symlink）を拒否します。
 

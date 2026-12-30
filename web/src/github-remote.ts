@@ -5,7 +5,7 @@
  * fileShas 欠落時の tree 再取得・409 取り込み判定はクライアント側で行う。
  */
 
-import { fileBytes, imageTypeOf, toDataUrl, type Files } from "./files";
+import { binaryTypeOf, fileBytes, PDF_TYPE, toDataUrl, type Files } from "./files";
 
 export const MAX_REMOTE_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -138,13 +138,13 @@ export async function computeGitBlobSha(bytes: Uint8Array): Promise<string> {
 }
 
 function restoreCrlfIfNeeded(path: string, content: string, crlfSet?: ReadonlySet<string>): string {
-  if (!crlfSet || !crlfSet.has(path) || imageTypeOf(path) !== undefined) {
+  if (!crlfSet || !crlfSet.has(path) || binaryTypeOf(path) !== undefined) {
     return content;
   }
   return content.replace(/\n/g, "\r\n");
 }
 
-/** 既存の fileBytes() と整合させてテキスト（UTF-8）/ 画像（data URL 復号）の Git blob SHA を計算する */
+/** 既存の fileBytes() と整合させてテキスト（UTF-8）/ バイナリ（data URL 復号）の Git blob SHA を計算する */
 export function computeFileBlobSha(
   path: string,
   content: string,
@@ -189,10 +189,10 @@ export async function computeAllBlobShas(
   return result;
 }
 
-/** Eliss が読み込む対象パスか判定する（.review/** と対応拡張子・画像） */
+/** Eliss が読み込む対象パスか判定する（.review/** と対応拡張子・画像・PDF） */
 export function isElissSupportedPath(path: string): boolean {
   if (path.startsWith(".review/")) return true;
-  if (imageTypeOf(path) !== undefined) return true;
+  if (binaryTypeOf(path) !== undefined) return true;
   const lower = path.toLowerCase();
   return TEXT_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
@@ -209,14 +209,14 @@ export type DecodedFileContent =
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
- * バイナリバイト列を Files の値（画像は data URL、それ以外は LF 統一の厳密 UTF-8 / BOM 保持）へ変換する。
+ * バイナリバイト列を Files の値（画像と PDF は data URL、それ以外は LF 統一の厳密 UTF-8 / BOM 保持）へ変換する。
  * 純 CRLF（\n→\r\n 復元で元と完全一致）のみ crlf: true とし、
  * LF/CRLF 混在ファイルは mixedEol: true として未編集時の偽差分・偽衝突を防ぐ。
  */
 export function tryBytesToFileContent(path: string, bytes: Uint8Array): DecodedFileContent {
-  const imageType = imageTypeOf(path);
-  if (imageType !== undefined) {
-    return { ok: true, content: toDataUrl(imageType, bytes), crlf: false, mixedEol: false };
+  const binaryType = binaryTypeOf(path);
+  if (binaryType !== undefined) {
+    return { ok: true, content: toDataUrl(binaryType, bytes), crlf: false, mixedEol: false };
   }
   try {
     const decoded = strictUtf8Decoder.decode(bytes);
@@ -231,7 +231,7 @@ export function tryBytesToFileContent(path: string, bytes: Uint8Array): DecodedF
   }
 }
 
-/** バイナリバイト列を Files の値（画像は data URL、それ以外は UTF-8 テキスト）へ変換する */
+/** バイナリバイト列を Files の値（画像と PDF は data URL、それ以外は UTF-8 テキスト）へ変換する */
 export function bytesToFileContent(path: string, bytes: Uint8Array): string {
   const decoded = tryBytesToFileContent(path, bytes);
   if (!decoded.ok) {
@@ -289,6 +289,21 @@ export function classifyUnloadedTreePaths(
     }
   }
   return unloaded.sort();
+}
+
+/**
+ * .pdf を取り込まない版で開いたプロジェクトに、今なら読み込める PDF が残っているかを返す。
+ * tree と unloadedPaths は、どちらも rootPath からの相対パスで渡す
+ */
+export function hasLoadablePdf(tree: RemoteTreeData, unloadedPaths?: readonly string[]): boolean {
+  const unloaded = new Set(unloadedPaths);
+  return tree.files.some(
+    (entry) =>
+      unloaded.has(entry.path) &&
+      binaryTypeOf(entry.path) === PDF_TYPE &&
+      entry.size !== undefined &&
+      entry.size <= MAX_REMOTE_FILE_BYTES,
+  );
 }
 
 /**
@@ -655,7 +670,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
 
   /**
    * 差分を CommitChange[] に変換する。
-   * 画像は POST /blobs で blob 化してから blobSha で送り、テキストは content で直接送る。
+   * 画像と PDF は POST /blobs で blob 化してから blobSha で送り、テキストは content で直接送る。
    * crlfPaths に含まれるテキストファイルは送信直前に CRLF へ戻す。
    */
   const buildCommitChanges = async (
@@ -673,7 +688,7 @@ export function createGitHubRemote(options: GitHubRemoteOptions = {}) {
     for (const path of upserts) {
       const content = files[path];
       if (content === undefined) continue;
-      if (imageTypeOf(path) !== undefined) {
+      if (binaryTypeOf(path) !== undefined) {
         const bytes = fileBytes(path, content);
         if (inlineBase64) {
           changes.push({ path, content: bytesToBase64(bytes), encoding: "base64" });

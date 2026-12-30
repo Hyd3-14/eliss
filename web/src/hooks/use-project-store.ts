@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, flush, type Accessor } from "so
 import { renameFile, sampleThread, serializeThread } from "../review";
 import {
   engineOf,
-  imageTypeOf,
+  binaryTypeOf,
   LEGACY_STORAGE_KEY,
   loadProject,
   MAIN_FILE,
@@ -595,10 +595,10 @@ export function useProjectStore(options: ProjectStoreOptions) {
     entry()
       .replace(/^.*\//, "")
       .replace(/\.[^.]*$/, ".pdf");
-  const activeIsImage = () => imageTypeOf(active()) !== undefined;
+  const activeIsBinary = () => binaryTypeOf(active()) !== undefined;
   // JSX の中の三項演算子は memo になり、onSettled の中の読み出しで例外になるため関数にする
   const editorText = () => {
-    if (activeIsImage()) return "";
+    if (activeIsBinary()) return "";
     return files()[active()] ?? "";
   };
 
@@ -746,7 +746,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
     targets,
     sourcePaths,
     pdfName,
-    activeIsImage,
+    activeIsBinary,
     editorText,
     onProjectApplied,
     onRecordOpened,

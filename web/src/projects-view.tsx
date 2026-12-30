@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
+import { triggerDownload } from "./download";
 import { formatGitSyncError } from "./git-sync-dialogs";
 import { buildMcpConfigSnippet, type RemoteRepoSummary, type SessionInfo } from "./github-remote";
 import type { GitSyncErrorInfo } from "./hooks/use-git-sync";
@@ -45,16 +46,6 @@ interface ProjectsViewProps {
   onDuplicateTemplate?: (template: ProjectTemplate) => Promise<void>;
   onDeleteTemplate?: (id: string) => Promise<void>;
   onImportTemplate?: (jsonText: string) => Promise<ImportResult>;
-}
-
-function triggerDownload(filename: string, content: string): void {
-  const blob = new Blob([content], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function ProjectsView(props: ProjectsViewProps) {
@@ -223,7 +214,7 @@ export function ProjectsView(props: ProjectsViewProps) {
   const handleExportTemplate = (tpl: ProjectTemplate) => {
     setOpenTemplateMenuId(undefined);
     const { filename, content } = exportTemplateJson(tpl, props.locale);
-    triggerDownload(filename, content);
+    triggerDownload(filename, content, "application/json");
   };
 
   const handleDuplicate = async (tpl: ProjectTemplate) => {

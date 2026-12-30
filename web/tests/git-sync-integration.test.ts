@@ -11,6 +11,7 @@ import { useProjectStore } from "../src/hooks/use-project-store";
 import { IndexedDbProjectRepository } from "../src/project-repository";
 import { createStorageFallbackStore, normalizeRemoteRootPath } from "../src/projects";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { toDataUrl } from "../src/files";
 
 function jsonRes(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -726,6 +727,69 @@ describe("PR #186 実結合回帰テスト（useProjectStore + useGitSync + crea
     expect(h.store.activeProject()?.remote?.unloadedPaths ?? []).not.toContain("refs.yml");
     h.dispose();
   });
+
+  it.each([undefined, "thesis"])(
+    "PDF を読み込まない版で開いたプロジェクトは、HEAD が同じでも再同期で PDF を取り込む（rootPath: %s）",
+    async (rootPath) => {
+      const fakeGh = makeFakeGitHub();
+      const prefix = rootPath ? `${rootPath}/` : "";
+      const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00]);
+      await fakeGh.putFile(`${prefix}main.typ`, "v1\n");
+      await fakeGh.putFile(`${prefix}a.pdf`, pdf);
+      await fakeGh.putFile(`${prefix}huge.pdf`, new Uint8Array(5 * 1024 * 1024 + 1));
+      const repository = new IndexedDbProjectRepository({
+        store: createStorageFallbackStore(localStorage),
+      });
+      const h = createHarness(repository, fakeGh);
+      await waitTicks();
+      await h.gitSync.openRemoteRepo(
+        {
+          id: 1,
+          owner: "octocat",
+          name: "paper",
+          fullName: "octocat/paper",
+          defaultBranch: "main",
+          private: false,
+          installationId: 10,
+          repositorySelection: "selected",
+        },
+        rootPath,
+      );
+      await waitTicks();
+
+      // 旧版の状態（PDF は未読み込み）に戻す
+      const opened = h.store.activeProject()!;
+      const baseShas = { ...opened.remote!.baseShas };
+      delete baseShas["a.pdf"];
+      h.store.setFiles((prev) => {
+        const { "a.pdf": _, ...rest } = prev;
+        return rest;
+      });
+      flush();
+      await h.store.flushSave();
+      await h.store.updateProjectRemoteOnly(opened.id, {
+        ...opened.remote!,
+        baseShas,
+        unloadedPaths: ["a.pdf", "huge.pdf"],
+      });
+      await waitTicks();
+
+      const first = await h.gitSync.pullUpdatesIfNeeded(h.store.activeProject()!);
+      await waitTicks();
+      expect(first.outcome).toBe("updated");
+      expect(h.store.files()["a.pdf"]).toBe(toDataUrl("application/pdf", pdf));
+      const remote = h.store.activeProject()!.remote!;
+      expect(remote.unloadedPaths).toEqual(["huge.pdf"]);
+      // 取り込んだ PDF は差分にならず、次の保存で消されたり送り直されたりしない
+      expect(remote.baseShas["a.pdf"]).toBe(
+        await computeFileBlobSha("a.pdf", h.store.files()["a.pdf"]!),
+      );
+      // 5MB 超だけが残っていれば、再取得しない
+      const second = await h.gitSync.pullUpdatesIfNeeded(h.store.activeProject()!);
+      expect(second.outcome).toBe("up-to-date");
+      h.dispose();
+    },
+  );
 
   it("N-1: ensureInitial 失敗時は保存失敗表示になり、localStorage へフォールバックしつつ flushSave は false を返す", async () => {
     const fakeGh = makeFakeGitHub();

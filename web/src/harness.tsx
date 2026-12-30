@@ -301,7 +301,7 @@ function Catalog() {
             <button
               type="button"
               class="file-import"
-              aria-label="画像・bibを取り込む（フォーム例）"
+              aria-label="画像・PDF・bibを取り込む（フォーム例）"
             >
               <Icon name="image-plus" />
             </button>
@@ -598,7 +598,7 @@ function Catalog() {
             />
           </div>
         </div>
-        <DiagnosticsPanel diagnostics={diagnostics} onSelect={() => {}} />
+        <DiagnosticsPanel diagnostics={diagnostics} entry="main.typ" onSelect={() => {}} />
       </section>
 
       <section class="harness-section" aria-label="モーション確認枠">

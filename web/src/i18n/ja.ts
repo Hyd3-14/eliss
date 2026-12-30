@@ -139,7 +139,7 @@ export const ja = {
   "tree.ariaLabel": "ファイル",
   "tree.addTarget": "追加先: {path}/",
   "tree.newFileAria": "新しいファイルのパス",
-  "tree.importAria": "画像・bibを取り込む",
+  "tree.importAria": "画像・PDF・bibを取り込む",
   "tree.entryMark": "コンパイル対象",
   "tree.setEntry": "コンパイル対象にする",
   "tree.setEntryAria": "{path} をコンパイル対象にする",
@@ -161,10 +161,11 @@ export const ja = {
   "tree.confirmDeleteFile": "{path} を削除しますか？",
   "tree.confirmDeleteFolder": "{path}/（{count}件のファイル）を削除しますか？",
   "tree.error.moveIntoSelf": "自分の配下へは移動できません",
-  "tree.error.swapImageExt": "画像とそれ以外の拡張子は入れ替えられません",
-  "tree.error.importImageBelow": "画像は下のボタンから取り込んでください",
-  "tree.error.importImageRight": "画像は右のボタンから取り込んでください",
-  "tree.error.unsupportedFile": "{name} は画像でも .bib でもありません",
+  "tree.error.swapImageExt": "画像・PDF・テキストの間で拡張子は変えられません",
+  "tree.error.importImageBelow": "画像と PDF は下のボタンから取り込んでください",
+  "tree.error.importImageRight": "画像と PDF は右のボタンから取り込んでください",
+  "tree.error.unsupportedFile": "{name} は画像・PDF・.bib のいずれでもありません",
+  "tree.error.pdfTooLarge": "{name} は 5 MB を超えるため追加できません",
   "tree.error.readFailed": "{name} を読み込めませんでした",
   "tree.error.separator": "、",
 
@@ -235,6 +236,11 @@ export const ja = {
   "diagnostics.previewError": "エラー {count}件。下の診断を確認",
   "diagnostics.showMore": "他 {count}件を表示",
   "diagnostics.collapse": "折りたたむ",
+  "diagnostics.copy": "この診断をコピー",
+  "diagnostics.copyAll": "すべてコピー",
+  "diagnostics.save": "保存（.md）",
+  "diagnostics.copied": "コピーしました",
+  "diagnostics.copyFailed": "コピーできませんでした",
 
   // PDF ビューワ
   "pdf.toolbarAria": "PDFの表示",
@@ -376,7 +382,7 @@ export const ja = {
   "templates.importError.too-many-files": "ファイル数が上限（{detail}件）を超えています",
   "templates.importError.file-too-large": "ファイルサイズが上限を超えています（{detail}）",
   "templates.importError.total-too-large": "合計サイズが上限（10MB）を超えています",
-  "templates.importError.invalid-image": "画像の形式が不正です（{detail}）",
+  "templates.importError.invalid-image": "画像・PDF の形式が不正です（{detail}）",
   "templates.importError.invalid-main-file": "メインファイルが不正または見つかりません（{detail}）",
 
   // Markdown プレビュー

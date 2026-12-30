@@ -129,7 +129,7 @@ export function App(props: AppProps) {
     paths,
     targets,
     pdfName,
-    activeIsImage,
+    activeIsBinary,
     editorText,
     runManualCompile,
     openProjectsView,
@@ -541,15 +541,16 @@ export function App(props: AppProps) {
               />
             </Show>
             <div
-              class={`editor-column${activeIsImage() ? " showing-image" : ""}`}
+              class={`editor-column${activeIsBinary() ? " showing-image" : ""}`}
               ref={editorColumn}
             >
-              <Show when={activeIsImage()}>
+              <Show when={activeIsBinary()}>
                 <ImagePreview path={active()} content={files()[active()] ?? ""} />
               </Show>
               <Editor
                 path={active()}
                 files={files()}
+                entry={entry()}
                 initialValue={editorText()}
                 diagnostics={activeDiagnostics()}
                 reviewRanges={review.reviewRanges()}
@@ -667,7 +668,11 @@ export function App(props: AppProps) {
               />
             </div>
           </main>
-          <DiagnosticsPanel diagnostics={diagnostics()} onSelect={selectDiagnostic} />
+          <DiagnosticsPanel
+            diagnostics={diagnostics()}
+            entry={entry()}
+            onSelect={selectDiagnostic}
+          />
           <TabBar tab={tab()} onChange={setTab} />
           <Show when={preflightOpen()}>
             <PreflightDialog

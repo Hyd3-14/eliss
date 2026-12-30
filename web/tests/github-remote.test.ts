@@ -624,3 +624,43 @@ describe("suggestCheckpointCommitMessage", () => {
     ).toBe("edit: main.tex（X の話）を更新");
   });
 });
+
+describe("PDF の取り込みとコミット", () => {
+  // UTF-8 として読めないバイトを含める
+  const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0xfe, 0x0a]);
+
+  it("取り込んだ PDF は data URL になり、blob SHA が tree の値と一致する", async () => {
+    expect(isElissSupportedPath("fig/a.PDF")).toBe(true);
+    const content = bytesToFileContent("fig/a.pdf", PDF);
+    expect(content).toBe(toDataUrl("application/pdf", PDF));
+    // CRLF 指定があっても中身を書き換えない
+    expect(await computeFileBlobSha("fig/a.pdf", content, new Set(["fig/a.pdf"]))).toBe(
+      await computeGitBlobSha(PDF),
+    );
+  });
+
+  it("data URL の文字列ではなく、PDF のバイト列を blob として送る", async () => {
+    const sent: { content: string; encoding: string }[] = [];
+    const remote = createGitHubRemote({
+      fetch: async (_input, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ sha: "a".repeat(40) });
+      },
+    });
+    const files = { "a.pdf": toDataUrl("application/pdf", PDF) };
+    const diff = diffShas({ "a.pdf": "x" }, {});
+    const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+    expect(await remote.buildCommitChanges("o", "r", files, diff)).toEqual([
+      { path: "a.pdf", blobSha: "a".repeat(40) },
+    ]);
+    expect(sent[0].encoding).toBe("base64");
+    expect(decode(sent[0].content)).toEqual(PDF);
+
+    const [inline] = await remote.buildCommitChanges("o", "r", files, diff, undefined, {
+      inlineBase64: true,
+    });
+    expect(inline).toMatchObject({ path: "a.pdf", encoding: "base64" });
+    expect(decode((inline as { content: string }).content)).toEqual(PDF);
+  });
+});

@@ -1,5 +1,5 @@
 import { TLNET_PATH_PREFIX, TLNET_SNAPSHOT_DATE } from "../worker/constants.ts";
-import { fileBytes, type Files } from "./files";
+import { dirOf, fileBytes, type Files } from "./files";
 import { imageKey, matchingImage, runWithImage, type PreambleImage } from "./preamble-image";
 import { loadCache, sameCache, saveCache, type CacheEntry } from "./tex-cache";
 import { fetchViaSab, fetchViaXhr, type FetchRequest } from "./tex-fetch";
@@ -114,10 +114,18 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
     }
   };
 
-  const args = ["retex", "--color=never", "--message-format=json", entry];
+  // retex は相対パスを実行ディレクトリから解決するので、latexmk -cd と同じく entry の場所で回す
+  const dir = dirOf(entry);
+  const cwd = dir ? `${PROJECT_DIR}/${dir}` : PROJECT_DIR;
+  const args = [
+    "retex",
+    "--color=never",
+    "--message-format=json",
+    entry.slice(entry.lastIndexOf("/") + 1),
+  ];
   const env = {
     HOME: "/home",
-    PWD: PROJECT_DIR,
+    PWD: cwd,
     RETEX_CACHE: CACHE_DIR,
     RETEX_REPOSITORY: REPOSITORY,
     PATH: "/usr/bin:/bin",
@@ -200,7 +208,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
   );
   // やり直しになった実行の診断は、最後の実行と重なるので送らない
   for (const record of records) reply({ kind: "record", record });
-  const pdf = output === undefined ? undefined : host.read(`${PROJECT_DIR}/${output}`);
+  const pdf = output === undefined ? undefined : host.read(`${cwd}/${output}`);
 
   host.remove(RESUME_STATE);
   host.remove(TLNET_PATH_PREFIX);

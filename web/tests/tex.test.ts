@@ -204,3 +204,32 @@ describe("ミラーからの同期取得", () => {
     expect(() => get(500, new Uint8Array())).toThrow("HTTP 500");
   });
 });
+
+describe("サブディレクトリの entry", () => {
+  const files = {
+    "thesis/main.tex": "",
+    "thesis/chapters/abstract.tex": "",
+    "shared/x.tex": "",
+  };
+  const diagnostic = (file: string) => ({ type: "diagnostic", message: "m", file });
+
+  it("entry のディレクトリからの相対パスを Files のキーへ戻し、外の名前は残す", async () => {
+    const worker = fakeWorker([
+      ...["main.tex", "./chapters/abstract.tex", "../shared/x.tex", "article.cls"].map((file) => ({
+        kind: "record" as const,
+        record: diagnostic(file),
+      })),
+      { kind: "record", record: diagnostic("../../outside.tex") },
+      { kind: "result", pdf: PDF },
+    ]);
+    const compile = createTexCompiler(() => worker as unknown as Worker);
+    const outcome = await compile(files, { entry: "thesis/main.tex" });
+    expect(outcome.diagnostics.map((d) => d.path)).toEqual([
+      "thesis/main.tex",
+      "thesis/chapters/abstract.tex",
+      "shared/x.tex",
+      "article.cls",
+      "../../outside.tex",
+    ]);
+  });
+});

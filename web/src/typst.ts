@@ -4,7 +4,7 @@ import {
   type TypstCompiler,
 } from "@myriaddreamin/typst.ts/compiler";
 import { loadFonts } from "@myriaddreamin/typst.ts/options.init";
-import { fileBytes, imageTypeOf, MAIN_FILE, normalizePath, type Files } from "./files";
+import { binaryTypeOf, fileBytes, MAIN_FILE, normalizePath, type Files } from "./files";
 
 /**
  * ブラウザ内で Typst をコンパイルする層。
@@ -100,7 +100,7 @@ export async function compileToPdf(files: Files, entry = MAIN_FILE): Promise<Com
     // 毎回全ファイルを入れ直す。差分登録にすると、削除したファイルが残って import できてしまう
     compiler.resetShadow();
     for (const [path, source] of Object.entries(files)) {
-      if (imageTypeOf(path)) compiler.mapShadow(`/${path}`, fileBytes(path, source));
+      if (binaryTypeOf(path)) compiler.mapShadow(`/${path}`, fileBytes(path, source));
       else compiler.addSource(`/${path}`, source);
     }
     const result = await compiler.compile({

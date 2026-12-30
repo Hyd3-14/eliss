@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import type * as Files from "../src/files";
 import type * as Tex from "../src/tex";
 import { DEV_URL } from "../playwright.config";
 import { fulfillTlnet, TLNET_DIR, TLNET_URL } from "./tlnet";
@@ -175,4 +176,42 @@ test("パッケージを取得できないときは、理由を診断で返す",
   const outcome = await compile(page, SOURCE);
   expect(outcome.hasError).toBe(true);
   expect(outcome.diagnostics.map((d) => d.message).join("\n")).toContain("HTTP 503");
+});
+
+test("サブディレクトリの main.tex から相対の \\input と \\includepdf を読み、診断を Files のパスで返す", async ({
+  page,
+}) => {
+  await openBlankPage(page, true);
+  const result = await page.evaluate(async () => {
+    const texPath = "/src/tex.ts";
+    const filesPath = "/src/files.ts";
+    const { compileTex } = (await import(texPath)) as typeof Tex;
+    const { toDataUrl } = (await import(filesPath)) as typeof Files;
+    const doc = (body: string) =>
+      `\\documentclass{ltjsarticle}\n\\usepackage{pdfpages}\n\\begin{document}\n${body}\n\\end{document}\n`;
+    // \includepdf で読ませる PDF も、ここで組版して用意する
+    const source = await compileTex({ "main.tex": doc("cover") });
+    const files = {
+      "thesis/main.tex": doc(
+        "\\includepdf[pages=-]{cover.pdf}\n\\input{chapters/abstract.tex}\n\\input{../shared/x.tex}",
+      ),
+      "thesis/chapters/abstract.tex": "abstract\n",
+      "thesis/cover.pdf": toDataUrl("application/pdf", source.pdf!),
+      "shared/x.tex": "shared\n",
+    };
+    const ok = await compileTex(files, { entry: "thesis/main.tex" });
+    const broken = await compileTex(
+      { ...files, "thesis/chapters/abstract.tex": "\\undefinedx\n" },
+      { entry: "thesis/main.tex" },
+    );
+    return {
+      ok: { hasError: ok.hasError, diagnostics: ok.diagnostics, size: ok.pdf?.length ?? 0 },
+      broken: broken.diagnostics,
+    };
+  });
+  expect(result.ok).toMatchObject({ hasError: false, diagnostics: [] });
+  expect(result.ok.size).toBeGreaterThan(0);
+  expect(result.broken).toContainEqual(
+    expect.objectContaining({ severity: "error", path: "thesis/chapters/abstract.tex", line: 1 }),
+  );
 });

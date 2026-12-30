@@ -4,11 +4,12 @@
  */
 
 import {
+  binaryTypeOf,
   IMAGE_TYPES,
+  PDF_TYPE,
   MAIN_FILE,
   TEX_MAIN_FILE,
   engineOf,
-  imageTypeOf,
   type Engine,
   type Files,
 } from "./files";
@@ -23,7 +24,7 @@ export const MAX_TEMPLATE_SINGLE_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_TEMPLATE_TOTAL_BYTES = 10 * 1024 * 1024;
 export const MAX_TEMPLATE_NAME_LENGTH = 120;
 
-const ALLOWED_IMAGE_MIMES = new Set(Object.values(IMAGE_TYPES));
+const ALLOWED_BINARY_MIMES = new Set([...Object.values(IMAGE_TYPES), PDF_TYPE]);
 const encoder = new TextEncoder();
 
 export interface ExportedTemplate {
@@ -139,12 +140,12 @@ export function validateTemplatePath(path: string): string | undefined {
   return undefined;
 }
 
-function validateImageDataUrl(path: string, content: string): boolean {
+function validateBinaryDataUrl(path: string, content: string): boolean {
   const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=]*)$/.exec(content);
   if (!match) return false;
   const mime = match[1]?.toLowerCase() ?? "";
-  if (!ALLOWED_IMAGE_MIMES.has(mime)) return false;
-  const expectedMime = imageTypeOf(path);
+  if (!ALLOWED_BINARY_MIMES.has(mime)) return false;
+  const expectedMime = binaryTypeOf(path);
   return expectedMime === undefined || mime === expectedMime;
 }
 
@@ -206,7 +207,7 @@ export function validateTemplateImport(raw: unknown): TemplateImportResult {
     if (totalBytes > MAX_TEMPLATE_TOTAL_BYTES) {
       return { ok: false, code: "total-too-large" };
     }
-    if (imageTypeOf(path) !== undefined && !validateImageDataUrl(path, content)) {
+    if (binaryTypeOf(path) !== undefined && !validateBinaryDataUrl(path, content)) {
       return { ok: false, code: "invalid-image", detail: path };
     }
     files[path] = content;

@@ -5,7 +5,7 @@
 
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { EditorState } from "@codemirror/state";
-import { engineOf, imageTypeOf, type Files } from "./files";
+import { binaryTypeOf, dirOf, engineOf, PDF_TYPE, relativePath, type Files } from "./files";
 
 export interface Heading {
   level: number;
@@ -53,7 +53,7 @@ export function outlineOf(path: string, text: string): Heading[] {
 }
 
 const textFiles = (files: Files) =>
-  Object.entries(files).filter(([path]) => !imageTypeOf(path) && !path.startsWith(".review/"));
+  Object.entries(files).filter(([path]) => !binaryTypeOf(path) && !path.startsWith(".review/"));
 
 function collect(files: Files, extension: string, pattern: RegExp): string[] {
   const found = textFiles(files)
@@ -94,13 +94,13 @@ const TYPST_FUNCTIONS = [
 ];
 
 /** from のファイルから見た path。同じフォルダの下なら相対、それ以外はルートからの指定 */
-function pathFrom(from: string, path: string): string {
+function typstPathFrom(from: string, path: string): string {
   const dir = from.slice(0, from.lastIndexOf("/") + 1);
-  if (path.startsWith(dir)) return path.slice(dir.length);
-  return from.endsWith(".typ") ? `/${path}` : path;
+  return path.startsWith(dir) ? path.slice(dir.length) : `/${path}`;
 }
 
-export function completionsFor(path: string, files: Files) {
+/** entry はコンパイル対象。LaTeX はそのディレクトリで実行するので、パスの基準にする */
+export function completionsFor(path: string, files: Files, entry?: string) {
   return (context: CompletionContext): CompletionResult | null => {
     const tex = path.endsWith(".tex");
     if (!engineOf(path)) return null;
@@ -116,7 +116,11 @@ export function completionsFor(path: string, files: Files) {
       entries(
         Object.keys(files)
           .filter((p) => p !== path && !p.startsWith(".review/") && accept(p))
-          .map((p) => pathFrom(path, p)),
+          .map((p) =>
+            tex
+              ? relativePath(dirOf(entry?.endsWith(".tex") ? entry : path), p)
+              : typstPathFrom(path, p),
+          ),
         "text",
       );
     const headings = () =>
@@ -136,10 +140,11 @@ export function completionsFor(path: string, files: Files) {
           paths((p) => p.endsWith(".tex")),
         );
       }
-      if ((match = /\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)$/.exec(before))) {
+      if ((match = /\\include(graphics|pdf)(?:\[[^\]]*\])?\{([^{}]*)$/.exec(before))) {
+        const pdfOnly = match[1] === "pdf";
         return result(
-          match[1],
-          paths((p) => imageTypeOf(p) !== undefined),
+          match[2],
+          paths((p) => (pdfOnly ? binaryTypeOf(p) === PDF_TYPE : binaryTypeOf(p) !== undefined)),
         );
       }
       if ((match = /\\(?:sub)*section\*?\{([^{}]*)$/.exec(before))) {
