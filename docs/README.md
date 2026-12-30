@@ -26,7 +26,7 @@ Eliss の設計と仕様の索引です。領域別 SSoT（Single Source of Trut
 | 文書 | 役割（管理元） |
 | --- | --- |
 | [`docs/README.md`](README.md)（この文書） | 領域別 SSoT の索引、SSoT 駆動・BDD 駆動の 3 ルール |
-| [`docs/roadmap.md`](roadmap.md) | 開発段階（Stage 0〜4）、バージョン管理、完了判定、現在地と次の一手 |
+| [`docs/roadmap.md`](roadmap.md) | 開発段階（Stage 0〜4）、バージョン管理、完了判定、現在地（残作業と進捗は [GitHub Milestones](https://github.com/Hyd3-14/eliss/milestones)） |
 | [`docs/review-format.md`](review-format.md) | `.review/` サイドカーのデータモデル、再アンカー手順、CLI / MCP の取り決め |
 | [`DESIGN.md`](../DESIGN.md) | デザイン方針の概要、画面横断の判断、採用した基準と外した選択肢 |
 | [`docs/design-system.md`](design-system.md) | デザイントークン、部品カタログ、境界設計、モーション確認枠、ブランドアイコン |
