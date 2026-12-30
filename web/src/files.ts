@@ -68,17 +68,6 @@ export interface Project {
   entry?: Entry;
 }
 
-/**
- * path を開いたときのエントリ。同じエンジンのファイルを開くだけなら選んだ対象を保ち、
- * 別のエンジンのファイルを開いたら、そのエンジンの main に切り替える。
- */
-export function entryFor(path: string, files: Files, current: Entry): Entry {
-  const engine = engineOf(path);
-  if (!engine || engine === engineOf(current)) return current;
-  const main = mainFileOf(engine);
-  return Object.hasOwn(files, main) ? main : current;
-}
-
 export const STORAGE_KEY = "eliss-web:project";
 /** v0（単一ファイル）の保存先。読み込み時に移行し、消さずに残す */
 export const LEGACY_STORAGE_KEY = "eliss-web:main.typ";

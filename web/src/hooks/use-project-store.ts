@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal, flush, type Accessor } from "so
 import { renameFile, sampleThread, serializeThread } from "../review";
 import {
   engineOf,
-  entryFor,
   imageTypeOf,
   LEGACY_STORAGE_KEY,
   loadProject,
@@ -34,6 +33,7 @@ import {
   listUserTemplates,
   parseTemplateJson,
   renameUserTemplate,
+  resolveMainFileFromFiles,
   resolveTemplateName,
   saveUserTemplate,
   type TemplateImportErrorCode,
@@ -104,7 +104,7 @@ function sameFiles(a: Files, b: Files): boolean {
 }
 
 function sameProjectSnapshot(record: ProjectRecord, initial: InitialProject): boolean {
-  const recEntry = record.project.entry ?? record.project.active;
+  const recEntry = resolveMainFileFromFiles(record.project.files, record.project.entry).mainFile;
   return (
     record.project.active === initial.active &&
     recEntry === initial.entry &&
@@ -208,7 +208,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
   };
 
   const applyProjectRecord = (record: ProjectRecord, notifyOpened = true) => {
-    const nextEntry = record.project.entry ?? record.project.active;
+    const nextEntry = resolveMainFileFromFiles(record.project.files, record.project.entry).mainFile;
     setActiveProjectId(record.id);
     writeActiveProjectId(localStorage, record.id);
     for (const listener of appliedListeners) listener();
@@ -399,11 +399,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
   const handleSaveProjectAsTemplate = async (projectId: string, name: string): Promise<boolean> => {
     const target = projects().find((item) => item.id === projectId);
     if (!target) return false;
-    return handleSaveTemplateFromFiles(
-      name,
-      target.project.files,
-      target.project.entry ?? target.project.active,
-    );
+    return handleSaveTemplateFromFiles(name, target.project.files, target.project.entry);
   };
 
   const handleRenameTemplate = async (id: string, name: string) => {
@@ -612,7 +608,6 @@ export function useProjectStore(options: ProjectStoreOptions) {
   };
   const openFile = (path: string) => {
     setActive(path);
-    setEntry(entryFor(path, files(), entry()));
     setTab("edit");
   };
   const addFile = (path: string, source = "") => {
@@ -686,7 +681,6 @@ export function useProjectStore(options: ProjectStoreOptions) {
     if (wasActive) setActive(to);
     flush();
     if (wasEntry) setEntry(engineOf(to) ? to : fallbackEntry(from, files()));
-    else if (wasActive) setEntry(entryFor(to, files(), entry()));
   };
   const duplicateFile = (from: string, to: string) => {
     const content = files()[from];

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  entryFor,
   LEGACY_STORAGE_KEY,
   loadProject,
   normalizePath,
@@ -54,18 +53,6 @@ describe("loadProject", () => {
     expect(loadProject(localStorage, "default").entry).toBe("main.tex");
     saveProject(localStorage, { files: { "main.typ": "m" }, active: "a.bib", entry: "main.tex" });
     expect(loadProject(localStorage, "default").entry).toBeUndefined();
-  });
-});
-
-describe("entryFor", () => {
-  it("開いたファイルの種類に合わせ、決められないときは今のエントリを保つ", () => {
-    const files = { "main.typ": "", "main.tex": "" };
-    expect(entryFor("sections/a.tex", files, "main.typ")).toBe("main.tex");
-    expect(entryFor("chapters/a.typ", files, "main.tex")).toBe("main.typ");
-    expect(entryFor("refs.bib", files, "main.tex")).toBe("main.tex");
-    // 同じエンジンのファイルを開いても、選んだ対象は変えない
-    expect(entryFor("main.typ", files, "chapters/a.typ")).toBe("chapters/a.typ");
-    expect(entryFor("sections/a.tex", { "main.typ": "" }, "main.typ")).toBe("main.typ");
   });
 });
 

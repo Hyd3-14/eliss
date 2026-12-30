@@ -151,3 +151,23 @@ test("単体プレビューは相対 import と診断がそのファイル基準
   await page.getByRole("button", { name: "main.typ", exact: true }).click();
   await expect(editor).toHaveText("= Whole paper");
 });
+
+test("ファイルを開いてもコンパイル対象は変わらない", async ({ page }) => {
+  const files = { "main.typ": "= Whole paper", "main.tex": "unused", "notes.tex": "unused" };
+  await page.addInitScript((files) => {
+    localStorage.setItem("eliss-web:project", JSON.stringify({ files, active: "main.typ" }));
+  }, files);
+  await page.goto("/");
+  const preview = page.locator(".pdf-page");
+  await expect(preview).toContainText("Whole paper");
+
+  for (const path of ["main.tex", "notes.tex"]) {
+    await page.getByRole("button", { name: path, exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("eliss-web:project")))
+      .toContain(`"active":"${path}"`);
+    await expect(page.getByRole("combobox", { name: "コンパイル対象" })).toHaveValue("main.typ");
+    await expect(page.locator(".engine-badge")).toHaveText("Typst");
+    await expect(preview).toContainText("Whole paper");
+  }
+});

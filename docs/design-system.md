@@ -120,7 +120,7 @@ padding と gap はトークン化していない。置き方は次の規約で�
 | 修正案 | `.review-suggestion`、`.button.review-accept` | 前は面 `--error-bg`＋打ち消し線＋「−」、後は面 `--selected-bg`＋「+」で、色以外でも区別する。「採用」は枠線＋アクセント文字のボタン（Primary 塗り重複を避ける）で、解決済みでは出さず、引用文を指せないときは `disabled` と理由を出す |
 | パネル | `.review-panel`、`.diagnostics` | 罫で囲まず面色差で分ける（どちらも `--bg`）。診断は0件なら出さない。`8px 16px` の余白。見出しは `--font-small` で `--muted` |
 | フォーム | `.file-add input`、`.review-add textarea`、`.review-reply textarea` | 面色＋`--border` の枠＋`--radius`。ラベルは太字で `--muted` |
-| 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。面は持たず `--text` の文字だけで、幅は選択中の名前に合わせる。枠はホバー時だけ出す。選択肢の一覧はブラウザの部品に任せる |
+| 選択欄 | `.entry-select` | コンパイル対象ファイルの切り替え。地と同じ `--bg`（見た目は面なし）に `--text` の文字だけで、幅は選択中の名前に合わせる。枠はホバー時だけ出す。選択肢の一覧はブラウザの部品を使い、全 `select` 共通で `option` / `optgroup` に面 `--surface`＋`--text` を指定する（指定しないとダークで白地に薄い文字になる） |
 | エンジン表示 | `.engine-badge` | Typst / LaTeX (retex)。フォーマット識別アイコン（`currentColor`）＋ `--muted` の `--font-caption`。面は付けない |
 | コンパイル状態 | `.status` の `.status-waiting`・`-running`・`-success`・`-error` | アイコン＋短い文言。実行中はアイコンを回転（`no-preference` のみ）、エラーは面 `--error-bg`＋`--accent` |
 | 保存状態 | `.save-state` の `.save-saved`・`-saving`・`-failed` | ヘッダーに常設。アイコン＋短い文言で `--muted`、失敗は面 `--error-bg`＋`--accent`（`role="alert"`） |

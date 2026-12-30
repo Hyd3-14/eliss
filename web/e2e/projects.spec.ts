@@ -90,3 +90,39 @@ test("プロジェクト一覧で各プロジェクト・新規作成導線の�
   await expect(page.locator('.projects-row-engine svg[data-icon="latex"]')).toBeVisible();
   await expect(page.locator('.projects-row-engine svg[data-icon="typst"]')).toBeVisible();
 });
+
+test("プロジェクトを行き来しても、それぞれのコンパイル対象が選択欄に戻る", async ({ page }) => {
+  const files = { "main.typ": "= Main", "chapters/one.typ": "= Chapter" };
+  await page.addInitScript((files) => {
+    if (localStorage.getItem("eliss-web:project") !== null) return;
+    localStorage.setItem(
+      "eliss-web:project",
+      JSON.stringify({ files, active: "main.typ", entry: "chapters/one.typ" }),
+    );
+  }, files);
+  await page.goto("/?view=projects");
+  const rows = page.locator(".projects-row");
+  const firstId = await rows.first().getAttribute("data-project-id");
+  const select = page.getByRole("combobox", { name: "コンパイル対象" });
+  const back = () => page.locator(".header-projects-link").click();
+  const open = (id: string) =>
+    page.locator(`.projects-row[data-project-id="${id}"] .projects-row-open`).click();
+
+  await page.locator(".projects-new-button").click();
+  await page.locator('.projects-dialog input[name="title"]').fill("LaTeX の論文");
+  await page.locator('.projects-template-option[data-template="tex-paper"]').click();
+  await page.locator(".projects-dialog-submit").click();
+  await expect(select).toHaveValue("main.tex");
+  const secondId = new URL(page.url()).searchParams.get("project")!;
+  await back();
+
+  for (const [id, entry] of [
+    [firstId!, "chapters/one.typ"],
+    [secondId, "main.tex"],
+    [firstId!, "chapters/one.typ"],
+  ]) {
+    await open(id!);
+    await expect(select).toHaveValue(entry!);
+    await back();
+  }
+});

@@ -272,7 +272,8 @@ export function exportTemplateJson(
   };
 }
 
-function resolveMainFileFromFiles(
+/** preferredEntry がコンパイルできればそれ、無ければ main.typ、main.tex の順で決める */
+export function resolveMainFileFromFiles(
   files: Files,
   preferredEntry?: string,
 ): {

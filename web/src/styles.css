@@ -179,7 +179,15 @@ body {
   white-space: nowrap;
 }
 
-/* 選択肢の一覧は OS の部品に任せる。色はテーマの color-scheme に従う */
+/* select の面が透明だと、ダークテーマのネイティブな候補一覧が白地に明るい文字になる
+   （本番の実機で確認）。全 select の面と文字を不透明なトークンで指定する */
+select,
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
 .entry-select {
   field-sizing: content;
   min-width: 80px;
@@ -187,7 +195,8 @@ body {
   padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: transparent;
+  /* ヘッダーの地と同じ色にして、面を持たない見た目のまま不透明にする */
+  background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: var(--font-small);
@@ -197,10 +206,6 @@ body {
 
 .entry-select:hover {
   border-color: var(--accent);
-}
-
-.entry-select option {
-  color: var(--text);
 }
 
 .status,
