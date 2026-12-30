@@ -263,7 +263,7 @@ describe("設定の正規化と永続化", () => {
       lineWidth: "none",
       tabWidth: 4,
       compileMode: "manual",
-      author: "tantan",
+      author: "alice",
       maxPages: 12,
       showInternalFiles: true,
     });
@@ -275,7 +275,7 @@ describe("設定の正規化と永続化", () => {
       lineWidth: "none",
       tabWidth: 4,
       compileMode: "manual",
-      author: "tantan",
+      author: "alice",
       maxPages: 12,
       showInternalFiles: true,
     });

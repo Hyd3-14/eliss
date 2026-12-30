@@ -120,7 +120,7 @@ pnpm test:e2e   # Playwright でビルド済みプレビューを実ブラウザ
 
 `tex.spec.ts` は、開発サーバーの空ページで `compileTex` を直接呼び、jlreq の最小文書の PDF 化、再読み込み後の再取得なし、プリアンブルイメージからの再開とやり直し、進捗の通知、取得失敗時の診断を確認します。`tex-editor.spec.ts` は、ビルド済みの画面で LaTeX 原稿の作成、`\input` 先の編集の反映、未定義の命令の診断と PDF の併記を確認します。どちらも TeX Live スナップショットのローカルコピーが要るため、`scripts/tlnet-mirror fetch` の取得先（`.tlnet-snapshot/<日付>/`）か `ELISS_E2E_TLNET_DIR` のフォルダが無ければスキップします。CI にはこのコピーが無いので、CI ではスキップされます。
 
-この VM のように egress プロキシの都合で Chromium から jsDelivr へ直接出られない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストを curl のキャッシュ（既定は `~/workspace/eliss-diag/cache`、`ELISS_E2E_CACHE_DIR` で変更可）から返すローカル専用の逃がしが効きます。CI では不要です。
+egress プロキシ等で Chromium から jsDelivr へ直接接続できない環境では、`ELISS_E2E_CDN_CACHE=1` を付けると cdn.jsdelivr.net へのリクエストをローカルの curl キャッシュ（`ELISS_E2E_CACHE_DIR` で場所を指定可）から返す回避経路を使えます。CI では不要です。
 
 コンパイルエラーと警告は、診断パネルに加えてエディタ内にも出ます（該当範囲への波線と、行番号の横のマーカー。エラーは赤、警告は黄）。診断が更新されるたびにマーカーも追従し、解消されると消えます。
 

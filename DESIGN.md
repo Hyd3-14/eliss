@@ -28,7 +28,7 @@ Eliss のデザイン方針の概要と、画面横断の判断の記録です�
 
 ### モーション
 
-適度なアニメーションを入れる前提です。UI・CSS・モーション実装時は `modern-web-guidance`（`motion` / `animate-element-entry-exit` / `natural-interactions`）を先に参照し、compositor 優先（`transform` / `opacity` など）と `prefers-reduced-motion` 対応を必須とします（2026-12-23 tantan 決定）。
+適度なアニメーションを入れる前提です。UI・CSS・モーション実装時は `modern-web-guidance`（`motion` / `animate-element-entry-exit` / `natural-interactions`）を先に参照し、compositor 優先（`transform` / `opacity` など）と `prefers-reduced-motion` 対応を必須とします（2026-12-23 @Hyd3-14 決定）。
 
 ## 採用した基準と外した選択肢
 

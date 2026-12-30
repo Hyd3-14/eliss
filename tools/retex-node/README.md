@@ -2,7 +2,7 @@
 
 Issue #77 の作業置き場。Node 上で、公式アーカイブ同梱の `retex.wasm` と `wasi.js` を使い、ローカルの tlnet フォルダから TeX Live パッケージを取得して、jlreq の最小文書を PDF にし、診断レコード（JSON）を標準出力へ出す。ブラウザ実行、OPFS、プリアンブルイメージは対象外（`docs/adr/0001-use-bundled-wasi-js.md`、`docs/adr/0003-defer-preamble-image.md`）。
 
-`retex.wasm`（約21 MiB）と tlnet フォルダは巨大なバイナリのため git には入れない。検証用の一時配置は `~/agent-tmp/github.com/Hyd3-14/eliss/20261224-retex-77/` に置き、下の手順で再取得できる。
+`retex.wasm`（約21 MiB）と tlnet フォルダは巨大なバイナリのため git には入れない。検証用の一時ファイルはリポジトリ外の任意の作業ディレクトリ（例: `<workdir>/retex-2.11.0/` 等）に置き、下の手順で再取得できる。
 
 ## 上流アーカイブ（固定する版とチェックサム）
 
