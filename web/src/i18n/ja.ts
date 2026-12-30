@@ -476,6 +476,7 @@ export const ja = {
   "guide.ai.mcpHeading": "stdio MCP 設定",
   "guide.ai.copyMcp": "設定 JSON をコピー",
   "guide.ai.copyFailed": "コピーに失敗しました",
+  "guide.roadmap": "ロードマップ（GitHub）",
 } as const;
 
 export type MessageKey = keyof typeof ja;
