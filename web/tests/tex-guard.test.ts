@@ -151,6 +151,7 @@ describe("コンパイルの境界", () => {
       string: (ptr: number) => (ptr === 1 ? "/cache" : path),
     } as unknown as Wasi;
     const names = ["path_open", "fd_write", "fd_filestat_set_size", "path_unlink_file"];
+    const onDenied = vi.fn();
     const imports = protectFiles(
       {
         wasi_snapshot_preview1: Object.fromEntries([...names, "path_rename"].map((n) => [n, call])),
@@ -158,6 +159,7 @@ describe("コンパイルの境界", () => {
       wasi,
       host,
       kept,
+      onDenied,
     ).wasi_snapshot_preview1 as Record<string, (...args: unknown[]) => number>;
     const open = (target: string, oflags: number, rights: bigint) => {
       path = target;
@@ -165,7 +167,10 @@ describe("コンパイルの境界", () => {
     };
 
     expect(open(fmt, 0, 2n)).toBe(0);
+    expect(onDenied).not.toHaveBeenCalled();
     expect(open(fmt, 1, 0n)).toBe(2);
+    // Worker はこの通知と失敗が重なったらキャッシュを捨てる
+    expect(onDenied).toHaveBeenCalledOnce();
     expect(open(fmt, 8, 0n)).toBe(2);
     expect(open(fmt, 0, 64n)).toBe(2);
     expect(open("/cache/new", 9, 64n)).toBe(0);

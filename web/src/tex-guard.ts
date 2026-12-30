@@ -71,6 +71,7 @@ export function protectFiles(
   wasi: Wasi,
   host: FileSystem,
   snapshot: readonly CacheSnapshot[],
+  onDenied: () => void,
 ): WebAssembly.Imports {
   const kept = new Set<unknown>(snapshot.map(({ file }) => file));
   const original = imports.wasi_snapshot_preview1 as unknown as Imports;
@@ -84,7 +85,11 @@ export function protectFiles(
     isKept(path) || Array.from(host.files(path)).some(([, file]) => kept.has(file));
   const guard = (name: string, denied: (...args: any[]) => boolean) => {
     const call = original[name] as (...args: any[]) => number | undefined;
-    return (...args: any[]) => (denied(...args) ? EACCES : call(...args));
+    return (...args: any[]) => {
+      if (!denied(...args)) return call(...args);
+      onDenied();
+      return EACCES;
+    };
   };
   return {
     ...imports,

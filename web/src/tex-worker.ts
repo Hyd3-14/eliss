@@ -155,8 +155,10 @@ async function compile({
   const key = imageKey(args, env, Object.keys(files));
 
   let resumed = false;
+  let denied = false;
   const run = async (from?: PreambleImage): Promise<RunResult> => {
     const result: RunResult = { records: [] };
+    denied = false;
     fetchError = undefined;
     if (from) {
       resumed = true;
@@ -211,7 +213,8 @@ async function compile({
       reply({ kind: "image", phase: "saved" });
     };
     try {
-      const imports = { ...protectFiles(wasi.imports(), wasi, host, kept), retex: { snapshot } };
+      const guarded = protectFiles(wasi.imports(), wasi, host, kept, () => (denied = true));
+      const imports = { ...guarded, retex: { snapshot } };
       const instance = await WebAssembly.instantiate(module, imports);
       result.code = from ? wasi.resume(instance, from.memory, from.nextFd) : wasi.start(instance);
       if (result.output === undefined) {
@@ -251,6 +254,16 @@ async function compile({
     fs = undefined;
     project = {};
     image = undefined;
+    return { kind: "result", pdf, error: outputError ?? error };
+  }
+
+  // 中断した実行の書きかけは、保護すると直せず失敗し続けるので、空にして取り直す
+  if (denied && code !== 0) {
+    fs = undefined;
+    project = {};
+    image = undefined;
+    cache = [];
+    await saveCache(cache, REPOSITORY);
     return { kind: "result", pdf, error: outputError ?? error };
   }
 
