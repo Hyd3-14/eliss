@@ -423,7 +423,7 @@ export function DiagnosticsPanel(props: {
           <h2>{t("diagnostics.heading", { count: props.diagnostics.length })}</h2>
           <button type="button" class="diagnostics-action" onClick={() => void copy("all")}>
             <Icon name={copyIcon("all")} />
-            <span role="status">{copyLabel("all", "diagnostics.copyAll")}</span>
+            <span aria-live="polite">{copyLabel("all", "diagnostics.copyAll")}</span>
           </button>
           <button type="button" class="diagnostics-action" onClick={save}>
             <Icon name="download" />
