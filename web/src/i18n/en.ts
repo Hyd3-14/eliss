@@ -81,6 +81,17 @@ export const en: Messages = {
   "compile.errorJumpTitle": "Jump to first error",
   "compile.progressPass": "Pass {pass}",
   "compile.progressPages": "{pages}p",
+  "compile.progressToggle": "Show progress",
+  "compile.elapsed": "{seconds}s",
+  "compile.packagesSummary": "{count} · {size}",
+  "compile.step.engine": "Preparing engine",
+  "compile.step.packages": "Packages",
+  "compile.step.format": "Building format",
+  "compile.step.preamble": "Preamble",
+  "compile.step.imageSave": "Saving image",
+  "compile.step.imageRestore": "Restoring image",
+  "compile.step.typeset": "Typesetting, pass {pass}",
+  "compile.step.crossReference": "Cross-references, pass {pass}",
 
   // Sidebars / resize handles
   "sidebar.files": "Files",

@@ -1,4 +1,5 @@
 import { createSignal, flush, For, onSettled, Show } from "solid-js";
+import { CompileProgress } from "./compile-progress";
 import { buildMcpConfigSnippet } from "./github-remote";
 import { Icon } from "./icons";
 import { t, type MessageKey } from "./i18n";
@@ -93,6 +94,21 @@ export function AppHeader(props: AppHeaderProps) {
     if (mcpTimer !== undefined) clearTimeout(mcpTimer);
     mcpTimer = setTimeout(() => setMcpCopyState("idle"), 2000);
   };
+  // 手で開いた一覧は次の実行でも開いたまま。閉じた指定は、その実行の間だけ自動で開くのを止める
+  const [panelChoice, setPanelChoice] = createSignal<{ open: boolean; run: number }>();
+  const panelProgress = () => (props.pdfUrl === undefined ? undefined : props.progress);
+  const panelState = (): "click" | "auto" | undefined => {
+    const progress = panelProgress();
+    if (!progress) return undefined;
+    const choice = panelChoice();
+    if (choice?.open) return "click";
+    // 編集のたびには開かず、パッケージを取得する実行だけ開く
+    const auto = progress.endedAt === undefined && progress.packages.length > 0;
+    return auto && choice?.run !== progress.startedAt ? "auto" : undefined;
+  };
+  const setPanelOpen = (open: boolean) =>
+    setPanelChoice({ open, run: props.progress?.startedAt ?? 0 });
+  let statusContainer: HTMLDivElement | undefined = undefined;
   let overflowContainer: HTMLDivElement | undefined = undefined;
   let overflowButton: HTMLButtonElement | undefined = undefined;
   const closeOverflow = (restoreFocus = false) => {
@@ -105,6 +121,7 @@ export function AppHeader(props: AppHeaderProps) {
   };
   onSettled(() => {
     const onPointerDown = (event: MouseEvent) => {
+      if (panelState() && !statusContainer?.contains(event.target as Node)) setPanelOpen(false);
       if (!overflowOpen()) return;
       if (overflowContainer && !overflowContainer.contains(event.target as Node)) {
         closeOverflow(false);
@@ -114,6 +131,13 @@ export function AppHeader(props: AppHeaderProps) {
       if (event.key === "Escape" && overflowOpen()) {
         event.preventDefault();
         closeOverflow(true);
+      } else if (event.key === "Escape" && panelState()) {
+        // 他の場所（ダイアログや入力欄）の Escape は奪わない
+        const inside = statusContainer?.contains(document.activeElement);
+        setPanelOpen(false);
+        if (!inside) return;
+        event.preventDefault();
+        statusContainer?.querySelector<HTMLElement>(".status-toggle")?.focus();
       }
     };
     window.addEventListener("mousedown", onPointerDown);
@@ -175,14 +199,31 @@ export function AppHeader(props: AppHeaderProps) {
         <PurposeSwitch purpose={props.layout.purpose} onChange={props.onChangePurpose} />
       </div>
 
-      <div class="header-group header-status">
+      <div class="header-group header-status" ref={statusContainer}>
         <SaveStatus state={props.saveState} />
         <CompileStatus
           state={props.compileState}
           text={props.statusText}
-          detail={props.progress && progressDetail(props.progress)}
+          detail={
+            props.progress && props.progress.endedAt === undefined
+              ? progressDetail(props.progress)
+              : undefined
+          }
           onErrorClick={props.onErrorClick}
+          progressToggle={
+            panelProgress() && {
+              open: panelState() !== undefined,
+              onToggle: () => setPanelOpen(panelState() === undefined),
+            }
+          }
         />
+        <Show when={panelProgress()}>
+          {(progress) => (
+            <div id="compile-progress-panel" class="progress-panel" data-open={panelState()}>
+              <CompileProgress progress={progress()} title={props.statusText} />
+            </div>
+          )}
+        </Show>
         <Show when={props.compileMode === "manual"}>
           <button
             type="button"

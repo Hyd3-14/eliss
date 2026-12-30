@@ -63,7 +63,10 @@ for (const isolated of [true, false]) {
     const first = await compile(page, SOURCE);
     expect(first).toMatchObject({ pdfHead: "%PDF-", diagnostics: [], hasError: false });
     expect(fetched).toContain("archive/jlreq.tar.xz");
-    expect(first.progress).toContainEqual({ stage: "download", file: "archive/jlreq.tar.xz" });
+    expect(first.progress).toContainEqual(
+      expect.objectContaining({ stage: "download", file: "archive/jlreq.tar.xz" }),
+    );
+    expect(first.progress.at(-1)!.packages.map((p) => p.name)).toContain("jlreq");
     expect(first.progress).toContainEqual(expect.objectContaining({ stage: "compile" }));
     expect(first.progress.map((p) => p.note)).toContain("building the lualatex format");
 

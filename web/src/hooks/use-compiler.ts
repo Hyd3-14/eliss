@@ -26,8 +26,11 @@ export function useCompiler(initial: CompileInput) {
   const [result, setResult] = createSignal<CompileOutcome>();
   const diagnostics = () => result()?.diagnostics ?? [];
   const compileStage = () => {
-    if (progress()?.stage === "download") return t("compile.downloading");
-    return result() || progress() ? t("compile.compiling") : t("compile.loading");
+    // 終了した実行の経過は一覧のために残るので、実行中の表示には使わない
+    const live = progress()?.endedAt === undefined ? progress() : undefined;
+    if (live?.stage === "download") return t("compile.downloading");
+    const started = live?.steps.some((step) => step.kind !== "engine");
+    return result() || started ? t("compile.compiling") : t("compile.loading");
   };
   const compileState = (): CompileState => {
     if (compiling()) return queued() ? "waiting" : "running";
@@ -97,7 +100,7 @@ export function useCompiler(initial: CompileInput) {
       startLatest();
       if (input.entry !== requested.entry) return;
       if (input === requested) setCompiling(false);
-      setProgress(undefined);
+      setProgress((last) => last && { ...last, endedAt: Date.now() });
       setResult(result);
       if (result.pdf) {
         const url = URL.createObjectURL(

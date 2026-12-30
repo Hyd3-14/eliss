@@ -79,6 +79,17 @@ export const ja = {
   "compile.errorJumpTitle": "最初の診断エラーへ移動",
   "compile.progressPass": "{pass}回目",
   "compile.progressPages": "{pages}ページ",
+  "compile.progressToggle": "進捗を表示",
+  "compile.elapsed": "{seconds}秒",
+  "compile.packagesSummary": "{count}件・{size}",
+  "compile.step.engine": "エンジンの準備",
+  "compile.step.packages": "パッケージ取得",
+  "compile.step.format": "format の作成",
+  "compile.step.preamble": "プリアンブル",
+  "compile.step.imageSave": "イメージの保存",
+  "compile.step.imageRestore": "イメージの復元",
+  "compile.step.typeset": "組版 {pass}回目",
+  "compile.step.crossReference": "相互参照・組版 {pass}回目",
 
   // サイドバー / リサイズハンドル
   "sidebar.files": "ファイル一覧",

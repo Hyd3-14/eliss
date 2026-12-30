@@ -21,6 +21,12 @@ export interface CompileRequest {
 export type WorkerReply =
   | { kind: "record"; record: Record<string, unknown> }
   | { kind: "download"; file: string }
+  /** wasm とキャッシュを読み込んでから実行する（初回と、読み込みに失敗した後） */
+  | { kind: "engine" }
+  /** プリアンブルイメージのコピー。数百 MiB を写すため数秒かかることがある */
+  | { kind: "image"; phase: "save" | "saved" | "restore" }
+  /** 再開を諦めて最初から実行し直す */
+  | { kind: "restart" }
   | ({ kind: "fetch" } & FetchRequest)
   | { kind: "result"; pdf?: Uint8Array; error?: string };
 
@@ -36,6 +42,9 @@ let cache: CacheEntry[] = [];
 let fs: FileSystem | undefined;
 let project: Files = {};
 let image: PreambleImage | undefined;
+
+/** 実行中に画面へ出すレコード。残り（診断と結果）は、やり直しに備えて実行後に送る */
+const LIVE_RECORDS = new Set<unknown>(["progress", "package-download", "pass", "draft"]);
 
 function reply(message: WorkerReply): void {
   self.postMessage(message);
@@ -77,6 +86,7 @@ function syncProject(target: FileSystem, files: Files): void {
 }
 
 async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<WorkerReply> {
+  if (!fs || !modulePromise) reply({ kind: "engine" });
   const module = await getModule();
   if (!fs) {
     cache = await loadCache(REPOSITORY);
@@ -114,10 +124,16 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
   };
   const key = imageKey(args, env, Object.keys(files));
 
+  let resumed = false;
   const run = async (from?: PreambleImage): Promise<RunResult> => {
     const result: RunResult = { records: [] };
     fetchError = undefined;
-    if (!from) {
+    if (from) {
+      resumed = true;
+      reply({ kind: "image", phase: "restore" });
+    } else {
+      // 終了コード 76 の再開は続きなので、最初からの実行に落ちたときだけ知らせる
+      if (resumed) reply({ kind: "restart" });
       image = undefined;
       host.remove(RESUME_STATE);
     }
@@ -137,7 +153,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
           continue;
         }
         if (record.type === "finished") result.output = String(record.output);
-        if (record.type === "progress") reply({ kind: "record", record });
+        if (LIVE_RECORDS.has(record.type)) reply({ kind: "record", record });
         else result.records.push(record);
       }
     };
@@ -154,6 +170,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
       },
     });
     const snapshot = () => {
+      reply({ kind: "image", phase: "save" });
       try {
         const memory = new Uint8Array(wasi.memory!.buffer).slice();
         image = { module, key, memory, nextFd: wasi.nextFd };
@@ -161,6 +178,7 @@ async function compile({ files, entry, fetchBuffer }: CompileRequest): Promise<W
         // イメージは高速化だけのものなので、メモリが足りなくてもコンパイルは続ける
         console.warn("プリアンブルイメージを保存できませんでした", cause);
       }
+      reply({ kind: "image", phase: "saved" });
     };
     try {
       const imports = { ...wasi.imports(), retex: { snapshot } };
