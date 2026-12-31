@@ -67,8 +67,8 @@ export function FileTree(props: {
   onDeleteFolder?: (path: string) => boolean;
 }) {
   const [error, setError] = createSignal<string>();
-  // 閉じたフォルダのパス。既定は空で、全フォルダを開いた状態にする
-  const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
+  // 開いたフォルダのパス。既定は空で、全フォルダを閉じた状態にする
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
   // 新規フォルダ作成直後など、配下ファイルがまだ無いフォルダの表示用
   const [virtualFolders, setVirtualFolders] = createSignal<readonly string[]>([]);
   // 追加先のフォルダパス（"" はルート）
@@ -137,7 +137,7 @@ export function FileTree(props: {
   );
 
   const toggleFolder = (path: string) => {
-    setClosed((prev) => {
+    setOpened((prev) => {
       const next = new Set(prev);
       if (next.has(path)) {
         next.delete(path);
@@ -149,10 +149,10 @@ export function FileTree(props: {
   };
 
   const openFolder = (path: string) => {
-    setClosed((prev) => {
-      if (!prev.has(path)) return prev;
+    setOpened((prev) => {
+      if (prev.has(path)) return prev;
       const next = new Set(prev);
-      next.delete(path);
+      next.add(path);
       return next;
     });
   };
@@ -161,6 +161,14 @@ export function FileTree(props: {
     const segments = path.split("/");
     for (let i = 1; i < segments.length; i++) openFolder(segments.slice(0, i).join("/"));
   };
+
+  // アクティブなファイルがフォルダ配下へ移ったとき、その親フォルダだけを開く（ルートファイル時は全閉じのまま）
+  createEffect(
+    () => props.active,
+    (activePath) => {
+      openAncestors(activePath);
+    },
+  );
 
   const addInto = (path: string) => {
     setTarget(path);
@@ -276,6 +284,15 @@ export function FileTree(props: {
         (to.startsWith(`${from}/`) ? t("tree.error.moveIntoSelf") : undefined);
       setRenameError(problem);
       if (problem) return;
+      setOpened((prev) => {
+        const next = new Set<string>();
+        for (const folder of prev) {
+          if (folder === from) next.add(to);
+          else if (folder.startsWith(`${from}/`)) next.add(`${to}${folder.slice(from.length)}`);
+          else next.add(folder);
+        }
+        return next;
+      });
       openAncestors(to);
       setVirtualFolders((prev) =>
         prev.map((folder) => {
@@ -512,7 +529,7 @@ export function FileTree(props: {
       const rows = [...(nav?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
       rows[rows.indexOf(row) + (event.key === "ArrowUp" ? -1 : 1)]?.focus();
     } else if (event.key === "ArrowLeft" && row.classList.contains("folder-name")) {
-      if (!closed().has(path)) toggleFolder(path);
+      if (opened().has(path)) toggleFolder(path);
     } else if (event.key === "ArrowRight" && row.classList.contains("folder-name")) {
       openFolder(path);
     } else if (event.key === "F2" && row.classList.contains("file-name") && canRename(path)) {
@@ -635,7 +652,7 @@ export function FileTree(props: {
       );
     }
 
-    const isOpen = () => !closed().has(node.path);
+    const isOpen = () => opened().has(node.path);
     const isRenamingThis = () => renaming()?.kind === "folder" && renaming()?.path === node.path;
     const isCreatingHere = () => creating()?.parent === node.path;
 
@@ -812,6 +829,7 @@ export function FileTree(props: {
       (binaryTypeOf(path) ? t("tree.error.importImageRight") : undefined);
     setError(problem);
     if (problem) return;
+    openAncestors(path);
     input.value = "";
     props.onAdd(path);
   };
