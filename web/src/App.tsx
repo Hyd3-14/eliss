@@ -1,6 +1,7 @@
 import { createMemo, createSignal, flush, onSettled, Show } from "solid-js";
 import { locateText, outlineOf, replaceInFiles, searchFiles, type Hit } from "./assist";
 import { CommandPalette, Outline, SearchPanel, type Command } from "./assist-panels";
+import { getDefaultCompileCacheStore, type CompileCacheStore } from "./compile-cache";
 import { CompileProgress } from "./compile-progress";
 import { AppHeader, THEME_KEY } from "./app-header";
 import { DiagnosticsPanel, Editor, useEditorJump } from "./editor";
@@ -10,6 +11,7 @@ import { ImagePreview } from "./image-preview";
 import { Icon } from "./icons";
 import { isMarkdownPath, MarkdownPreview } from "./markdown-preview";
 import { LIMITS, PURPOSES, ResizeHandle, SidebarToggle, TabBar } from "./layout";
+import { readActiveProjectId } from "./projects";
 import { ProjectsView } from "./projects-view";
 import { PdfViewer } from "./pdf-viewer";
 import type { PreflightTarget } from "./preflight";
@@ -39,6 +41,8 @@ import "./styles.css";
 export interface AppProps {
   /** プロジェクトの保存先。省略時はログイン不要デモの IndexedDB 実装 */
   repository?: ProjectRepository;
+  /** コンパイル結果キャッシュの保存先。省略時は IndexedDB 既定実装 */
+  compileCache?: CompileCacheStore;
   /** GitHub App 中継 API クライアント。省略時は /api/* を呼ぶ既定実装 */
   gitRemote?: GitHubRemote;
 }
@@ -74,8 +78,18 @@ export function App(props: AppProps) {
     ((editorColumn?.offsetWidth ?? 0) + (previewPane?.offsetWidth ?? 0)) / 100;
 
   const initial = loadInitialProject();
+  const savedActiveProjectId = readActiveProjectId(localStorage);
+  const requestedProjectId = new URLSearchParams(window.location.search).get("project");
+  const deferInitialCompile = Boolean(
+    requestedProjectId && requestedProjectId !== savedActiveProjectId,
+  );
+  const initialProjectId = deferInitialCompile ? undefined : savedActiveProjectId;
+  const compileCache = props.compileCache ?? getDefaultCompileCacheStore();
   const repository = props.repository ?? createLocalDemoRepository(initial);
-  const compiler = useCompiler({ files: initial.files, entry: initial.entry });
+  const compiler = useCompiler(
+    { files: initial.files, entry: initial.entry, projectId: initialProjectId },
+    { cache: compileCache, deferInitial: deferInitialCompile },
+  );
   const {
     compiling,
     progress,
@@ -89,6 +103,7 @@ export function App(props: AppProps) {
   const store = useProjectStore({
     initial,
     repository,
+    compileCache,
     compiler,
     settings,
     locale: appLocale,
