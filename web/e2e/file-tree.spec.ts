@@ -34,11 +34,13 @@ test("フォルダ階層が表示される", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "main.typ", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "chapters", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "chapters/intro.typ", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "appendix", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   await expect(page.getByRole("button", { name: "chapters/intro.typ", exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "chapters/methods.typ", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "appendix", exact: true })).toBeVisible();
 });
 
 test("フォルダを開閉できる", async ({ page }) => {
@@ -48,15 +50,15 @@ test("フォルダを開閉できる", async ({ page }) => {
 
   const mainButton = page.getByRole("button", { name: "main.typ", exact: true });
   const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
-  await expect(introButton).toBeVisible();
-  await expect(mainButton).toHaveAttribute("aria-current", "true");
-
-  await page.getByRole("button", { name: "chapters を閉じる" }).click();
   await expect(introButton).toBeHidden();
   await expect(mainButton).toHaveAttribute("aria-current", "true");
 
   await page.getByRole("button", { name: "chapters を開く" }).click();
   await expect(introButton).toBeVisible();
+  await expect(mainButton).toHaveAttribute("aria-current", "true");
+
+  await page.getByRole("button", { name: "chapters を閉じる" }).click();
+  await expect(introButton).toBeHidden();
   await expect(mainButton).toHaveAttribute("aria-current", "true");
 });
 
@@ -117,6 +119,7 @@ test("空になったフォルダは表示されない", async ({ page }) => {
     await dialog.accept();
   });
 
+  await page.getByRole("button", { name: "appendix", exact: true }).click();
   await page.getByRole("button", { name: "appendix/notes.typ を削除" }).click();
   await expect(page.getByRole("button", { name: "appendix/notes.typ", exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "appendix", exact: true })).toBeHidden();
@@ -135,12 +138,16 @@ test("既存の保存データがそのまま階層表示で開ける", async ({
       }),
     )
     .toEqual(["appendix/notes.typ", "chapters/intro.typ", "chapters/methods.typ", "main.typ"]);
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   await expect(page.getByRole("button", { name: "chapters/intro.typ", exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
   await expect(page.getByRole("button", { name: "chapters", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "chapters/intro.typ", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   await expect(page.getByRole("button", { name: "chapters/intro.typ", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "appendix", exact: true }).click();
   await expect(page.getByRole("button", { name: "appendix/notes.typ", exact: true })).toBeVisible();
 });
 
@@ -153,6 +160,7 @@ test("階層表示でもファイルの切り替えと削除が動く", async ({
     await dialog.accept();
   });
 
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   const methodsButton = page.getByRole("button", {
     name: "chapters/methods.typ",
     exact: true,
@@ -207,6 +215,7 @@ test("キーボードで名前を変え、フォルダ行から配下へ追加�
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   await page.getByRole("button", { name: "chapters/methods.typ", exact: true }).click();
   await page.getByRole("button", { name: "chapters/methods.typ", exact: true }).press("F2");
   // 名前の部分が選ばれているので、打てばフォルダと拡張子はそのまま残る
@@ -267,21 +276,26 @@ test("フォルダ行のラベル領域クリックで開閉できる", async ({
   const toggleIcon = toggle.locator("[data-icon]");
   const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
 
+  await expect(introButton).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
+
+  // 矢印ではなくフォルダ名ラベルをクリックして開く
+  await folderLabel.click();
   await expect(introButton).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
-  // 矢印ではなくフォルダ名ラベルをクリックして閉じる
+  // もう一度クリックして閉じる
   await folderLabel.click();
   await expect(introButton).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
-  // もう一度クリックして開く
+  // もう一度開いて余白クリックで閉じる確認へ
   await folderLabel.click();
   await expect(introButton).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(toggleIcon).toHaveAttribute("data-icon", "chevron-right");
 
   // 行の右端の余白クリックでも閉じる
   const rowBox = await folderRow.boundingBox();
@@ -328,6 +342,7 @@ test("右クリックメニューから改名・複製・削除ができる", as
     await dialog.accept();
   });
 
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
   await introButton.click();
   await expect(introButton).toHaveAttribute("aria-current", "true");
@@ -386,6 +401,7 @@ test("メニュー外クリックまたは Escape でコンテキストメニュ
   await page.goto("/");
   await expect(page.locator(STATUS)).toHaveText("コンパイル成功");
 
+  await page.getByRole("button", { name: "chapters", exact: true }).click();
   const introButton = page.getByRole("button", { name: "chapters/intro.typ", exact: true });
   const menu = page.getByRole("menu", { name: "chapters/intro.typ の操作" });
 
@@ -513,6 +529,8 @@ test("ファイルツリーでは既定で内部の.reviewフォルダが隠れ�
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
 
   await expect(page.getByRole("button", { name: ".review", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: ".review", exact: true }).click();
+  await page.getByRole("button", { name: "threads", exact: true }).click();
   await expect(
     page.getByRole("button", { name: ".review/threads/thr-000000000001.json", exact: true }),
   ).toBeVisible();

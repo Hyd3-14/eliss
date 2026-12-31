@@ -261,10 +261,52 @@ describe("ファイルツリーの操作（#97）", () => {
       app.host.querySelector<HTMLButtonElement>('[data-setting-internal-files="true"]')!.click();
       await vi.waitFor(() => {
         expect(folderButton(app.host, ".review")).not.toBeNull();
+      });
+      // 既定でフォルダは閉じているため、開くと配下のスレッドファイルが見える
+      expect(app.host.querySelector(`[data-path="${reviewFile}"]`)).toBeNull();
+      folderButton(app.host, ".review")!.click();
+      await vi.waitFor(() => expect(folderButton(app.host, ".review/threads")).not.toBeNull());
+      folderButton(app.host, ".review/threads")!.click();
+      await vi.waitFor(() => {
         expect(app.host.querySelector(`[data-path="${reviewFile}"]`)).not.toBeNull();
       });
     } finally {
       app.unmount();
+    }
+  });
+
+  it("ルートファイルが選択されている初期状態では全フォルダが閉じている", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        files: {
+          "main.typ": "= Test",
+          "chapters/intro.typ": "Intro body",
+          "appendix/notes.typ": "Notes",
+        },
+        active: "main.typ",
+      }),
+    );
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const dispose = render(() => <App />, host);
+    try {
+      const chaptersBtn = folderButton(host, "chapters")!;
+      const appendixBtn = folderButton(host, "appendix")!;
+      expect(chaptersBtn.getAttribute("aria-expanded")).toBe("false");
+      expect(appendixBtn.getAttribute("aria-expanded")).toBe("false");
+      expect(host.querySelector('[aria-label="chapters/intro.typ"]')).toBeNull();
+      expect(host.querySelector('[aria-label="appendix/notes.typ"]')).toBeNull();
+
+      chaptersBtn.click();
+      await vi.waitFor(() => {
+        expect(chaptersBtn.getAttribute("aria-expanded")).toBe("true");
+        expect(host.querySelector('[aria-label="chapters/intro.typ"]')).not.toBeNull();
+      });
+      expect(appendixBtn.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      dispose();
+      host.remove();
     }
   });
 });

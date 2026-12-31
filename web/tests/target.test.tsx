@@ -26,6 +26,13 @@ function mount(entry?: string) {
 
 const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY)!);
 const button = (label: string) => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+const openFolder = async (folder: string) => {
+  const toggle = host.querySelector<HTMLButtonElement>(`.folder-name[data-path="${folder}"]`);
+  if (toggle?.getAttribute("aria-expanded") === "false") {
+    toggle.click();
+    await vi.waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+  }
+};
 const select = () => host.querySelector<HTMLSelectElement>(".entry-select")!;
 const badge = () => host.querySelector(".engine-badge")?.textContent;
 const marked = () =>
@@ -55,6 +62,7 @@ describe("コンパイル対象の切替（#98）", () => {
     await vi.waitFor(() => expect(lastTypstEntry()).toBe("main.typ"));
     expect(marked()).toBe("main.typ");
 
+    await openFolder("chapters");
     button("chapters/one.typ をコンパイル対象にする").click();
     await vi.waitFor(() => expect(lastTypstEntry()).toBe("chapters/one.typ"));
     expect(marked()).toBe("chapters/one.typ");
@@ -75,6 +83,7 @@ describe("コンパイル対象の切替（#98）", () => {
     mount("chapters/one.typ");
     await vi.waitFor(() => expect(lastTypstEntry()).toBe("chapters/one.typ"));
 
+    await openFolder("chapters");
     button("chapters/one.typ の名前を変更").click();
     await vi.waitFor(() => {
       const field = host.querySelector<HTMLInputElement>(".file-rename input")!;
@@ -107,6 +116,7 @@ describe("コンパイル対象の切替（#98）", () => {
       : [mocks.typst, mocks.tex];
     await vi.waitFor(() => expect(used).toHaveBeenCalled());
 
+    if (opened.includes("/")) await openFolder(opened.split("/")[0]);
     button(opened).click();
     // 保存と再コンパイルの debounce（400ms）を過ぎるまで待つ
     await new Promise((resolve) => setTimeout(resolve, 600));
