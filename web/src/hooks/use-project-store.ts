@@ -44,6 +44,7 @@ import texSampleSource from "../sample.tex?raw";
 import sampleSource from "../sample.typ?raw";
 import type { Settings } from "../settings";
 import type { SaveState } from "../status";
+import { getDefaultCompileCacheStore, type CompileCacheStore } from "../compile-cache";
 import type { CompileInput } from "./use-compiler";
 
 export const DEBOUNCE_MS = 400;
@@ -87,8 +88,10 @@ export interface ProjectStoreOptions {
   initial: InitialProject;
   repository: ProjectRepository;
   templateStore?: TemplateStore;
+  compileCache?: CompileCacheStore;
   compiler: {
     triggerCompile: (input: CompileInput) => void;
+    adoptProjectId?: (projectId: string) => void;
     requested: () => CompileInput;
   };
   settings: Accessor<Settings>;
@@ -119,6 +122,7 @@ function sameProjectSnapshot(record: ProjectRecord, initial: InitialProject): bo
 export function useProjectStore(options: ProjectStoreOptions) {
   const { initial, repository, compiler, settings, locale, setTab } = options;
   const templateStore = options.templateStore ?? getDefaultTemplateStore();
+  const compileCache = options.compileCache ?? getDefaultCompileCacheStore();
   const { triggerCompile } = compiler;
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -450,6 +454,7 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const handleDeleteProject = async (id: string) => {
     await repository.remove(id);
+    await compileCache.deleteByProject(id);
     const remaining = await repository.list();
     setProjects(remaining);
     if (activeProjectId() === id) {
@@ -487,12 +492,24 @@ export function useProjectStore(options: ProjectStoreOptions) {
             } else if (untouched) {
               setActiveProjectId(resolved.id);
               writeActiveProjectId(localStorage, resolved.id);
+              compiler.adoptProjectId?.(resolved.id);
+              if (requestedId && !matched) {
+                triggerCompile({ files: files(), entry: entry(), projectId: resolved.id });
+              }
             } else if (sameProjectSnapshot(resolved, initial)) {
               // 初期表示と同じ原稿への編集なら同じ ID を引き継ぐ
               setActiveProjectId(resolved.id);
               writeActiveProjectId(localStorage, resolved.id);
+              compiler.adoptProjectId?.(resolved.id);
+              if (requestedId && !matched) {
+                triggerCompile({ files: files(), entry: entry(), projectId: resolved.id });
+              }
+            } else if (requestedId && !matched) {
+              triggerCompile({ files: files(), entry: entry() });
             }
             // 読み込み中に別原稿へ編集が走った場合は既存レコードの ID を結び付けず保護する
+          } else if (requestedId) {
+            triggerCompile({ files: files(), entry: entry() });
           }
           setStoreReady(true);
           setStoreInitializing(false);
@@ -502,6 +519,9 @@ export function useProjectStore(options: ProjectStoreOptions) {
           setStoreReady(false);
           setStoreInitializing(false);
           setSaveState("failed");
+          if (new URLSearchParams(window.location.search).get("project")) {
+            triggerCompile({ files: files(), entry: entry() });
+          }
         },
       );
 
@@ -534,7 +554,12 @@ export function useProjectStore(options: ProjectStoreOptions) {
         setSaveState(repoOk && localOk ? "saved" : "failed");
       });
     }
-    triggerCompile({ files: project.files, entry: project.entry, projectId: activeProjectId() });
+    triggerCompile({
+      files: project.files,
+      entry: project.entry,
+      projectId: activeProjectId(),
+      force: true,
+    });
   };
 
   // 入力を debounce して保存（IndexedDB / localStorage）と（自動モードなら）再コンパイルへ流す
