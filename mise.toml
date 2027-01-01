@@ -39,8 +39,11 @@ description = "文書の目次が見出しと一致しているかを検査す�
 run = "./scripts/docs-toc --check"
 
 [tasks."design:check"]
-description = "styles.cssの色リテラル直書き・カーソル基準・コントラスト比を検査する"
-run = "./scripts/check-design-css"
+description = "CSSのStylelint検査と、WCAGコントラスト比・カーソル基準・ファイル行数上限を検査する"
+run = [
+  "./scripts/check-design-css",
+  "cd web && pnpm run lint:css",
+]
 
 [tasks.lint]
 description = "GitHub Actions workflowとshell scriptを静的検査する"

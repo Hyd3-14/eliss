@@ -9,6 +9,7 @@
     "cf:build": "cf build",
     "cf:deploy": "cf deploy",
     "check": "vp check",
+    "lint:css": "stylelint \"src/**/*.css\"",
     "dev": "vp dev",
     "preview": "vp preview",
     "test:smoke": "node scripts/smoke.mjs",
@@ -44,6 +45,9 @@
     "@solidjs/vite-plugin": "3.0.1",
     "cf": "1.2.0",
     "happy-dom": "^21.0.4",
+    "stylelint": "^18.3.0",
+    "stylelint-config-recommended": "^19.1.0",
+    "stylelint-value-no-unknown-custom-properties": "^7.0.0",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.1",
     "vitest": "^5.1.2"
