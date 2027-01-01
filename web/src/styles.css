@@ -1,96 +1,4 @@
-:root {
-  color-scheme: light;
-  --bg: #f6f6f0;
-  --surface: #fefefb;
-  --text: #171712;
-  --muted: #5c5c52;
-  --accent: #c2410c;
-  --border: #d8d8cc;
-  --error-bg: #fdf0e9;
-  --selected-bg: #f6cf9f;
-  --on-accent: #fff;
-  --preview-bg: #e9e9e0;
-  --selection-bg: #f0b27a;
-  --active-line: #f3efe4;
-  --review-bg: rgba(194, 65, 12, 0.3);
-  --review-bg-selected: rgba(194, 65, 12, 0.48);
-  --review-resolved-bg: rgba(92, 92, 82, 0.25);
-  --syntax-string: #2b6a3e;
-  --syntax-number: #1d5b8c;
-  --syntax-type: #6c3b8e;
-  /* 文字サイズと角丸はテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
-  --font-ui: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  --font-display: "Gen Interface JP Display", var(--font-ui);
-  --font-brand: "Fraunces", serif;
-  --font-editor-mono:
-    "HackGen Console NF", "HackGen Console", "HackGen35 Console NF", "HackGen", "Eliss Mono",
-    "SFMono-Regular", Consolas, "Noto Sans Mono", monospace;
-  --font-editor-mincho:
-    "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
-  --font-editor-gothic: "Gen Interface JP", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  --font-caption: 11px;
-  --font-small: 12px;
-  --font-body: 12.5px;
-  --font-editor: 13px;
-  --font-title: 15px;
-  --font-display-title: 24px;
-  --editor-font-family: var(--font-editor-mono);
-  --editor-line-height: 1.8;
-  --editor-line-width: 48em;
-  --radius: 2px;
-  /* モーションはテーマで変わらないため、ライトの定義だけに置く（docs/design-system.md） */
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* ダークテーマは CSS 変数の差し替えだけで切り替える単一の点。
-   ライト色に対応する色を、背景は暗く文字は明るくする素直な対応で置く */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #191914;
-  --surface: #23231d;
-  --text: #ecece2;
-  --muted: #aca99b;
-  --accent: #fb923c;
-  --border: #3c3c33;
-  --error-bg: #3d2517;
-  --selected-bg: #6b4423;
-  --on-accent: #221203;
-  --preview-bg: #11110d;
-  --selection-bg: #96622a;
-  --active-line: #2b2b22;
-  --review-bg: rgba(251, 146, 60, 0.32);
-  --review-bg-selected: rgba(251, 146, 60, 0.5);
-  --review-resolved-bg: rgba(172, 169, 155, 0.28);
-  --syntax-string: #86c993;
-  --syntax-number: #7cb8eb;
-  --syntax-type: #c9a0e6;
-}
-
-/* 紺テーマはダークの派生ではなく、紺色を基調にした独立のパレット。
-   アクセントの橙だけはブランド色として全テーマで維持する */
-:root[data-theme="navy"] {
-  color-scheme: dark;
-  --bg: #0b1322;
-  --surface: #13203a;
-  --text: #e9eef8;
-  --muted: #9db1d1;
-  --accent: #f5a83d;
-  --border: #2b3d63;
-  --error-bg: #2a1e2e;
-  --selected-bg: #2e56a3;
-  --on-accent: #221203;
-  --preview-bg: #060c18;
-  --selection-bg: #2e56a3;
-  --active-line: #18294c;
-  --review-bg: rgba(245, 168, 61, 0.3);
-  --review-bg-selected: rgba(245, 168, 61, 0.48);
-  --review-resolved-bg: rgba(157, 177, 209, 0.26);
-  --syntax-string: #7fd49c;
-  --syntax-number: #79bfff;
-  --syntax-type: #c8a5f2;
-}
+@import "./styles/tokens.css";
 
 * {
   box-sizing: border-box;
@@ -142,6 +50,7 @@ body {
 }
 
 .header-status {
+  position: relative;
   flex: 1 1 0;
   justify-content: flex-end;
   min-width: 0;
@@ -272,10 +181,6 @@ button.status-button:hover {
 
 .status-toggle:hover {
   text-decoration: underline;
-}
-
-.header-status {
-  position: relative;
 }
 
 /* 手で開くときは瞬時に出し、閉じるときだけフェードする */
@@ -1168,7 +1073,7 @@ button.status-button:hover {
 }
 
 .settings-profile-feedback.is-error {
-  color: var(--danger);
+  color: var(--accent);
 }
 
 .settings-input {
@@ -2090,7 +1995,7 @@ button.preflight-item:hover {
   font-size: var(--font-small);
   line-height: 1.55;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .review-orphaned-note {
@@ -2143,7 +2048,7 @@ button.preflight-item:hover {
   margin: 2px 0 4px;
   line-height: 1.6;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 /* 修正案の差分。行頭の記号と打ち消し線で、色に頼らず前後を区別する */
@@ -2164,7 +2069,7 @@ button.preflight-item:hover {
   font-size: var(--font-small);
   line-height: 1.55;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .review-suggestion del {
@@ -2559,7 +2464,7 @@ button.preflight-item:hover {
   margin-bottom: 4px;
   font-family: "SFMono-Regular", Consolas, monospace;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .diagnostics li.severity-error {
@@ -3528,7 +3433,7 @@ button.preflight-item:hover {
 
 /* GitHub 連携・チェックポイント保存（#9） */
 .git-mono {
-  font-family: var(--font-mono);
+  font-family: var(--font-editor-mono);
 }
 
 .projects-row-remote {
@@ -3950,7 +3855,7 @@ button.preflight-item:hover {
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font-editor-mono);
   font-size: var(--font-caption);
   overflow-x: auto;
   line-height: 1.5;

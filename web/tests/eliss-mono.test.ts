@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const cssPath = resolve(repoRoot, "web/src/eliss-mono.css");
-const stylesPath = resolve(repoRoot, "web/src/styles.css");
+const stylesPath = resolve(repoRoot, "web/src/styles/tokens.css");
 const oflPath = resolve(repoRoot, "web/public/fonts/eliss-mono/OFL.txt");
 const licensesPath = resolve(repoRoot, "THIRD_PARTY_LICENSES.md");
 const fontsDir = resolve(repoRoot, "web/public/fonts/eliss-mono");

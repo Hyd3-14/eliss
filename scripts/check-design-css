@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""web/src/styles.css のデザイン基準を検査する。
+"""web/src/ 配下の CSS デザイン基準（Stylelint で代替できない項目）を検査する。
 
-- テーマ定義ブロック（:root / [data-theme=...]）の外での色リテラルの直書き
+- 主要トークンペアのコントラスト比（WCAG の相対輝度、AA 4.5 以上 / 本文 7.0 以上）
 - ハイパーリンク以外への cursor: pointer
-- 主要トークンペアのコントラスト比（WCAG の相対輝度、AA の 4.5 以上）
+- 1 ファイルあたりの行数上限（単一 CSS の肥大化防止）
 
-基準の記録は DESIGN.md と docs/design-system.md を参照する。
+色リテラル直書き・未定義 var()・!important・重複プロパティ等は Stylelint
+（web/stylelint.config.mjs）が担当する。基準の記録は DESIGN.md と
+docs/design-system.md を参照する。
 """
 
 from __future__ import annotations
@@ -16,7 +18,15 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TARGET = REPO_ROOT / "web" / "src" / "styles.css"
+DEFAULT_TOKENS = REPO_ROOT / "web" / "src" / "styles" / "tokens.css"
+DEFAULT_CSS_DIR = REPO_ROOT / "web" / "src"
+EXCLUDED_CSS_FILES = frozenset({"eliss-mono.css"})
+
+# 新規分割ファイルは 600 行上限。既存の styles.css は段階分割の移行上限を明示する。
+DEFAULT_MAX_LINES = 600
+LINE_LIMIT_OVERRIDES: dict[str, int] = {
+    "styles.css": 4000,
+}
 
 # 本文として読む組み合わせだけを対象にする。--border（装飾の罫線）や
 # rgba のハイライト（背景色との合成で見え方が決まる）は対象外とする。
@@ -44,29 +54,7 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
 )
 REQUIRED_THEMES = ("light", "dark", "navy")
 
-_COLOR_FUNCTION = re.compile(
-    r"\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\s*\(", re.IGNORECASE
-)
-_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 _CURSOR_POINTER = re.compile(r"cursor\s*:\s*pointer\b", re.IGNORECASE)
-# 色としてだけ現れる property に限って名前色を検出する（フォント名等の誤検出を避ける）。
-_NAMED_COLOR = re.compile(
-    r"(?i)\b(?:red|green|blue|white|black|orange|pink|purple|brown|gray|grey|"
-    r"yellow|cyan|magenta|lime|navy|teal|olive|maroon|silver|gold|beige|ivory|"
-    r"coral|salmon|khaki|lavender|violet|indigo|turquoise|crimson|transparent)\b"
-)
-_COLOR_PROPERTIES = (
-    "color",
-    "background",
-    "border",
-    "outline",
-    "box-shadow",
-    "fill",
-    "stroke",
-    "text-decoration-color",
-    "caret-color",
-    "accent-color",
-)
 
 
 def _blank_out(pattern: re.Pattern[str], text: str) -> str:
@@ -146,43 +134,6 @@ def parse_tokens(css: str) -> dict[str, dict[str, str]]:
 
 def _line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
-
-
-def find_color_literals(css: str) -> list[str]:
-    """テーマブロック外の色リテラルを「行番号: リテラル」形式で返す。"""
-    clean = _sanitize(css)
-    violations: list[str] = []
-    # ブロックの入れ子を追い、テーマブロック内かどうかを宣言ごとに判定する。
-    stack: list[bool] = []  # 各ブロックがテーマブロックかどうか
-    selector_start = 0
-    i = 0
-    while i < len(clean):
-        char = clean[i]
-        if char == "{":
-            stack.append(_is_theme_selector(clean[selector_start:i]))
-            selector_start = i + 1
-        elif char == "}":
-            if stack:
-                stack.pop()
-            selector_start = i + 1
-        elif char == ";":
-            declaration = clean[selector_start:i]
-            in_theme = bool(stack) and stack[-1]
-            if not in_theme:
-                for regex in (_HEX_COLOR, _COLOR_FUNCTION):
-                    for match in regex.finditer(declaration):
-                        line = _line_of(clean, selector_start + match.start())
-                        violations.append(f"{line}行目: {match.group(0)}")
-                prop = declaration.split(":", 1)[0].strip().lower()
-                if any(prop.startswith(p) for p in _COLOR_PROPERTIES):
-                    for match in _NAMED_COLOR.finditer(declaration):
-                        if match.group(0).lower() == "transparent":
-                            continue
-                        line = _line_of(clean, selector_start + match.start())
-                        violations.append(f"{line}行目: {match.group(0)}")
-            selector_start = i + 1
-        i += 1
-    return violations
 
 
 def find_cursor_pointer(css: str) -> list[str]:
@@ -267,19 +218,46 @@ def find_contrast_violations(css: str) -> list[str]:
     return violations
 
 
-def check(css: str) -> list[str]:
+def find_line_limit_violations(
+    css_files: list[Path],
+    base_dir: Path,
+    default_max: int = DEFAULT_MAX_LINES,
+    overrides: dict[str, int] | None = None,
+) -> list[str]:
+    """CSS ファイルの行数上限超過を返す。"""
+    limits = LINE_LIMIT_OVERRIDES if overrides is None else overrides
+    violations: list[str] = []
+    for path in css_files:
+        rel = path.relative_to(base_dir).as_posix()
+        limit = limits.get(rel, default_max)
+        count = len(path.read_text(encoding="utf-8").splitlines())
+        if count > limit:
+            violations.append(f"{rel}: {count}行（上限 {limit}行）")
+    return violations
+
+
+def collect_css_files(css_dir: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in css_dir.rglob("*.css")
+        if path.name not in EXCLUDED_CSS_FILES
+    )
+
+
+def check_files(tokens_path: Path, css_dir: Path) -> list[str]:
     violations: list[str] = []
     violations += [
-        f"テーマブロック外の色リテラル: {item}"
-        for item in find_color_literals(css)
-    ]
-    violations += [
-        f"リンク以外への cursor: pointer: {item}"
-        for item in find_cursor_pointer(css)
-    ]
-    violations += [
         f"コントラスト比不足: {item}"
-        for item in find_contrast_violations(css)
+        for item in find_contrast_violations(tokens_path.read_text(encoding="utf-8"))
+    ]
+    css_files = collect_css_files(css_dir)
+    for path in css_files:
+        rel = path.relative_to(css_dir).as_posix()
+        for item in find_cursor_pointer(path.read_text(encoding="utf-8")):
+            violations.append(f"リンク以外への cursor: pointer ({rel}): {item}")
+    violations += [
+        f"ファイル行数上限超過: {item}"
+        for item in find_line_limit_violations(css_files, css_dir)
     ]
     return violations
 
@@ -287,17 +265,25 @@ def check(css: str) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "target", nargs="?", type=Path, default=DEFAULT_TARGET,
-        help="検査対象の CSS（既定: web/src/styles.css）",
+        "--tokens",
+        type=Path,
+        default=DEFAULT_TOKENS,
+        help="トークン定義 CSS（既定: web/src/styles/tokens.css）",
+    )
+    parser.add_argument(
+        "--css-dir",
+        type=Path,
+        default=DEFAULT_CSS_DIR,
+        help="検査対象 CSS ディレクトリ（既定: web/src）",
     )
     args = parser.parse_args(argv)
-    violations = check(args.target.read_text(encoding="utf-8"))
+    violations = check_files(args.tokens, args.css_dir)
     if violations:
         print("デザイン基準違反:")
         for violation in violations:
             print(f"- {violation}")
         return 1
-    print("デザイン基準OK: 色リテラル・カーソル・コントラスト比")
+    print("デザイン基準OK: コントラスト比・カーソル・ファイル行数上限")
     return 0
 
 
