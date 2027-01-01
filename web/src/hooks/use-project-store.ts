@@ -123,7 +123,9 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialView: "editor" | "projects" =
-    urlParams.get("view") === "projects" ? "projects" : "editor";
+    urlParams.get("view") === "projects" || Boolean(urlParams.get("repo")?.trim())
+      ? "projects"
+      : "editor";
   const [view, setView] = createSignal<"editor" | "projects">(initialView);
   const [projects, setProjects] = createSignal<ProjectRecord[]>([]);
   const [userTemplates, setUserTemplates] = createSignal<ProjectTemplate[]>([]);
@@ -319,6 +321,8 @@ export function useProjectStore(options: ProjectStoreOptions) {
 
   const syncUrl = (nextView: "editor" | "projects", projectId?: string) => {
     const url = new URL(window.location.href);
+    url.searchParams.delete("repo");
+    url.searchParams.delete("root");
     if (nextView === "projects") {
       url.searchParams.set("view", "projects");
       url.searchParams.delete("project");

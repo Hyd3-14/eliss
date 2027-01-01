@@ -444,6 +444,11 @@ export const en: Messages = {
     "The specified subdirectory collides with an existing file: {paths}",
   "gitSync.error.root_path_not_found":
     "The specified subdirectory was not found or contains no files: {path}",
+  "gitSync.error.deep_link_repo_not_found":
+    "The specified repository was not found or is not accessible via the GitHub App: {repo}",
+  "gitSync.error.invalid_deep_link_repo":
+    "Invalid repository parameter in URL (expected owner/repo): {repo}",
+  "gitSync.deepLinkSignIn": "Connect GitHub to open {target}.",
   "gitSync.error.unloaded_collision":
     "Stopped save because a file collides with an unloaded file on GitHub: {paths}",
   "gitSync.error.promote_collision":

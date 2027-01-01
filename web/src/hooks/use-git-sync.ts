@@ -7,6 +7,7 @@
  */
 
 import { createEffect, createSignal, type Accessor } from "solid-js";
+import { parseRepoDeepLink, type RepoDeepLink } from "../deep-link";
 import { MAIN_FILE, TEX_MAIN_FILE, type Files, type Project } from "../files";
 import {
   classifyUnloadedTreePaths,
@@ -80,6 +81,8 @@ export interface UseGitSyncOptions {
     remote: ProjectRemote,
   ) => Promise<ProjectRecord | undefined>;
   openProjectById: (id: string) => Promise<void>;
+  storeReady?: Accessor<boolean>;
+  initialSearch?: string;
   pullOnOpenExisting?: boolean;
   navigate?: (url: string) => void;
 }
@@ -132,7 +135,19 @@ export function useGitSync(options: UseGitSyncOptions) {
   const [repos, setRepos] = createSignal<RemoteRepoSummary[]>([]);
   const [hasAllRepositoriesSelection, setHasAllRepositoriesSelection] = createSignal(false);
   const [reposLoading, setReposLoading] = createSignal(false);
-  const [reposError, setReposError] = createSignal<GitSyncErrorInfo | undefined>();
+  const initialDeepLink = parseRepoDeepLink(options.initialSearch ?? window.location.search);
+  const [pendingDeepLink, setPendingDeepLink] = createSignal<RepoDeepLink | undefined>(
+    initialDeepLink.kind === "valid" ? initialDeepLink.link : undefined,
+  );
+  const initialDeepLinkError: GitSyncErrorInfo | undefined =
+    initialDeepLink.kind === "invalid_repo"
+      ? { kind: "invalid", errorCode: "invalid_deep_link_repo", message: initialDeepLink.rawRepo }
+      : initialDeepLink.kind === "invalid_root_path"
+        ? { kind: "invalid", errorCode: "invalid_root_path", message: initialDeepLink.rawRoot }
+        : undefined;
+  const [reposError, setReposError] = createSignal<GitSyncErrorInfo | undefined>(
+    initialDeepLinkError,
+  );
   const [openingRepoFullName, setOpeningRepoFullName] = createSignal<string | undefined>();
 
   const [syncState, setSyncState] = createSignal<GitSyncState>("idle");
@@ -195,6 +210,35 @@ export function useGitSync(options: UseGitSyncOptions) {
       if (initialized) return;
       initialized = true;
       void refreshSession();
+    },
+  );
+
+  // ディープリンク（?repo=owner/repo&root=path）が指定されている場合、認証・一覧読込完了後に自動で開く
+  createEffect(
+    () => ({
+      link: pendingDeepLink(),
+      ready: options.storeReady ? options.storeReady() : true,
+      sess: session(),
+      sessLoading: sessionLoading(),
+      rLoading: reposLoading(),
+      repoList: repos(),
+      rErr: reposError(),
+    }),
+    ({ link, ready, sess, sessLoading, rLoading, repoList, rErr }) => {
+      if (!link || !ready || sessLoading || !sess || rLoading || rErr) return;
+      setPendingDeepLink(undefined);
+      const matched = repoList.find(
+        (item) => item.fullName.toLowerCase() === link.fullName.toLowerCase(),
+      );
+      if (!matched) {
+        setReposError({
+          kind: "not_found",
+          errorCode: "deep_link_repo_not_found",
+          message: link.fullName,
+        });
+        return;
+      }
+      void openRemoteRepo(matched, link.rootPath);
     },
   );
 
@@ -1124,6 +1168,7 @@ export function useGitSync(options: UseGitSyncOptions) {
     reposLoading,
     reposError,
     openingRepoFullName,
+    pendingDeepLink,
     syncState,
     syncError,
     localDiff,

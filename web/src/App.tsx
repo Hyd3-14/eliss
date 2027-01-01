@@ -30,6 +30,7 @@ import { GuideDialog } from "./guide-dialog";
 import { SettingsDialog } from "./settings-dialog";
 import { SaveTemplateDialog } from "./template-dialogs";
 import { CheckpointSaveDialog, GitConflictDialog } from "./git-sync-dialogs";
+import { buildRepoDeepLinkReturnTo } from "./deep-link";
 import type { GitHubRemote } from "./github-remote";
 import { useGitSync } from "./hooks/use-git-sync";
 import { nextTheme } from "./theme";
@@ -108,6 +109,7 @@ export function App(props: AppProps) {
     saveRemoteSnapshot: store.saveRemoteSnapshot,
     updateProjectRemoteOnly: store.updateProjectRemoteOnly,
     openProjectById: store.handleOpenProject,
+    storeReady: store.storeReady,
     pullOnOpenExisting: false,
   });
   store.onRecordOpened((record) => {
@@ -402,7 +404,13 @@ export function App(props: AppProps) {
             githubReposError={gitSync.reposError()}
             githubSyncError={gitSync.syncError()}
             githubOpeningRepoFullName={gitSync.openingRepoFullName()}
-            onGitHubConnect={() => void gitSync.connectGitHub("/?view=projects")}
+            pendingDeepLink={gitSync.pendingDeepLink()}
+            onGitHubConnect={() => {
+              const link = gitSync.pendingDeepLink();
+              void gitSync.connectGitHub(
+                link ? buildRepoDeepLinkReturnTo(link) : "/?view=projects",
+              );
+            }}
             onGitHubDisconnect={() => void gitSync.disconnectGitHub()}
             onGitHubRefreshRepos={() => void gitSync.refreshRepos()}
             onGitHubLoadSubdirs={(repo) => gitSync.listRepoSubdirs(repo)}
