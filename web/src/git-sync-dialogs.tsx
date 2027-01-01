@@ -27,6 +27,16 @@ export function formatGitSyncError(error: GitSyncErrorInfo): string {
       path: error.message ?? "",
     });
   }
+  if (error.errorCode === "deep_link_repo_not_found") {
+    return t("gitSync.error.deep_link_repo_not_found", {
+      repo: error.message ?? "",
+    });
+  }
+  if (error.errorCode === "invalid_deep_link_repo") {
+    return t("gitSync.error.invalid_deep_link_repo", {
+      repo: error.message ?? "",
+    });
+  }
   if (error.kind === "rate_limited") {
     if (error.retryAfter) {
       return t("gitSync.error.rate_limited_retry", { value: error.retryAfter });

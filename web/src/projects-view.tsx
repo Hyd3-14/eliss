@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import { triggerDownload } from "./download";
 import { formatGitSyncError } from "./git-sync-dialogs";
+import { formatDeepLinkTarget, type RepoDeepLink } from "./deep-link";
 import { buildMcpConfigSnippet, type RemoteRepoSummary, type SessionInfo } from "./github-remote";
 import type { GitSyncErrorInfo } from "./hooks/use-git-sync";
 import { FormatIcon, Icon } from "./icons";
@@ -31,6 +32,7 @@ interface ProjectsViewProps {
   githubReposError?: GitSyncErrorInfo;
   githubSyncError?: GitSyncErrorInfo;
   githubOpeningRepoFullName?: string;
+  pendingDeepLink?: RepoDeepLink;
   onGitHubConnect?: () => void;
   onGitHubDisconnect?: () => void;
   onGitHubRefreshRepos?: () => void;
@@ -610,6 +612,14 @@ export function ProjectsView(props: ProjectsViewProps) {
                 </Show>
               </div>
             </div>
+
+            <Show when={!props.githubSession && props.pendingDeepLink}>
+              {(link) => (
+                <p class="projects-github-empty" role="status">
+                  {t("gitSync.deepLinkSignIn", { target: formatDeepLinkTarget(link()) })}
+                </p>
+              )}
+            </Show>
 
             <Show when={props.githubHasAllReposSelection}>
               <p class="projects-github-warning" role="alert">
